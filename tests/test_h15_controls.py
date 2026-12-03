@@ -822,3 +822,26 @@ def test_legacy_entry_keeps_de_login_country_and_region(component, monkeypatch, 
     assert api_kwargs["region"] == expected_region
     assert entry.data["country"] == "DE"
     assert entry.data["region"] == expected_region
+
+
+@pytest.mark.parametrize("region", ["eu", "us", "sg"])
+def test_mqtt_subscribes_with_the_active_cloud_region(component, monkeypatch, region):
+    """The MQTT status topic must use the account's backend, not always "eu"."""
+    created = {}
+
+    class FakeMqtt:
+        def __init__(self, **kwargs):
+            created.update(kwargs)
+
+        def start(self):
+            created["started"] = True
+
+    monkeypatch.setattr(component["coordinator"], "DreameMqttClient", FakeMqtt)
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.api.region = region
+    coordinator.api.uid = "uid"
+    coordinator.api.access_token = "token"
+    coordinator.device_info_raw = {"model": "dreame.hold.w2306e", "bindDomain": "10000.mt.iot.dreame.tech:19973"}
+    coordinator.start_mqtt()
+    assert created["region"] == region
+    assert created["started"] is True

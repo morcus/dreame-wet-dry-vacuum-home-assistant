@@ -188,6 +188,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             model=snap.get("model", ""),
             bind_domain=bind,
             on_update=self._handle_mqtt_update,
+            # The status topic contains the account's cloud region; it must
+            # match the backend actually in use (not always "eu").
+            region=self.api.region,
         )
         self.mqtt.start()
 
