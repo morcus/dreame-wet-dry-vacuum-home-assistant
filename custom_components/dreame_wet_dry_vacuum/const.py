@@ -96,6 +96,7 @@ PROP_STATUS = (2, 1)  # device status (matches latestStatus)
 # Meta schema per property:
 #   key, name, icon, unit, device_class ("battery"|"duration"|"timestamp")
 #   enum=True            -> map int via DEVICE_STATUS
+#   options={int: key}   -> enum sensor; keys are translated via the "state" section
 #   list_scalar=True     -> value arrives as a list; use first element
 #   timestamp=True       -> value is a Unix epoch (seconds)
 #   diagnostic=True      -> entity category Diagnostic
@@ -132,7 +133,10 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
     (22, 7): {"key": "suck_filter_left", "name": "Suction filter — minutes left", "unit": "min", "icon": "mdi:air-filter", "diagnostic": True},
     # Settings also exposed as writable controls below.
     (16, 3): {"key": "elec_water", "name": "Electrolysis / detergent", "icon": "mdi:flash", "diagnostic": True},
-    (1, 67): {"key": "detergent_fav", "name": "Detergent preference", "icon": "mdi:bottle-tonic-plus", "diagnostic": True},
+    # Detergent dosing mode (verified in the app: 2 = smart dosing,
+    # 3 = powerful stain removal). Labels come from the "state" translations.
+    (1, 67): {"key": "detergent_fav", "name": "Detergent dosing mode", "icon": "mdi:bottle-tonic-plus", "diagnostic": True,
+              "options": {2: "smart", 3: "powerful"}},
     # Warning/error properties (SIID 4).
     (4, 1): {"key": "warn", "name": "Warnings", "icon": "mdi:alert", "bitmask": True, "decode": "warn", "diagnostic": True},
     (4, 2): {"key": "error", "name": "Error codes", "icon": "mdi:alert-circle", "bitmask": True, "decode": "error", "diagnostic": True},
@@ -253,13 +257,16 @@ KNOWN_NUMBER_PROPS: dict[tuple[int, int], dict] = {
     (16, 4): {"key": "brush_speed", "name": "Brush speed (custom)", "icon": "mdi:rotate-right", "min": 0, "max": 3, "step": 1, "optimistic": True, "config": True},
 }
 
-# Select controls: {options: {int_value: label}}
+# Select controls: {options: {int_value: option_key}}
+# option_key is translated via entity.select.<key>.state.<option_key>.
 KNOWN_SELECT_PROPS: dict[tuple[int, int], dict] = {
     (23, 1): {
         "key": "power_wheel",
         "name": "Traction force",
         "icon": "mdi:car-traction-control",
-        "options": {0: "Light", 1: "Balanced", 2: "Strong"},
+        # Verified on H14 Pro (app): 0 = balanced, 1 = light, 2 = strong.
+        # Dict order = display order (light, balanced, strong).
+        "options": {1: "light", 0: "balanced", 2: "strong"},
         "optimistic": True,
     },
 }

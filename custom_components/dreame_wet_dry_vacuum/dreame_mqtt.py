@@ -99,8 +99,8 @@ class DreameMqttClient:
             self._client.loop_stop()
             try:
                 self._client.disconnect()
-            except Exception:
-                _LOGGER.debug("Dreame MQTT disconnect failed during shutdown", exc_info=True)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Dreame MQTT disconnect failed: %s", err)
             self._client = None
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
