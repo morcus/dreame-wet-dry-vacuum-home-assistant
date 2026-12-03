@@ -43,11 +43,15 @@ async def async_setup_entry(
 
 
 class DreameWetDrySwitch(DreameWetDryEntity, SwitchEntity):
-    """A boolean device setting (0/1).
+    """A boolean device setting (0/1, or 1/0 when the meta says "inverted").
 
     Settings missing from the cloud cache are read back from the device on
     every poll (H14_LIVE_KEYS); after a write the new value is shown at once.
     """
+
+    @property
+    def _on_value(self) -> int:
+        return 0 if self._meta.get("inverted") else 1
 
     @property
     def is_on(self) -> bool | None:
@@ -55,15 +59,15 @@ class DreameWetDrySwitch(DreameWetDryEntity, SwitchEntity):
         if raw is None:
             return None
         try:
-            return int(raw) != 0
+            return int(raw) == self._on_value
         except (ValueError, TypeError):
-            return bool(raw)
+            return None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._set(1)
+        await self._set(self._on_value)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._set(0)
+        await self._set(1 - self._on_value)
 
 
 class DreameH15Switch(DreameH15Setting, SwitchEntity):

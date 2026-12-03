@@ -218,7 +218,7 @@
         "name": "Light"
       },
       "time_dry_after_clean": {
-        "name": "Timed dry after cleaning"
+        "name": "Self-clean before scheduled drying"
       }
     },
     "number": {

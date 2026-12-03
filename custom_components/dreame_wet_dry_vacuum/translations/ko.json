@@ -218,7 +218,7 @@
         "name": "조명"
       },
       "time_dry_after_clean": {
-        "name": "청소 후 예약 건조"
+        "name": "예약 건조 전 자동 세척"
       }
     },
     "number": {

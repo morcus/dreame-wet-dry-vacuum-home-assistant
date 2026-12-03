@@ -218,7 +218,7 @@
         "name": "Licht"
       },
       "time_dry_after_clean": {
-        "name": "Zeitgesteuerte Trocknung nach der Reinigung"
+        "name": "Selbstreinigung vor der zeitgesteuerten Trocknung"
       }
     },
     "number": {

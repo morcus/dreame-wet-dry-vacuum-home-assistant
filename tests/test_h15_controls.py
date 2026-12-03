@@ -1249,3 +1249,26 @@ def test_number_out_of_range_marker_is_unknown(component, raw, expected):
     number.native_max_value = number._attr_native_max_value
     coordinator.data = {"16.4": raw}
     assert number.native_value == expected
+
+
+@pytest.mark.parametrize(("key", "inverted"), [((1, 3), False), ((1, 4), False), ((16, 6), False), ((1, 7), True), ((1, 9), True), ((1, 11), True)])
+def test_h14_switch_polarity_matches_the_app(component, key, inverted):
+    """The app reads 1.7, 1.9 and 1.11 as `state == 0` and writes `v ? 0 : 1`."""
+    from custom_components.dreame_wet_dry_vacuum.const import KNOWN_SWITCH_PROPS
+
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.async_set_prop = AsyncMock(return_value=True)
+    sw = component["switch"].DreameWetDrySwitch(coordinator, key, KNOWN_SWITCH_PROPS[key])
+    on, off = (0, 1) if inverted else (1, 0)
+
+    coordinator.data = {f"{key[0]}.{key[1]}": on}
+    assert sw.is_on is True
+    coordinator.data = {f"{key[0]}.{key[1]}": off}
+    assert sw.is_on is False
+    coordinator.data = {f"{key[0]}.{key[1]}": "x"}
+    assert sw.is_on is None
+
+    asyncio.run(sw.async_turn_on())
+    coordinator.async_set_prop.assert_awaited_with(key[0], key[1], on)
+    asyncio.run(sw.async_turn_off())
+    coordinator.async_set_prop.assert_awaited_with(key[0], key[1], off)

@@ -218,7 +218,7 @@
         "name": "Lumière"
       },
       "time_dry_after_clean": {
-        "name": "Séchage programmé après nettoyage"
+        "name": "Autonettoyage avant le séchage programmé"
       }
     },
     "number": {

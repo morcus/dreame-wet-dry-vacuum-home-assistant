@@ -111,7 +111,8 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
     (1, 28): {"key": "work_mode", "name": "Work mode", "icon": "mdi:state-machine", "diagnostic": True},
     (1, 29): {"key": "level_washing", "name": "Washing level", "icon": "mdi:water-percent", "state_class": "measurement"},
     (1, 30): {"key": "level_drying", "name": "Drying level", "icon": "mdi:hair-dryer", "state_class": "measurement"},
-    (1, 53): {"key": "total_time", "name": "Total runtime", "unit": "s", "device_class": "duration", "icon": "mdi:timer-cog", "diagnostic": True},
+    # Minutes: the app shows PropTotalTime / 60 as hours (same as the H15).
+    (1, 53): {"key": "total_time", "name": "Total runtime", "unit": "min", "device_class": "duration", "icon": "mdi:timer-cog", "diagnostic": True},
     (1, 54): {"key": "total_clean_count", "name": "Total clean count", "icon": "mdi:counter", "state_class": "total_increasing"},
     (1, 55): {"key": "start_time", "name": "Start time", "device_class": "timestamp", "timestamp": True, "icon": "mdi:clock-start", "diagnostic": True},
     (1, 56): {"key": "total_time_self_dry", "name": "Total self-dry time", "unit": "s", "device_class": "duration", "icon": "mdi:timer-sand", "diagnostic": True},
@@ -240,9 +241,13 @@ KNOWN_BINARY_PROPS: dict[tuple[int, int], dict] = {
 KNOWN_SWITCH_PROPS: dict[tuple[int, int], dict] = {
     (1, 3): {"key": "light_control", "name": "Light", "icon": "mdi:lightbulb", "optimistic": True},
     (1, 4): {"key": "auto_mix_detergent", "name": "Auto detergent mixing", "icon": "mdi:bottle-tonic-plus", "optimistic": True},
-    (1, 7): {"key": "auto_backwash", "name": "Auto rinse", "icon": "mdi:water-sync"},
-    (1, 9): {"key": "auto_dry_switch", "name": "Auto drying", "icon": "mdi:hair-dryer", "optimistic": True},
-    (1, 11): {"key": "time_dry_after_clean", "name": "Timed dry after cleaning", "icon": "mdi:timer-cog", "optimistic": True},
+    # "inverted": 0 means enabled. The Dreamehome plugin for w2306e reads these
+    # as `state == 0` and writes `v ? 0 : 1`; checked against the app on a real
+    # H14 Pro (auto self-clean off = 1, auto drying on = 0).
+    (1, 7): {"key": "auto_backwash", "name": "Auto rinse", "icon": "mdi:water-sync", "inverted": True},
+    (1, 9): {"key": "auto_dry_switch", "name": "Auto drying", "icon": "mdi:hair-dryer", "optimistic": True, "inverted": True},
+    # App label: "Performing self-cleaning before drying" (timed-drying option).
+    (1, 11): {"key": "time_dry_after_clean", "name": "Self-clean before timed drying", "icon": "mdi:timer-cog", "optimistic": True, "inverted": True},
     (16, 6): {"key": "custom_switch", "name": "Custom mode", "icon": "mdi:tune-variant"},
 }
 

@@ -184,13 +184,15 @@ def test_voice_list_and_volume_match_h15_resource_selection():
 
 def test_legacy_h14_tables_still_match_previous_release():
     # Updated after #5/#6: detergent_fav dosing-mode options and the corrected
-    # traction mapping (translation keys). Any other change must be deliberate.
+    # traction mapping (translation keys). Updated for 0.5.1: 1.7, 1.9 and 1.11
+    # are inverted (0 = enabled, per the Dreamehome plugin and the app on a real
+    # H14 Pro), 1.11 renamed, 1.53 in minutes. Any other change must be deliberate.
     import hashlib
 
     from custom_components.dreame_wet_dry_vacuum import const
     names = ['DEVICE_STATUS', 'STATUS_GROUP', 'KNOWN_MQTT_PROPS', 'CONSUMABLE_SENSORS', 'WARN_DECODE', 'ERROR_DECODE', 'ALERT_BINARY_SENSORS', 'KNOWN_BINARY_PROPS', 'KNOWN_SWITCH_PROPS', 'KNOWN_NUMBER_PROPS', 'KNOWN_SELECT_PROPS', 'KNOWN_BUTTON_PROPS']
     payload = repr([getattr(const, name) for name in names])
-    assert hashlib.sha256(payload.encode()).hexdigest() == 'aa11893dab7e4d3082a192ab3aa247473fdee7011d6757a511a41b23142b603c'
+    assert hashlib.sha256(payload.encode()).hexdigest() == 'ae15dd5ea563dd5e1582636729ed2a74de6039f7748b2b0e0154e0f82ff71406'
 
 
 @pytest.mark.parametrize("key,value,companion,current", [
