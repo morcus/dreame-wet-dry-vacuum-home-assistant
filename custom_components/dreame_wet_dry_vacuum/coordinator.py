@@ -108,6 +108,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.props: dict[tuple[int, int], Any] = {}
         self.new_prop_callback: Callable[[set[tuple[int, int]]], None] | None = None
         self.mqtt: DreameMqttClient | None = None
+        # Set when Home Assistant stops or the entry unloads; late MQTT
+        # callbacks must then not touch the (possibly closed) event loop.
+        self.stopping = False
         self._unsub_poll: Callable[[], None] | None = None
 
         self._model = str(device_info.get("model") or "")
@@ -167,8 +170,16 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_refresh()
 
     async def async_shutdown(self) -> None:
+        self.stopping = True
         self.stop_polling()
         await super().async_shutdown()
+
+    async def async_on_ha_stop(self, _event: Any) -> None:
+        """Stop the MQTT thread before Home Assistant closes its event loop."""
+        self.stopping = True
+        self.stop_polling()
+        if self.mqtt:
+            await self.hass.async_add_executor_job(self.mqtt.stop)
 
     def start_mqtt(self) -> None:
         """Create and start the MQTT client.
@@ -306,7 +317,15 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _handle_mqtt_update(self, state: dict[tuple[int, int], Any]) -> None:
         """Receive an MQTT update from the MQTT thread."""
-        self.hass.loop.call_soon_threadsafe(self._apply_mqtt_state, dict(state))
+        loop = self.hass.loop
+        if self.stopping or loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(self._apply_mqtt_state, dict(state))
+        except RuntimeError:
+            # The loop may close between the check and scheduling.
+            if not loop.is_closed():
+                raise
 
     @callback
     def _apply_mqtt_state(self, state: dict[tuple[int, int], Any]) -> None:

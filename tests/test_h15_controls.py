@@ -66,6 +66,7 @@ def component(monkeypatch):
         "homeassistant.const": {
             "EntityCategory": types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic"),
             "CONF_PASSWORD": "password", "CONF_USERNAME": "username",
+            "EVENT_HOMEASSISTANT_STOP": "homeassistant_stop",
             "Platform": types.SimpleNamespace(SENSOR="sensor", BINARY_SENSOR="binary_sensor", SWITCH="switch", NUMBER="number", SELECT="select", BUTTON="button", UPDATE="update"),
         },
         "homeassistant.core": {"HomeAssistant": Generic, "callback": lambda f: f},
@@ -156,11 +157,14 @@ def test_upgrade_only_disables_superseded_h15_setting_sensors(component, monkeyp
 
     hass = types.SimpleNamespace(
         config=types.SimpleNamespace(country="IL"), async_add_executor_job=executor,
+        bus=types.SimpleNamespace(async_listen_once=lambda event, callback: stop_listeners.append((event, callback))),
         config_entries=types.SimpleNamespace(
             async_update_entry=lambda entry, data: setattr(entry, "data", data),
             async_forward_entry_setups=AsyncMock(),
         ),
     )
+    stop_listeners = []
+    entry.async_on_unload = lambda unsub: None
     if discovery == "unresolved":
         from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
         api.get_device_record.side_effect = DreameAPIError("Device unavailable")
@@ -812,16 +816,21 @@ def test_legacy_entry_keeps_de_login_country_and_region(component, monkeypatch, 
     hass = types.SimpleNamespace(
         # The Home Assistant country must not replace the historical "DE" login.
         config=types.SimpleNamespace(country="FR"), async_add_executor_job=executor,
+        bus=types.SimpleNamespace(async_listen_once=lambda event, callback: stop_listeners.append((event, callback))),
         config_entries=types.SimpleNamespace(
             async_update_entry=lambda entry, data: setattr(entry, "data", data),
             async_forward_entry_setups=AsyncMock(),
         ),
     )
+    stop_listeners = []
+    entry.async_on_unload = lambda unsub: None
     assert asyncio.run(module.async_setup_entry(hass, entry))
     assert api_kwargs["country"] == "DE"
     assert api_kwargs["region"] == expected_region
     assert entry.data["country"] == "DE"
     assert entry.data["region"] == expected_region
+    # MQTT is stopped on Home Assistant shutdown.
+    assert stop_listeners == [("homeassistant_stop", coordinator.async_on_ha_stop)]
 
 
 @pytest.mark.parametrize("region", ["eu", "us", "sg"])
@@ -845,3 +854,54 @@ def test_mqtt_subscribes_with_the_active_cloud_region(component, monkeypatch, re
     coordinator.start_mqtt()
     assert created["region"] == region
     assert created["started"] is True
+
+
+def test_late_mqtt_updates_are_ignored_while_stopping(component):
+    """A message arriving during shutdown must not touch a closed loop (from #8)."""
+    scheduled = []
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    loop = types.SimpleNamespace(closed=False, is_closed=lambda: loop.closed,
+                                 call_soon_threadsafe=lambda *args: scheduled.append(args))
+    coordinator.hass = types.SimpleNamespace(loop=loop)
+    coordinator._handle_mqtt_update({(2, 1): 4})
+    assert len(scheduled) == 1
+    coordinator.stopping = True
+    coordinator._handle_mqtt_update({(2, 1): 5})
+    coordinator.stopping = False
+    loop.closed = True
+    coordinator._handle_mqtt_update({(2, 1): 6})
+    assert len(scheduled) == 1
+
+
+def test_ha_stop_stops_mqtt_and_polling(component):
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    stopped = []
+    coordinator.mqtt = types.SimpleNamespace(stop=lambda: stopped.append("mqtt"))
+    coordinator.stop_polling = lambda: stopped.append("poll")
+
+    async def executor(func, *args):
+        return func(*args)
+
+    coordinator.hass = types.SimpleNamespace(async_add_executor_job=executor)
+    asyncio.run(coordinator.async_on_ha_stop(None))
+    assert coordinator.stopping is True
+    assert stopped == ["poll", "mqtt"]
+
+
+@pytest.mark.parametrize("outcome", [False, "error"])
+def test_rejected_h14_write_is_reported_to_the_user(component, outcome):
+    """A refused command raises in the UI instead of only logging (from #8)."""
+    from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
+
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+
+    async def set_prop(siid, piid, value):
+        if outcome == "error":
+            raise DreameAPIError("timeout")
+        return False
+
+    coordinator.async_set_prop = set_prop
+    entity_module = component["entity"]
+    entity = entity_module.DreameWetDryEntity(coordinator, (23, 1), {"key": "power_wheel"})
+    with pytest.raises(component["error"]):
+        asyncio.run(entity._set(1))

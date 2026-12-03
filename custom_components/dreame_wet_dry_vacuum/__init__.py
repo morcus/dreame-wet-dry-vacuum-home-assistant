@@ -4,7 +4,12 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
+from homeassistant.const import (
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    EVENT_HOMEASSISTANT_STOP,
+    Platform,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
@@ -208,6 +213,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     # Start the real-time MQTT feed. start() builds an SSL context (blocking
     # disk I/O), so keep it off the event loop.
     await hass.async_add_executor_job(coordinator.start_mqtt)
+    # Stop the MQTT thread on Home Assistant shutdown, before the event loop
+    # closes, so a late message cannot hit a closed loop.
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_on_ha_stop)
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -219,6 +229,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         coordinator = entry.runtime_data
+        coordinator.stopping = True
         coordinator.stop_polling()
         if coordinator.mqtt:
             await hass.async_add_executor_job(coordinator.mqtt.stop)

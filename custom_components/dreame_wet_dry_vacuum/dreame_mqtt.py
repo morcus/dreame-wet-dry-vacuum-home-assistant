@@ -96,11 +96,13 @@ class DreameMqttClient:
 
     def stop(self) -> None:
         if self._client:
-            self._client.loop_stop()
+            # Disconnect while the network loop still runs, so the DISCONNECT
+            # packet is actually sent, then stop the loop thread.
             try:
                 self._client.disconnect()
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Dreame MQTT disconnect failed: %s", err)
+            self._client.loop_stop()
             self._client = None
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
@@ -123,7 +125,14 @@ class DreameMqttClient:
             data = json.loads(payload)
         except (ValueError, UnicodeDecodeError):
             return
-        params = data.get("data", {}).get("params") or data.get("params") or []
+        # Ignore payload shapes we do not understand instead of raising in the
+        # paho network thread.
+        if not isinstance(data, dict):
+            return
+        nested = data.get("data")
+        params = (nested.get("params") if isinstance(nested, dict) else None) or data.get("params") or []
+        if not isinstance(params, list):
+            return
         changed: dict[tuple[int, int], Any] = {}
         for item in params:
             if isinstance(item, dict) and "siid" in item and "piid" in item:

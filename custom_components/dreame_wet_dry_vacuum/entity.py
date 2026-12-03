@@ -61,7 +61,14 @@ class DreameWetDryEntity(CoordinatorEntity[DreameWetDryCoordinator]):
         return self.coordinator.data.get(self._data_key)
 
     async def _set(self, value: Any) -> bool:
-        return await self.coordinator.async_set_prop(self._siid, self._piid, value)
+        """Write the property; surface a rejection in the UI, not only the log."""
+        try:
+            ok = await self.coordinator.async_set_prop(self._siid, self._piid, value)
+        except DreameAPIError as err:
+            raise HomeAssistantError(f"Dreame command failed: {err}") from err
+        if not ok:
+            raise HomeAssistantError(f"Dreame rejected the command for {self._data_key}")
+        return True
 
 
 class DreameH15Setting(CoordinatorEntity):
