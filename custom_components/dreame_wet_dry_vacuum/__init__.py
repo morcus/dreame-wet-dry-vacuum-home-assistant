@@ -88,7 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     except DreameAPIError as err:
         raise ConfigEntryNotReady(f"Cannot connect to Dreame cloud: {err}") from err
 
-    device_id = entry.data[CONF_DEVICE_ID]
+    device_id = str(entry.data[CONF_DEVICE_ID])
     device_info = next((d for d in devices if str(d.get("did")) == str(device_id)), {})
     if not device_info.get("model"):
         try:
@@ -208,18 +208,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         hass.config_entries.async_update_entry(entry, data={**entry.data, "_h15_layout_schema": 2})
 
     entry.runtime_data = coordinator
-    coordinator.start_polling()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Start the real-time MQTT feed. start() builds an SSL context (blocking
-    # disk I/O), so keep it off the event loop.
-    await hass.async_add_executor_job(coordinator.start_mqtt)
+    coordinator.start_polling()
+    # Start the real-time MQTT feed after platforms are ready so a failed
+    # platform setup never leaks a polling timer or MQTT thread. start()
+    # builds an SSL context (blocking disk I/O), so keep it off the event loop.
+    # MQTT is an optional extra: if it cannot start, keep the entry loaded on
+    # the 5-minute HTTP poll instead of failing setup with platforms already
+    # forwarded (which would leave entities behind an errored entry).
+    try:
+        await hass.async_add_executor_job(coordinator.start_mqtt)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Dreame MQTT could not start, using HTTP polling only: %s", err)
+        if coordinator.mqtt:
+            try:
+                await hass.async_add_executor_job(coordinator.mqtt.stop)
+            except Exception:
+                _LOGGER.debug("Dreame MQTT cleanup failed", exc_info=True)
+        coordinator.mqtt = None
     # Stop the MQTT thread on Home Assistant shutdown, before the event loop
     # closes, so a late message cannot hit a closed loop.
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_on_ha_stop)
     )
-
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     return True
 

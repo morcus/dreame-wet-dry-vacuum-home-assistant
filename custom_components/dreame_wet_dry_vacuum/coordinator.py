@@ -103,9 +103,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=None,
         )
         self.api = api
-        self.device_id = device_id
+        self.device_id = str(device_id)
         self.device_info_raw = device_info
         self.snapshot: dict[str, Any] = {}
+        self.cloud_available = True
+        self._initial_record_used = False
         self.props: dict[tuple[int, int], Any] = {}
         self.new_prop_callback: Callable[[set[tuple[int, int]]], None] | None = None
         self.mqtt: DreameMqttClient | None = None
@@ -123,6 +125,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_last_changes: dict[str, dict[str, Any]] = {}
         self._h15_last_scan: datetime | None = None
         self._h15_write_lock = asyncio.Lock()
+        self._h15_mapping_lock = asyncio.Lock()
         self._h15_settings_store: Store = Store(
             hass, 1, f"{DOMAIN}.{device_id}.h15_settings"
         )
@@ -197,8 +200,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         snap = self.device_info_raw
         bind = snap.get("bindDomain") or snap.get("bind_domain")
-        if not bind:
-            _LOGGER.info("Device metadata has no bindDomain; using HTTP polling")
+        if not bind or not self.api.uid or not self.api.access_token:
+            _LOGGER.info("Device metadata/session missing MQTT parameters; using HTTP polling")
             return
 
         self.mqtt = DreameMqttClient(
@@ -586,10 +589,15 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     content = json.loads(item.get("valueStr") or "[]")
                 except (TypeError, ValueError):
                     content = []
-                seconds = sum(
-                    int(c.get("value") or 0) for c in content
-                    if isinstance(c, dict) and c.get("piid") in _H15_SESSION_DUR_PIIDS
-                )
+                if not isinstance(content, list):
+                    content = []
+                seconds = 0
+                for c in content:
+                    if isinstance(c, dict) and c.get("piid") in _H15_SESSION_DUR_PIIDS:
+                        try:
+                            seconds += int(c.get("value") or 0)
+                        except (TypeError, ValueError):
+                            continue
                 try:
                     ts = datetime.fromtimestamp(int(item.get("eventTime")) / 1000, UTC)
                 except (TypeError, ValueError):
@@ -684,50 +692,53 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if not self._is_h15:
             return {}
+        if self._h15_mapping_lock.locked():
+            raise HomeAssistantError("H15 mapping scan is already in progress")
 
-        usable = await self._read_full_h15_profile()
+        async with self._h15_mapping_lock:
+            usable = await self._read_full_h15_profile()
 
-        if not self._h15_mapping_snapshot:
-            self._h15_mapping_snapshot = dict(usable)
+            if not self._h15_mapping_snapshot:
+                self._h15_mapping_snapshot = dict(usable)
 
-        changes: dict[str, dict[str, Any]] = {}
-        for key, new_value in usable.items():
-            if key not in self._h15_mapping_snapshot:
-                changes[key] = {"old": "<new>", "new": new_value}
-                continue
+            changes: dict[str, dict[str, Any]] = {}
+            for key, new_value in usable.items():
+                if key not in self._h15_mapping_snapshot:
+                    changes[key] = {"old": "<new>", "new": new_value}
+                    continue
 
-            old_value = self._h15_mapping_snapshot[key]
-            if old_value != new_value:
-                changes[key] = {"old": old_value, "new": new_value}
+                old_value = self._h15_mapping_snapshot[key]
+                if old_value != new_value:
+                    changes[key] = {"old": old_value, "new": new_value}
 
-        new_keys = self._apply_h15_values(usable)
+            new_keys = self._apply_h15_values(usable)
 
-        self._h15_mapping_snapshot.update(usable)
-        self._h15_last_changes = changes
-        self._h15_last_scan = datetime.now(UTC)
+            self._h15_mapping_snapshot.update(usable)
+            self._h15_last_changes = changes
+            self._h15_last_scan = datetime.now(UTC)
 
-        if new_keys and self.new_prop_callback:
-            self.new_prop_callback(new_keys)
+            if new_keys and self.new_prop_callback:
+                self.new_prop_callback(new_keys)
 
-        self.async_set_updated_data(self._build_data())
+            self.async_set_updated_data(self._build_data())
 
-        if changes:
-            lines = [
-                f"{key}: {change['old']!r} -> {change['new']!r}"
-                for key, change in sorted(
-                    changes.items(),
-                    key=lambda item: self._property_sort_key(item[0]),
+            if changes:
+                lines = [
+                    f"{key}: {change['old']!r} -> {change['new']!r}"
+                    for key, change in sorted(
+                        changes.items(),
+                        key=lambda item: self._property_sort_key(item[0]),
+                    )
+                ]
+                _LOGGER.info(
+                    "H15 mapping scan detected %d change(s):\n%s",
+                    len(changes),
+                    "\n".join(lines),
                 )
-            ]
-            _LOGGER.info(
-                "H15 mapping scan detected %d change(s):\n%s",
-                len(changes),
-                "\n".join(lines),
-            )
-        else:
-            _LOGGER.info("H15 mapping scan detected no property changes")
+            else:
+                _LOGGER.info("H15 mapping scan detected no property changes")
 
-        return changes
+            return changes
 
     async def _async_background_h15_discovery(self) -> None:
         """Run the full H15 discovery scan without blocking setup or polls."""
@@ -764,15 +775,30 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._is_h15:
             self._schedule_h15_extras()
         try:
-            snapshot = await self.api.get_device_snapshot(self.device_id)
+            # On the initial refresh right after setup, reuse the device record
+            # already fetched in async_setup_entry instead of calling listV2 twice.
+            if (
+                not self._initial_record_used
+                and self.device_info_raw.get("did") is not None
+                and self.device_info_raw.get("model")
+            ):
+                self._initial_record_used = True
+                snapshot = DreameAPI.snapshot_from_record(self.device_info_raw)
+            else:
+                self._initial_record_used = True
+                snapshot = await self.api.get_device_snapshot(self.device_id)
         except DreameAuthError as err:
             raise ConfigEntryAuthFailed(
                 f"Dreame credentials rejected: {err}"
             ) from err
         except DreameAPIError as err:
-            if self.props:
+            self.cloud_available = False
+            _LOGGER.warning("Dreame cloud poll failed: %s", err)
+            if self.props and self.mqtt and self.mqtt.connected:
                 return self._build_data()
             raise UpdateFailed(f"Dreame API error: {err}") from err
+
+        self.cloud_available = True
 
         if snapshot:
             self.snapshot = snapshot

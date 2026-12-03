@@ -134,12 +134,13 @@ class DreameWetDryOnlineSensor(_BaseBinary):
 
     @property
     def is_on(self) -> bool:
-        # Cloud-reported device state, refreshed by the 5-min snapshot poll
-        snap = self.coordinator.snapshot or self.coordinator.device_info_raw
-        online = snap.get("online")
-        if online is not None:
-            return bool(online)
-        # Fallback: at least tell whether the real-time feed is up
+        # Cloud-reported device state, refreshed by the 5-min snapshot poll.
+        # Fall back to the live MQTT feed if the last cloud poll failed.
+        if getattr(self.coordinator, "cloud_available", True):
+            snap = self.coordinator.snapshot or self.coordinator.device_info_raw
+            online = snap.get("online")
+            if online is not None:
+                return bool(online)
         mqtt = self.coordinator.mqtt
         return bool(mqtt and mqtt.connected)
 
@@ -153,7 +154,7 @@ class DreameWetDryChargingSensor(_BaseBinary):
         super().__init__(coordinator, "charging")
 
     @property
-    def is_on(self) -> bool:
+    def is_on(self) -> bool | None:
         if self.coordinator.is_h15_pro_heat:
             state = self.coordinator.data.get("1.28")
             try:
@@ -163,7 +164,7 @@ class DreameWetDryChargingSensor(_BaseBinary):
         return self.coordinator.data.get("status_group") == "charging"
 
 
-class DreameWetDryMappedAlert(CoordinatorEntity, BinarySensorEntity):
+class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], BinarySensorEntity):
     """An exact model-specific field match, including multi-bit fault codes."""
 
     _attr_has_entity_name = True

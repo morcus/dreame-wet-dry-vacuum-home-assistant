@@ -57,10 +57,14 @@ def _leaf_strings(value: dict, path: tuple[str, ...] = ()) -> dict[tuple[str, ..
     return result
 
 
-@pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)
-def test_flow_keys_and_placeholders_match_english(path: Path):
+def _placeholders(text: str) -> set[str]:
     import string
 
+    return {name for _, name, _, _ in string.Formatter().parse(text) if name}
+
+
+@pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)
+def test_flow_keys_and_placeholders_match_english(path: Path):
     english = _leaf_strings(
         json.loads((COMPONENT / "translations" / "en.json").read_text(encoding="utf-8"))
     )
@@ -68,8 +72,7 @@ def test_flow_keys_and_placeholders_match_english(path: Path):
     assert translated.keys() == english.keys()
     for key, source in english.items():
         assert isinstance(translated[key], str) and translated[key].strip(), key
-        placeholders = lambda value: {name for _, name, _, _ in string.Formatter().parse(value) if name}
-        assert placeholders(translated[key]) == placeholders(source), key
+        assert _placeholders(translated[key]) == _placeholders(source), key
 
 
 @pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)
@@ -116,3 +119,23 @@ def test_option_keys_are_valid_translation_keys():
     for (_, key), options in EXPECTED_STATES.items():
         for option in options:
             assert option.isascii() and option == option.lower() and " " not in option, f"{key}: {option!r}"
+
+
+def test_partial_translations_have_valid_keys_and_placeholders():
+    """Partial locale files (e.g. he.json) must still be valid JSON with known keys."""
+    english = _leaf_strings(
+        json.loads((COMPONENT / "translations" / "en.json").read_text(encoding="utf-8"))
+    )
+    checked = set(TRANSLATION_FILES)
+    partial_files = sorted(
+        path for path in (COMPONENT / "translations").glob("*.json") if path not in checked
+    )
+    assert partial_files, "Expected at least one partial translation file (he.json)"
+    for path in partial_files:
+        translated = _leaf_strings(json.loads(path.read_text(encoding="utf-8")))
+        assert translated, f"{path.name}: empty translation file"
+        unknown = set(translated) - set(english)
+        assert not unknown, f"{path.name}: unknown keys {sorted(unknown)}"
+        for key, value in translated.items():
+            assert isinstance(value, str) and value.strip(), f"{path.name}: empty value for {key}"
+            assert _placeholders(value) == _placeholders(english[key]), f"{path.name}: placeholders mismatch for {key}"

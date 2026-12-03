@@ -42,7 +42,15 @@ class DreameH15FirmwareUpdate(CoordinatorEntity[DreameWetDryCoordinator], Update
     @property
     def installed_version(self) -> str | None:
         data = self._data()
-        return str(data.get("curVersion") or self.coordinator.device_info_raw.get("ver") or "") or None
+        return (
+            str(
+                data.get("curVersion")
+                or self.coordinator.snapshot.get("firmware")
+                or self.coordinator.device_info_raw.get("ver")
+                or ""
+            )
+            or None
+        )
 
     @property
     def latest_version(self) -> str | None:

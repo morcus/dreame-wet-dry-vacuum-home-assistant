@@ -514,3 +514,70 @@ class TestCommands:
 
     def test_call_action_null_data_does_not_raise(self):
         assert run(self._api({"data": None}).call_action("did", 4, 1)) is False
+
+    def test_h15_write_rejects_top_level_error_even_when_data_is_dict(self):
+        body = {"code": -1, "data": {"code": 0, "result": [{"siid": 16, "piid": 1, "code": 0}]}}
+        assert run(self._api(body).set_h15_properties("did", {(16, 1): 1})) is False
+
+    def test_device_id_is_normalized_to_string_in_rpc_payloads(self):
+        seen = []
+
+        def handler(url, kwargs):
+            if "oauth/token" in url:
+                return FakeResponse(200, TOKEN_OK)
+            seen.append(kwargs["json"])
+            return FakeResponse(200, {"code": 0, "data": []})
+
+        api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+        run(api.get_status_props(-12345678, ["2.1"]))
+        assert seen[-1]["did"] == "-12345678"
+
+
+def test_concurrent_401_triggers_only_one_relogin():
+    state = {"logins": 0, "token": "token-1"}
+
+    class AsyncLoginResponse(FakeResponse):
+        async def json(self, content_type=None):
+            await asyncio.sleep(0)
+            return self._body
+
+    def handler(url, kwargs):
+        if "oauth/token" in url:
+            state["logins"] += 1
+            state["token"] = f"token-{state['logins']}"
+            return AsyncLoginResponse(200, {"access_token": state["token"], "uid": "UID1"})
+        if kwargs["headers"]["dreame-auth"] == "bearer token-1":
+            return FakeResponse(401, {})
+        return FakeResponse(200, {"data": [{"key": "2.1", "value": "7"}]})
+
+    async def run_concurrent():
+        api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+        await api.login()
+        assert state["logins"] == 1
+        results = await asyncio.gather(
+            api.get_status_props("did", ["2.1"]),
+            api.get_status_props("did", ["2.1"]),
+            api.get_status_props("did", ["2.1"]),
+        )
+        assert results == [{"2.1": 7}] * 3
+        assert state["logins"] == 2  # initial + single serialized re-login
+
+    asyncio.run(run_concurrent())
+
+
+def test_auto_discovery_sends_matching_rlc_for_probed_region():
+    seen_rlc = {}
+
+    def handler(url, kwargs):
+        if "oauth/token" in url:
+            return FakeResponse(200, TOKEN_OK)
+        host = urlsplit(url).hostname
+        region = host.split(".", 1)[0]
+        seen_rlc[region] = kwargs["headers"]["dreame-rlc"]
+        rows = [{"did": "d1"}] if region == "sg" else []
+        return FakeResponse(200, {"data": {"page": {"records": rows}}})
+
+    api = DreameAPI("u", "p", region="auto", country="IL", session=FakeSession(handler))
+    assert run(api.get_devices()) == [{"did": "d1"}]
+    assert seen_rlc["i2"] == _compute_rlc("i2", "IL")
+    assert seen_rlc["sg"] == _compute_rlc("sg", "IL")

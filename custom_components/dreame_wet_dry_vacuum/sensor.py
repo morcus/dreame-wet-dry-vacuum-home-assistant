@@ -51,13 +51,15 @@ _STATE_CLASSES = {
 }
 
 
-
 def _int_or(value: Any, default: int) -> int:
     """int(value), or default when the device sent None, text or garbage."""
+    if isinstance(value, bool):
+        return default
     try:
         return int(value)
     except (TypeError, ValueError):
         return default
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -612,6 +614,8 @@ class DreameWetDryConsumableSensor(
                        else round(left / full * 100))
             )
             if self.coordinator.is_h15_pro_heat:
+                # Intentional IEEE-754 float parity with the Dreamehome JS app
+                # (do not simplify to left // 60; tested against 174 app samples).
                 attrs["hours_remaining_app"] = int(left / full * full / 60)
                 attrs["replace_soon"] = attrs["percent_remaining"] < 20
         return attrs

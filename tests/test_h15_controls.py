@@ -54,6 +54,7 @@ def component(monkeypatch):
         "homeassistant.components.binary_sensor": {"BinarySensorEntity": PlatformEntity, "BinarySensorDeviceClass": types.SimpleNamespace(RUNNING="running", CONNECTIVITY="connectivity", PROBLEM="problem", BATTERY_CHARGING="battery_charging")},
         "homeassistant.components.select": {"SelectEntity": PlatformEntity},
         "homeassistant.components.switch": {"SwitchEntity": PlatformEntity},
+        "homeassistant.components.update": {"UpdateEntity": PlatformEntity},
         "homeassistant.components.number": {
             "NumberEntity": PlatformEntity, "NumberMode": types.SimpleNamespace(SLIDER="slider"),
         },
@@ -89,7 +90,7 @@ def component(monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
     package = "custom_components.dreame_wet_dry_vacuum"
     monkeypatch.setattr(sys.modules[package], "DreameWetDryConfigEntry", Generic, raising=False)
-    imported = ["coordinator", "entity", "select", "switch", "number", "sensor", "button", "binary_sensor"]
+    imported = ["coordinator", "entity", "select", "switch", "number", "sensor", "button", "binary_sensor", "update"]
     for name in imported:
         monkeypatch.delitem(sys.modules, f"{package}.{name}", raising=False)
     modules = {name: importlib.import_module(f"{package}.{name}") for name in imported}
@@ -941,3 +942,220 @@ def test_background_tasks_are_tied_to_the_config_entry(component):
 
     coordinator._start_background(work(), "dreame_test")
     assert started == ["dreame_test"]
+
+
+def test_schedule_day_switch_and_refresh_button_surface_errors_as_ha_error(component):
+    from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
+
+    coordinator = make_coordinator(component)
+    coordinator.async_set_h15_schedule_day = AsyncMock(side_effect=DreameAPIError("cloud down"))
+    day_switch = component["switch"].DreameWetDryScheduleDaySwitch(coordinator, 1)
+    with pytest.raises(component["error"]):
+        asyncio.run(day_switch.async_turn_on())
+
+    coordinator.async_refresh_h15_mapping = AsyncMock(side_effect=DreameAPIError("timeout"))
+    refresh_btn = component["button"].DreameH15RefreshMappingButton(coordinator)
+    with pytest.raises(component["error"]):
+        asyncio.run(refresh_btn.async_press())
+
+
+def test_concurrent_mapping_refresh_is_rejected(component):
+    coordinator = make_coordinator(component)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_scan():
+        started.set()
+        await release.wait()
+        return {"3.1": 100}
+
+    coordinator._read_full_h15_profile = slow_scan
+
+    async def run_two():
+        first = asyncio.create_task(coordinator.async_refresh_h15_mapping())
+        await started.wait()
+        with pytest.raises(component["error"], match="already in progress"):
+            await coordinator.async_refresh_h15_mapping()
+        release.set()
+        await first
+
+    asyncio.run(run_two())
+
+
+def test_cleaning_record_tolerates_malformed_session_payload_and_still_checks_firmware(component):
+    from datetime import UTC, datetime
+
+    coordinator = make_coordinator(component)
+    coordinator.hass = types.SimpleNamespace(config=types.SimpleNamespace(time_zone="UTC"))
+    coordinator.api.get_clean_statistics = AsyncMock(return_value=[])
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    coordinator.api.get_clean_sessions = AsyncMock(return_value=[
+        {"eventTime": now_ms, "valueStr": '{"not": "a list"}'},
+        {"eventTime": now_ms, "valueStr": '[{"piid": 189, "value": "bad"}, {"piid": 190, "value": 45}]'},
+    ])
+    coordinator.api.check_device_version = AsyncMock(return_value={"curVersion": "2.2.0", "hasNewFirmware": False})
+    coordinator.async_set_updated_data = lambda data: None
+    asyncio.run(coordinator._async_refresh_h15_extras())
+    assert coordinator.h15_clean_stats["sessions"][0]["seconds"] in (0, 45)
+    assert sum(s["seconds"] for s in coordinator.h15_clean_stats["sessions"]) == 45
+    assert coordinator.h15_firmware["curVersion"] == "2.2.0"
+
+
+def test_cloud_poll_failure_reflects_mqtt_liveness(component):
+    from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
+
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.snapshot = {"online": True}
+    coordinator.api.get_device_snapshot = AsyncMock(side_effect=DreameAPIError("network down"))
+    online = component["binary_sensor"].DreameWetDryOnlineSensor(coordinator)
+    assert online.is_on is True
+
+    # Without a live MQTT connection, cloud failure must raise UpdateFailed and report offline.
+    coordinator.mqtt = types.SimpleNamespace(connected=False)
+    with pytest.raises(component["error"]):
+        asyncio.run(coordinator._async_update_data())
+    assert coordinator.cloud_available is False
+    assert online.is_on is False
+
+    # With MQTT connected and cached props, live state continues without false unavailable.
+    coordinator.mqtt = types.SimpleNamespace(connected=True)
+    data = asyncio.run(coordinator._async_update_data())
+    assert data
+    assert online.is_on is True
+
+
+def test_first_refresh_reuses_initial_device_record(component):
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(),
+        object(),
+        types.SimpleNamespace(
+            get_device_snapshot=AsyncMock(return_value={"battery": 80, "online": True}),
+            get_status_props=AsyncMock(return_value={}),
+            access_token="tok",
+        ),
+        "test-device",
+        {"did": "test-device", "model": "dreame.hold.w2306e", "battery": 95, "online": True, "ver": "1.0"},
+    )
+    asyncio.run(coordinator._async_update_data())
+    coordinator.api.get_device_snapshot.assert_not_awaited()
+    assert coordinator.snapshot["battery"] == 95
+    assert coordinator.snapshot["firmware"] == "1.0"
+
+    asyncio.run(coordinator._async_update_data())
+    coordinator.api.get_device_snapshot.assert_awaited_once_with("test-device")
+    assert coordinator.snapshot["battery"] == 80
+
+
+def test_optimistic_controls_set_assumed_state_across_platforms(component):
+    from custom_components.dreame_wet_dry_vacuum.const import (
+        KNOWN_NUMBER_PROPS,
+        KNOWN_SELECT_PROPS,
+        KNOWN_SWITCH_PROPS,
+    )
+
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    sw = component["switch"].DreameWetDrySwitch(coordinator, (1, 3), KNOWN_SWITCH_PROPS[(1, 3)])
+    num = component["number"].DreameWetDryNumber(coordinator, (1, 14), KNOWN_NUMBER_PROPS[(1, 14)])
+    sel = component["select"].DreameWetDrySelect(coordinator, (23, 1), KNOWN_SELECT_PROPS[(23, 1)])
+    non_opt = component["switch"].DreameWetDrySwitch(coordinator, (1, 7), KNOWN_SWITCH_PROPS[(1, 7)])
+    assert sw._attr_assumed_state is True
+    assert num._attr_assumed_state is True
+    assert sel._attr_assumed_state is True
+    assert not getattr(non_opt, "_attr_assumed_state", False)
+
+
+def test_device_id_normalized_to_string_and_firmware_uses_snapshot(component, config_flow_module):
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), object(), -12345678, {"model": "dreame.hold.w2449e", "ver": "1.0"}
+    )
+    info = component["entity"].build_device_info(coordinator)
+    assert info["identifiers"] == {("dreame_wet_dry_vacuum", "-12345678")}
+
+    fw = component["update"].DreameH15FirmwareUpdate(coordinator)
+    assert fw.installed_version == "1.0"
+    coordinator.snapshot = {"firmware": "1.2"}
+    assert fw.installed_version == "1.2"
+
+    flow = config_flow_module.DreameWetDryConfigFlow()
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = lambda: None
+    flow._async_abort_entries_match = lambda data: None
+    entry = asyncio.run(flow._async_create_entry({"did": -12345678, "model": "dreame.hold.w2449e"}))
+    assert entry["data"]["device_id"] == "-12345678"
+
+
+def test_h15_consumable_sensors_have_distinct_names(component):
+    from custom_components.dreame_wet_dry_vacuum.const import CONSUMABLE_SENSORS
+
+    coordinator = make_coordinator(component)
+    prop_brush = component["sensor"].DreameH15PropertySensor(coordinator, (6, 7))
+    prop_filter = component["sensor"].DreameH15PropertySensor(coordinator, (19, 3))
+    assert prop_brush._attr_name != "Roller brush remaining"
+    assert prop_filter._attr_name != "Filter remaining"
+    assert prop_brush._attr_unique_id == "test-device_h15_property_6_7"
+    assert prop_filter._attr_unique_id == "test-device_h15_property_19_3"
+    pct_brush = component["sensor"].DreameWetDryConsumableSensor(coordinator, CONSUMABLE_SENSORS[0], percentage=True)
+    assert pct_brush._attr_translation_key == "consumable_front_brush_percent"
+
+
+def test_setup_platform_failure_leaks_nothing_and_mqtt_failure_falls_back_to_polling(component, monkeypatch):
+    from pathlib import Path
+
+    registry = types.SimpleNamespace(async_update_entity=lambda *a, **k: None, async_remove=lambda *a: None)
+    adapter = types.ModuleType("homeassistant.helpers.entity_registry")
+    adapter.async_get = lambda hass: registry
+    adapter.async_entries_for_config_entry = lambda reg, entry_id: []
+    adapter.RegistryEntryDisabler = types.SimpleNamespace(INTEGRATION="integration")
+    monkeypatch.setitem(sys.modules, adapter.__name__, adapter)
+    monkeypatch.setattr(sys.modules["homeassistant.helpers"], "entity_registry", adapter, raising=False)
+    client = types.ModuleType("homeassistant.helpers.aiohttp_client")
+    client.async_get_clientsession = lambda hass: None
+    monkeypatch.setitem(sys.modules, client.__name__, client)
+    source = Path(component["coordinator"].__file__).with_name("__init__.py")
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.dreame_wet_dry_vacuum.setup_leak_test", source,
+        submodule_search_locations=None,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    events = []
+    api = types.SimpleNamespace(
+        login=AsyncMock(),
+        get_devices=AsyncMock(return_value=[{"did": "test-device", "model": "dreame.hold.w2306e"}]),
+        get_device_record=AsyncMock(),
+    )
+    monkeypatch.setattr(module, "DreameAPI", lambda **kwargs: api)
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.async_config_entry_first_refresh = AsyncMock()
+    coordinator.start_polling = lambda: events.append("start_polling")
+    coordinator.stop_polling = lambda: events.append("stop_polling")
+    coordinator.start_mqtt = lambda: (_ for _ in ()).throw(RuntimeError("ssl boom"))
+    monkeypatch.setattr(module, "DreameWetDryCoordinator", lambda *args: coordinator)
+
+    async def executor(func, *args):
+        return func(*args)
+
+    entry = types.SimpleNamespace(
+        entry_id="e1",
+        data={"username": "u", "password": "p", "country": "DE", "region": "eu", "device_id": "test-device", "_vacuum_entity_removed": 1},
+        async_on_unload=lambda unsub: None,
+    )
+    hass = types.SimpleNamespace(
+        config=types.SimpleNamespace(country="DE"),
+        async_add_executor_job=executor,
+        bus=types.SimpleNamespace(async_listen_once=lambda *a: None),
+        config_entries=types.SimpleNamespace(
+            async_update_entry=lambda entry, data: setattr(entry, "data", data),
+            async_forward_entry_setups=AsyncMock(side_effect=RuntimeError("platform boom")),
+        ),
+    )
+    with pytest.raises(RuntimeError, match="platform boom"):
+        asyncio.run(module.async_setup_entry(hass, entry))
+    assert events == []
+
+    # MQTT is optional: a start failure keeps the entry loaded on HTTP polling.
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert events == ["start_polling"]
+    assert coordinator.mqtt is None

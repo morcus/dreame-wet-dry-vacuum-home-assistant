@@ -10,7 +10,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import CountrySelector
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
-from .const import CONF_COUNTRY, CONF_DEVICE_ID, CONF_REGION, DOMAIN, REGIONS
+from .const import (
+    CONF_COUNTRY,
+    CONF_DEVICE_ID,
+    CONF_REGION,
+    DOMAIN,
+    LEGACY_COUNTRY,
+    REGIONS,
+)
 
 
 def _user_schema(default_country: str | None) -> vol.Schema:
@@ -118,11 +125,14 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_create_entry(self, device: dict[str, Any]) -> ConfigFlowResult:
-        device_id = device["did"]
-        await self.async_set_unique_id(str(device_id))
+        raw_device_id = device["did"]
+        device_id = str(raw_device_id)
+        await self.async_set_unique_id(device_id)
         self._abort_if_unique_id_configured()
         # Entries created before unique_id was set are only matchable by data
-        self._async_abort_entries_match({CONF_DEVICE_ID: device_id})
+        self._async_abort_entries_match({CONF_DEVICE_ID: raw_device_id})
+        if raw_device_id != device_id:
+            self._async_abort_entries_match({CONF_DEVICE_ID: device_id})
 
         name = _device_name(device)
         return self.async_create_entry(
@@ -152,7 +162,8 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
                 user_input[CONF_PASSWORD],
                 entry.data.get(CONF_REGION, "auto"),
                 entry.data.get(CONF_COUNTRY)
-                or (self.hass.config.country or "").upper(),
+                or (self.hass.config.country or "").upper()
+                or LEGACY_COUNTRY,
             )
             try:
                 await api.login()

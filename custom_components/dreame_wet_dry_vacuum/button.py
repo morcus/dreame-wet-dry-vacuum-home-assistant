@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
 from .const import H15_BUTTON_COMMANDS, KNOWN_BUTTON_PROPS, build_h15_command_plan
+from .coordinator import DreameWetDryCoordinator
 from .entity import DreameWetDryEntity, build_device_info
 
 
@@ -38,7 +39,7 @@ async def async_setup_entry(
 
 
 class DreameH15RefreshMappingButton(
-    CoordinatorEntity,
+    CoordinatorEntity[DreameWetDryCoordinator],
     ButtonEntity,
 ):
     """Refresh the H15 raw-property mapping snapshot."""
@@ -48,13 +49,16 @@ class DreameH15RefreshMappingButton(
     _attr_icon = "mdi:compare-horizontal"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator) -> None:
+    def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device_id}_h15_refresh_mapping"
         self._attr_device_info = build_device_info(coordinator)
 
     async def async_press(self) -> None:
-        await self.coordinator.async_refresh_h15_mapping()
+        try:
+            await self.coordinator.async_refresh_h15_mapping()
+        except (ValueError, DreameAPIError) as err:
+            raise HomeAssistantError(str(err)) from err
 
 
 class DreameWetDryButton(DreameWetDryEntity, ButtonEntity):
@@ -68,7 +72,7 @@ class DreameWetDryButton(DreameWetDryEntity, ButtonEntity):
         await self._set(self._press_value)
 
 
-class DreameWetDryCommandButton(CoordinatorEntity, ButtonEntity):
+class DreameWetDryCommandButton(CoordinatorEntity[DreameWetDryCoordinator], ButtonEntity):
     """A model-specific operation, not a writable telemetry property."""
 
     _attr_has_entity_name = True

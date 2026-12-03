@@ -27,7 +27,7 @@ def build_device_info(coordinator: DreameWetDryCoordinator) -> DeviceInfo:
     """
     snap = coordinator.device_info_raw
     return DeviceInfo(
-        identifiers={(DOMAIN, coordinator.device_id)},
+        identifiers={(DOMAIN, str(coordinator.device_id))},
         name=(snap.get("deviceInfo") or {}).get("displayName")
         or snap.get("customName")
         or snap.get("name")
@@ -54,6 +54,8 @@ class DreameWetDryEntity(CoordinatorEntity[DreameWetDryCoordinator]):
         # keyed by the meta "key"; the "name" field in const.py is documentation.
         self._attr_translation_key = meta["key"]
         self._attr_icon = meta.get("icon")
+        if meta.get("optimistic"):
+            self._attr_assumed_state = True
         self._attr_device_info = build_device_info(coordinator)
 
     @property
@@ -71,7 +73,7 @@ class DreameWetDryEntity(CoordinatorEntity[DreameWetDryCoordinator]):
         return True
 
 
-class DreameH15Setting(CoordinatorEntity):
+class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
     """A model-specific setting with explicit write error handling."""
 
     _attr_has_entity_name = True

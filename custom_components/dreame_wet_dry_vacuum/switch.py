@@ -5,9 +5,11 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DreameWetDryConfigEntry
+from .api import DreameAPIError
 from .const import (
     H15_ARM_MODES,
     H15_SCHEDULE_DAYS,
@@ -42,14 +44,9 @@ class DreameWetDrySwitch(DreameWetDryEntity, SwitchEntity):
     """A boolean device setting (0/1).
 
     For `optimistic` props the current state isn't readable from any channel, so
-    the entity is marked assumed_state and only reflects the last command sent
-    (stored optimistically by the coordinator after a successful write).
+    the entity is marked assumed_state (by DreameWetDryEntity) and only reflects
+    the last command sent (stored optimistically by the coordinator).
     """
-
-    def __init__(self, coordinator, key, meta) -> None:
-        super().__init__(coordinator, key, meta)
-        if meta.get("optimistic"):
-            self._attr_assumed_state = True
 
     @property
     def is_on(self) -> bool | None:
@@ -110,8 +107,14 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
     def available(self) -> bool:
         return super().available and self.is_on is not None
 
+    async def _set_day(self, enabled: bool) -> None:
+        try:
+            await self.coordinator.async_set_h15_schedule_day(self._day, enabled)
+        except (ValueError, DreameAPIError) as err:
+            raise HomeAssistantError(str(err)) from err
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_set_h15_schedule_day(self._day, True)
+        await self._set_day(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_set_h15_schedule_day(self._day, False)
+        await self._set_day(False)

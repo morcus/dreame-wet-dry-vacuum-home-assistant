@@ -754,7 +754,7 @@ H15_PROPERTY_META: dict[tuple[int, int], dict[str, Any]] = {
         "note": "Dreame FrontBrush/PropFrontBrushMaxHeal.",
     },
     (6, 7): {
-        "name": "Roller brush remaining",
+        "name": "Roller brush — minutes left",
         "confidence": "confirmed",
         "icon": "mdi:rotate-right",
         "unit": "min",
@@ -858,7 +858,7 @@ H15_PROPERTY_META: dict[tuple[int, int], dict[str, Any]] = {
         "note": "Dreame Filter/PropFilterMaxHeal.",
     },
     (19, 3): {
-        "name": "Filter remaining",
+        "name": "Filter — minutes left",
         "confidence": "confirmed",
         "icon": "mdi:air-filter",
         "unit": "min",

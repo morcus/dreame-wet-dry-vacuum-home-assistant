@@ -1,6 +1,7 @@
 """Dreame Home cloud API client."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -136,7 +137,7 @@ class DreameAPI:
         )
         self._rlc = _compute_rlc(self._region, self._country)
         self._region_discovery_done = region != "auto"
-        self._authenticated_any = False
+        self._login_lock = asyncio.Lock()
 
     @property
     def region(self) -> str:
@@ -147,11 +148,6 @@ class DreameAPI:
     def country(self) -> str:
         """Country code used for the account login."""
         return self._country
-
-    @property
-    def authenticated_any(self) -> bool:
-        """Whether discovery authenticated successfully on any candidate."""
-        return self._authenticated_any
 
     def _set_region(self, region: str) -> None:
         """Switch to a known Dreame cloud backend without re-authenticating."""
@@ -184,16 +180,17 @@ class DreameAPI:
         """Current access token, available after login()."""
         return self._access_token
 
-    def _get_base_headers(self) -> dict[str, str]:
+    def _get_base_headers(self, rlc: str | None = None) -> dict[str, str]:
         return {
             "user-agent": "Dart/3.2 (dart:io)",
             "dreame-meta": "cv=i_829",
-            "dreame-rlc": self._rlc,
+            "dreame-rlc": rlc or self._rlc,
             "tenant-id": DREAME_TENANT_ID,
         }
 
-    def _get_auth_headers(self) -> dict[str, str]:
-        headers = self._get_base_headers()
+    def _get_auth_headers(self, region: str | None = None) -> dict[str, str]:
+        rlc = _compute_rlc(region, self._country) if region else self._rlc
+        headers = self._get_base_headers(rlc)
         headers["dreame-auth"] = f"bearer {self._access_token}"
         headers["content-type"] = "application/json"
         return headers
@@ -281,6 +278,7 @@ class DreameAPI:
         await self._ensure_logged_in()
         session = await self._get_session()
         for attempt in (1, 2):
+            token_used = self._access_token
             try:
                 async with session.post(
                     url,
@@ -289,7 +287,9 @@ class DreameAPI:
                     timeout=self._request_timeout,
                 ) as resp:
                     if resp.status == 401 and attempt == 1:
-                        await self.login()
+                        async with self._login_lock:
+                            if self._access_token == token_used:
+                                await self.login()
                         continue
                     if resp.status != 200:
                         text = await resp.text()
@@ -358,7 +358,11 @@ class DreameAPI:
         return records
 
     async def _get_devices_from_url(
-        self, base_url: str, *, relogin_on_401: bool
+        self,
+        base_url: str,
+        *,
+        relogin_on_401: bool,
+        region: str | None = None,
     ) -> list[dict[str, Any]]:
         payload = {
             "sharedStatus": 1,
@@ -378,7 +382,7 @@ class DreameAPI:
         try:
             async with session.post(
                 url,
-                headers=self._get_auth_headers(),
+                headers=self._get_auth_headers(region),
                 json=payload,
                 timeout=self._request_timeout,
             ) as resp:
@@ -417,7 +421,7 @@ class DreameAPI:
                     continue
                 tried.add(region)
                 candidate_records = await self._get_devices_from_url(
-                    REGION_URLS[region], relogin_on_401=False
+                    REGION_URLS[region], relogin_on_401=False, region=region
                 )
                 if candidate_records:
                     self._set_region(region)
@@ -480,13 +484,9 @@ class DreameAPI:
             )
         return data
 
-    async def get_device_snapshot(self, device_id: str) -> dict[str, Any]:
-        """
-        Return the cloud-cached state for a device (battery, status, online).
-        This always works, even when the vacuum is docked/asleep, because it
-        reads the last state the device reported to the cloud.
-        """
-        d = await self.get_device_record(device_id)
+    @staticmethod
+    def snapshot_from_record(d: dict[str, Any]) -> dict[str, Any]:
+        """Extract the snapshot summary from a device-list or device/info record."""
         return {
             "battery": d.get("battery"),
             "status": d.get("latestStatus"),
@@ -499,6 +499,15 @@ class DreameAPI:
             "mac": d.get("mac"),
         }
 
+    async def get_device_snapshot(self, device_id: str) -> dict[str, Any]:
+        """
+        Return the cloud-cached state for a device (battery, status, online).
+        This always works, even when the vacuum is docked/asleep, because it
+        reads the last state the device reported to the cloud.
+        """
+        d = await self.get_device_record(device_id)
+        return self.snapshot_from_record(d)
+
     async def get_status_props(
         self, device_id: str, keys: list[str]
     ) -> dict[str, Any]:
@@ -510,7 +519,7 @@ class DreameAPI:
         simply absent.
         """
         # The endpoint expects keys as a single comma-separated string.
-        payload = {"did": device_id, "keys": ",".join(keys)}
+        payload = {"did": str(device_id), "keys": ",".join(keys)}
         result = await self._authed_post(
             self._base_url + ENDPOINTS["status_props"], payload
         )
@@ -538,19 +547,20 @@ class DreameAPI:
         """
         url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
 
+        did = str(device_id)
         req_id = _random_request_id()
         # Match Dreamehome's Model.getProps request rows. Keep response values
         # normalized so string-encoded enums cannot overwrite valid cached ints.
         params = [
-            {"did": device_id, "siid": p["siid"], "piid": p["piid"]}
+            {"did": did, "siid": p["siid"], "piid": p["piid"]}
             for p in props
         ]
 
         payload = {
-            "did": device_id,
+            "did": did,
             "id": req_id,
             "data": {
-                "did": device_id,
+                "did": did,
                 "id": req_id,
                 "method": "get_properties",
                 "params": params,
@@ -584,12 +594,13 @@ class DreameAPI:
         """Set a single device property."""
         url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
 
+        did = str(device_id)
         req_id = _random_request_id()
         payload = {
-            "did": device_id,
+            "did": did,
             "id": req_id,
             "data": {
-                "did": device_id,
+                "did": did,
                 "id": req_id,
                 "method": "set_properties",
                 "params": [{"siid": siid, "piid": piid, "value": value}],
@@ -616,30 +627,32 @@ class DreameAPI:
         """
         if not properties:
             return False
+        did = str(device_id)
         req_id = _random_request_id()
         # The official Dreamehome plugin puts the device DID on every property
         # row (Model.createSetPropReq), in addition to the outer command DID.
         params = [
-            {"did": device_id, "siid": siid, "piid": piid, "value": value}
+            {"did": did, "siid": siid, "piid": piid, "value": value}
             for (siid, piid), value in properties.items()
         ]
         result = await self._authed_post(
             self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX),
             {
-                "did": device_id, "id": req_id,
+                "did": did, "id": req_id,
                 "data": {
-                    "did": device_id, "id": req_id, "method": "set_properties",
+                    "did": did, "id": req_id, "method": "set_properties",
                     "params": params, "from": "100000",
                 },
             },
         )
+        top_code = _parse_prop_value(result.get("code"))
         data = result.get("data")
         if not isinstance(data, dict):
             # Verified on a real H15 Pro Heat: the cloud answers code 80001
             # ("device may be offline, command timed out") even though the device
             # receives and executes the command. Treat only that code as sent;
             # the result is confirmed afterwards from device telemetry.
-            if _parse_prop_value(result.get("code")) == 80001:
+            if top_code == 80001:
                 _LOGGER.warning(
                     "H15 set_properties sent; cloud timed out waiting for the device reply (80001)"
                 )
@@ -648,8 +661,13 @@ class DreameAPI:
                 "H15 set_properties was not acknowledged (cloud reply: %s)", str(result)[:300]
             )
             return False
-        outer_code = _parse_prop_value(data.get("code", 0)) if isinstance(data, dict) else None
-        rows = data.get("result") if isinstance(data, dict) and outer_code == 0 else None
+        if top_code is not None and top_code != 0:
+            _LOGGER.warning(
+                "H15 set_properties rejected with top-level code=%s", top_code
+            )
+            return False
+        outer_code = _parse_prop_value(data.get("code", 0))
+        rows = data.get("result") if outer_code == 0 else None
         if not isinstance(rows, list) or len(rows) != len(params):
             _LOGGER.warning(
                 "H15 set_properties was not acknowledged (response_code=%s, expected_rows=%d, received_rows=%s)",
@@ -678,18 +696,19 @@ class DreameAPI:
         """Call a device action."""
         url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
 
+        did = str(device_id)
         req_id = _random_request_id()
         payload = {
-            "did": device_id,
+            "did": did,
             "id": req_id,
             "data": {
-                "did": device_id,
+                "did": did,
                 "id": req_id,
                 "method": "action",
                 "params": {
                     "siid": siid,
                     "aiid": aiid,
-                    "did": device_id,
+                    "did": did,
                     "in": params or [],
                 },
                 "from": "100000",
@@ -699,37 +718,8 @@ class DreameAPI:
         result = await self._authed_post(url, payload)
         return (result.get("data") or {}).get("code", -1) == 0
 
-    async def discover_properties(
-        self,
-        device_id: str,
-        siid_range: range = range(1, 41),
-        piid_range: range = range(1, 121),
-    ) -> dict[tuple[int, int], Any]:
-        """
-        Probe SIID/PIID combinations and return properties with valid responses.
-
-        The default range is intentionally broad (SIID 1-40 / PIID 1-120) so
-        newer wet & dry models such as H15 are not clipped at the older PIID-80
-        discovery boundary. H15 additionally probes SIID 100 in its coordinator.
-        """
-        all_props = [
-            {"siid": s, "piid": p} for s in siid_range for p in piid_range
-        ]
-        # Chunk into groups of 50
-        results: dict[tuple[int, int], Any] = {}
-        chunk_size = 50
-        for i in range(0, len(all_props), chunk_size):
-            chunk = all_props[i : i + chunk_size]
-            try:
-                data = await self.get_properties(device_id, chunk)
-                for item in data:
-                    if item.get("code", -1) == 0:
-                        key = (item["siid"], item["piid"])
-                        results[key] = item.get("value")
-            except DreameAPIError as err:
-                _LOGGER.warning("Discovery chunk failed: %s", err)
-        return results
-
     async def _ensure_logged_in(self) -> None:
         if self._access_token is None:
-            await self.login()
+            async with self._login_lock:
+                if self._access_token is None:
+                    await self.login()
