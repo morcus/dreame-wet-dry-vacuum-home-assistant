@@ -98,6 +98,7 @@ def test_profile_flags_and_platforms(component):
         platform.NUMBER,
         platform.SELECT,
         platform.BUTTON,
+        platform.TIME,
     }
 
     assert models.H15_PRO_HEAT.tested is True
@@ -211,7 +212,7 @@ def test_generic_platforms_expose_only_status_battery_online_and_charging(compon
     assert [b._key for b in binaries] == ["online", "charging"]
 
     # Defense-in-depth guards on writable platforms create no entities.
-    for platform in ("switch", "number", "select", "button"):
+    for platform in ("switch", "number", "select", "button", "time"):
         entities = []
         asyncio.run(
             component[platform].async_setup_entry(None, entry, entities.extend)

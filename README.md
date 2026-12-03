@@ -18,9 +18,9 @@ This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` enti
 - **State** — current activity (mopping, drying, self-cleaning, charging, …)
 - **Battery** level (%)
 - **Washing / drying progress** levels (real-time, MQTT only)
-- **Totals & history** — total run time, total clean count, last clean time and duration, self-clean / self-dry totals (diagnostic)
-- **Consumables** — front/back roller brushes and filter: hours remaining, with % and minutes as attributes
-- **Water level** and **suction mode**
+- **Totals & history** — total run time, total clean count, last clean time and duration, history start, last self-clean / drying cycle durations (diagnostic)
+- **Consumables** — front roller brush and filter: hours remaining, with % and minutes as attributes
+- **Detergent dosing mode** (diagnostic)
 
 ### Binary sensors (alerts)
 - Clean-water tank empty
@@ -30,19 +30,26 @@ This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` enti
 - Auto-detergent state
 
 ### Switches
-- Light, auto detergent mixing, automatic rinse, automatic drying, timed dry after cleaning, custom mode
+- Light, auto detergent mixing, automatic rinse, automatic drying, self-clean before scheduled drying, custom mode, electrolysis (custom mode)
 
 ### Numbers
-- Voice volume, timed-dry duration, and custom-mode settings (suction power, water flow, brush speed)
+- Voice volume (0 / 30 / 60), and custom-mode settings (suction power, water flow)
+
+### Time
+- Scheduled drying time (with `schedule_enabled` and `schedule_days` attributes)
 
 ### Selects
 - Traction force (light / balanced / strong)
+- Drying mode (ultra-fast / quiet)
+- Self-cleaning mode (quick / deep / smart)
 
 ### Buttons
 - Start self-cleaning
 - Start self-drying
 
 > Some controls are *optimistic*: the device does not report their current value back, so the entity reflects the last command you sent.
+>
+> On upgrade, existing H14 Pro installations automatically have unsupported ghost entities removed and redundant diagnostic sensors disabled by default (they can be re-enabled at any time from the entity list).
 
 Entity names are translated (English, French, German, Russian, Korean, Simplified Chinese, Hindi, Tamil, and partially Hebrew) and follow your Home Assistant UI language. The Russian, Korean, Chinese, Hindi and Tamil translations are new: corrections from native speakers are welcome.
 

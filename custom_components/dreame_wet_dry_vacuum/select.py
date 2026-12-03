@@ -45,6 +45,7 @@ class DreameWetDrySelect(DreameWetDryEntity, SelectEntity):
     def __init__(self, coordinator, key, meta) -> None:
         super().__init__(coordinator, key, meta)
         self._value_to_option: dict[int, str] = meta["options"]
+        self._read_aliases: dict[int, int] = meta.get("read_aliases", {})
         self._option_to_value = {v: k for k, v in self._value_to_option.items()}
         self._attr_options = list(self._value_to_option.values())
 
@@ -54,9 +55,10 @@ class DreameWetDrySelect(DreameWetDryEntity, SelectEntity):
         if raw is None:
             return None
         try:
-            return self._value_to_option.get(int(raw))
+            ival = int(raw)
         except (ValueError, TypeError):
             return None
+        return self._value_to_option.get(self._read_aliases.get(ival, ival))
 
     async def async_select_option(self, option: str) -> None:
         value = self._option_to_value.get(option)

@@ -62,17 +62,11 @@
   },
   "entity": {
     "sensor": {
-      "back_brush_left": {
-        "name": "Brosse rouleau arrière — minutes restantes"
-      },
       "battery": {
         "name": "Batterie"
       },
       "clean_count_2": {
         "name": "Compteur de nettoyages (alt.)"
-      },
-      "consumable_back_brush": {
-        "name": "Brosse rouleau arrière — heures restantes"
       },
       "consumable_filter": {
         "name": "Filtre — heures restantes"
@@ -86,12 +80,6 @@
           "smart": "Dosage intelligent",
           "powerful": "Détachage puissant"
         }
-      },
-      "dustbag_left": {
-        "name": "Sac à poussière — minutes restantes"
-      },
-      "elec_water": {
-        "name": "Électrolyse / détergent"
       },
       "error": {
         "name": "Codes défaut"
@@ -121,19 +109,10 @@
         "name": "Niveau de lavage"
       },
       "start_time": {
-        "name": "Heure de début"
+        "name": "Début de l'historique"
       },
       "status": {
         "name": "État"
-      },
-      "suck_brush_left": {
-        "name": "Brosse d'aspiration — minutes restantes"
-      },
-      "suck_filter_left": {
-        "name": "Filtre d'aspiration — minutes restantes"
-      },
-      "suction_mode": {
-        "name": "Mode d'aspiration"
       },
       "total_clean_count": {
         "name": "Nombre total de nettoyages"
@@ -142,10 +121,10 @@
         "name": "Temps de fonctionnement total"
       },
       "total_time_self_clean": {
-        "name": "Temps d'autonettoyage total"
+        "name": "Durée du dernier cycle d'autonettoyage"
       },
       "total_time_self_dry": {
-        "name": "Temps de séchage total"
+        "name": "Durée du dernier cycle de séchage"
       },
       "warn": {
         "name": "Avertissements"
@@ -153,20 +132,11 @@
       "warn_push": {
         "name": "Notification push (brut)"
       },
-      "water_level": {
-        "name": "Niveau d'eau"
-      },
-      "water_level_set": {
-        "name": "Niveau d'eau (réglage)"
-      },
       "work_mode": {
         "name": "Mode de travail"
       },
       "consumable_front_brush_percent": {
         "name": "Durée de vie restante du rouleau"
-      },
-      "consumable_back_brush_percent": {
-        "name": "Durée de vie restante du rouleau arrière"
       },
       "consumable_filter_percent": {
         "name": "Durée de vie restante du filtre"
@@ -219,20 +189,17 @@
       },
       "time_dry_after_clean": {
         "name": "Autonettoyage avant le séchage programmé"
+      },
+      "elec_water": {
+        "name": "Électrolyse (mode personnalisé)"
       }
     },
     "number": {
-      "brush_speed": {
-        "name": "Vitesse de brosse (perso)"
-      },
       "clean_power": {
         "name": "Puissance d'aspiration (perso)"
       },
       "clean_water": {
         "name": "Débit d'eau (perso)"
-      },
-      "time_dry_value": {
-        "name": "Durée de séchage programmé"
       },
       "volume": {
         "name": "Volume vocal"
@@ -249,6 +216,21 @@
           "balanced": "Équilibré",
           "strong": "Fort"
         }
+      },
+      "auto_dry_mode": {
+        "name": "Mode de séchage",
+        "state": {
+          "ultra_fast": "Ultra-rapide",
+          "quiet": "Silencieux"
+        }
+      },
+      "self_clean_mode": {
+        "name": "Mode d'autonettoyage",
+        "state": {
+          "quick": "Rapide",
+          "deep": "En profondeur",
+          "smart": "Intelligent"
+        }
       }
     },
     "button": {
@@ -257,6 +239,11 @@
       },
       "start_self_dry": {
         "name": "Démarrer le séchage"
+      }
+    },
+    "time": {
+      "time_dry_time": {
+        "name": "Heure du séchage programmé"
       }
     }
   }

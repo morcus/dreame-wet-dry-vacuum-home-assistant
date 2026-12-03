@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -55,6 +56,8 @@ class DreameWetDryEntity(CoordinatorEntity[DreameWetDryCoordinator]):
         # keyed by the meta "key"; the "name" field in const.py is documentation.
         self._attr_translation_key = meta["key"]
         self._attr_icon = meta.get("icon")
+        if meta.get("config"):
+            self._attr_entity_category = EntityCategory.CONFIG
         # Optimistic settings are read back from the device (H14_LIVE_KEYS),
         # so their state is real, not assumed.
         if meta.get("optimistic") and key not in H14_LIVE_KEYS:

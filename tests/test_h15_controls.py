@@ -472,7 +472,7 @@ def test_reauth_preserves_existing_account_country_and_manual_server(config_flow
 def test_h15_consumables_use_app_percentage_and_preserve_minutes(component, remaining, expected):
     from custom_components.dreame_wet_dry_vacuum.const import CONSUMABLE_SENSORS
     coordinator = make_coordinator(component)
-    for meta in (CONSUMABLE_SENSORS[0], CONSUMABLE_SENSORS[2]):
+    for meta in CONSUMABLE_SENSORS:
         coordinator.data.update({meta["left"]: remaining, meta["max"]: 3600})
         entity = component["sensor"].DreameWetDryConsumableSensor(coordinator, meta, percentage=True)
         assert entity._attr_native_unit_of_measurement == "%"
@@ -1200,7 +1200,7 @@ def test_h14_poll_reads_settings_directly_from_the_device(component):
     data = coordinator.data
     api.read_properties.assert_awaited_once()
     assert set(api.read_properties.await_args.args[1]) == set(H14_LIVE_KEYS)
-    assert {(1, 3), (1, 4), (1, 9), (1, 11), (1, 12), (1, 14), (16, 4), (23, 1)} <= set(H14_LIVE_KEYS)
+    assert {(1, 3), (1, 4), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (16, 3), (23, 1)} <= set(H14_LIVE_KEYS)
     assert data["1.3"] == 1 and data["23.1"] == 0 and data["1.14"] == 30
     assert data["1.4"] == 1  # the device's own answer wins over a stale cache value
     assert data["3.1"] == 80
@@ -1240,18 +1240,18 @@ def test_h15_does_not_use_h14_live_reads(component):
 
 @pytest.mark.parametrize(("raw", "expected"), [(2, 2.0), (255, None), (-1, None), ("x", None)])
 def test_number_out_of_range_marker_is_unknown(component, raw, expected):
-    """Brush speed reads 255 on an H14 Pro (automatic): not a valid 0-3 value."""
+    """Out-of-range device markers (e.g. 255) report unknown rather than an impossible value."""
     from custom_components.dreame_wet_dry_vacuum.const import KNOWN_NUMBER_PROPS
 
     coordinator = make_coordinator(component, "dreame.hold.w2306e")
-    number = component["number"].DreameWetDryNumber(coordinator, (16, 4), KNOWN_NUMBER_PROPS[(16, 4)])
+    number = component["number"].DreameWetDryNumber(coordinator, (16, 1), KNOWN_NUMBER_PROPS[(16, 1)])
     number.native_min_value = number._attr_native_min_value
     number.native_max_value = number._attr_native_max_value
-    coordinator.data = {"16.4": raw}
+    coordinator.data = {"16.1": raw}
     assert number.native_value == expected
 
 
-@pytest.mark.parametrize(("key", "inverted"), [((1, 3), False), ((1, 4), False), ((16, 6), False), ((1, 7), True), ((1, 9), True), ((1, 11), True)])
+@pytest.mark.parametrize(("key", "inverted"), [((1, 3), False), ((1, 4), False), ((16, 6), False), ((1, 7), True), ((1, 9), True), ((1, 11), True), ((16, 3), True)])
 def test_h14_switch_polarity_matches_the_app(component, key, inverted):
     """The app reads 1.7, 1.9 and 1.11 as `state == 0` and writes `v ? 0 : 1`."""
     from custom_components.dreame_wet_dry_vacuum.const import KNOWN_SWITCH_PROPS

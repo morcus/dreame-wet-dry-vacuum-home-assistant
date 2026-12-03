@@ -62,17 +62,11 @@
   },
   "entity": {
     "sensor": {
-      "back_brush_left": {
-        "name": "Back roller brush — minutes left"
-      },
       "battery": {
         "name": "Battery"
       },
       "clean_count_2": {
         "name": "Clean counter (alt.)"
-      },
-      "consumable_back_brush": {
-        "name": "Back roller brush — hours left"
       },
       "consumable_filter": {
         "name": "Filter — hours left"
@@ -86,12 +80,6 @@
           "smart": "Smart dosing",
           "powerful": "Powerful stain removal"
         }
-      },
-      "dustbag_left": {
-        "name": "Dust bag — minutes left"
-      },
-      "elec_water": {
-        "name": "Electrolysis / detergent"
       },
       "error": {
         "name": "Error codes"
@@ -121,19 +109,10 @@
         "name": "Washing level"
       },
       "start_time": {
-        "name": "Start time"
+        "name": "History start"
       },
       "status": {
         "name": "Status"
-      },
-      "suck_brush_left": {
-        "name": "Suction brush — minutes left"
-      },
-      "suck_filter_left": {
-        "name": "Suction filter — minutes left"
-      },
-      "suction_mode": {
-        "name": "Suction mode"
       },
       "total_clean_count": {
         "name": "Total clean count"
@@ -142,10 +121,10 @@
         "name": "Total runtime"
       },
       "total_time_self_clean": {
-        "name": "Total self-clean time"
+        "name": "Last self-clean cycle duration"
       },
       "total_time_self_dry": {
-        "name": "Total self-dry time"
+        "name": "Last drying cycle duration"
       },
       "warn": {
         "name": "Warnings"
@@ -153,20 +132,11 @@
       "warn_push": {
         "name": "Push notification (raw)"
       },
-      "water_level": {
-        "name": "Water level"
-      },
-      "water_level_set": {
-        "name": "Water level (setting)"
-      },
       "work_mode": {
         "name": "Work mode"
       },
       "consumable_front_brush_percent": {
         "name": "Roller brush remaining"
-      },
-      "consumable_back_brush_percent": {
-        "name": "Rear brush remaining"
       },
       "consumable_filter_percent": {
         "name": "Filter remaining"
@@ -219,20 +189,17 @@
       },
       "time_dry_after_clean": {
         "name": "Self-clean before scheduled drying"
+      },
+      "elec_water": {
+        "name": "Electrolysis (custom mode)"
       }
     },
     "number": {
-      "brush_speed": {
-        "name": "Brush speed (custom)"
-      },
       "clean_power": {
         "name": "Suction power (custom)"
       },
       "clean_water": {
         "name": "Water flow (custom)"
-      },
-      "time_dry_value": {
-        "name": "Timed-dry duration"
       },
       "volume": {
         "name": "Voice volume"
@@ -249,6 +216,21 @@
           "balanced": "Balanced",
           "strong": "Strong"
         }
+      },
+      "auto_dry_mode": {
+        "name": "Drying mode",
+        "state": {
+          "ultra_fast": "Ultra-fast",
+          "quiet": "Quiet"
+        }
+      },
+      "self_clean_mode": {
+        "name": "Self-cleaning mode",
+        "state": {
+          "quick": "Quick",
+          "deep": "Deep",
+          "smart": "Smart"
+        }
       }
     },
     "button": {
@@ -257,6 +239,11 @@
       },
       "start_self_dry": {
         "name": "Start self-drying"
+      }
+    },
+    "time": {
+      "time_dry_time": {
+        "name": "Scheduled drying time"
       }
     }
   }

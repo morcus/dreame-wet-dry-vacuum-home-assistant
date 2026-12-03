@@ -14,6 +14,7 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     KNOWN_NUMBER_PROPS,
     KNOWN_SELECT_PROPS,
     KNOWN_SWITCH_PROPS,
+    KNOWN_TIME_PROPS,
 )
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry_vacuum"
@@ -30,6 +31,7 @@ EXPECTED: dict[str, set[str]] = {
     "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()} | {"h15_volume"},
     "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()},
     "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()},
+    "time": {m["key"] for m in KNOWN_TIME_PROPS.values()},
 }
 
 TRANSLATION_FILES = [

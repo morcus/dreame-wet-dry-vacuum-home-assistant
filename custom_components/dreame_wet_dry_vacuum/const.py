@@ -100,6 +100,7 @@ PROP_STATUS = (2, 1)  # device status (matches latestStatus)
 #   list_scalar=True     -> value arrives as a list; use first element
 #   timestamp=True       -> value is a Unix epoch (seconds)
 #   diagnostic=True      -> entity category Diagnostic
+#   disabled_by_default=True -> disabled in the entity registry on new installs
 # Names are kept in English in source; UI localization is handled by translations.
 # Dreame's SIID/PIID mapping is authoritative; see debug/dumps/DECODED_SPEC.md.
 # "name" is a source-code fallback; UI names use translation_key = "key"
@@ -108,32 +109,25 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
     # --- Service principal (SIID 1) ---
     (2, 1): {"key": "status", "name": "Status", "enum": True, "icon": "mdi:robot-vacuum-variant"},
     (3, 1): {"key": "battery", "name": "Battery", "unit": "%", "device_class": "battery"},
-    (1, 28): {"key": "work_mode", "name": "Work mode", "icon": "mdi:state-machine", "diagnostic": True},
+    (1, 28): {"key": "work_mode", "name": "Work mode", "icon": "mdi:state-machine", "diagnostic": True, "disabled_by_default": True},
     (1, 29): {"key": "level_washing", "name": "Washing level", "icon": "mdi:water-percent", "state_class": "measurement"},
     (1, 30): {"key": "level_drying", "name": "Drying level", "icon": "mdi:hair-dryer", "state_class": "measurement"},
     # Minutes: the app shows PropTotalTime / 60 as hours (same as the H15).
     (1, 53): {"key": "total_time", "name": "Total runtime", "unit": "min", "device_class": "duration", "icon": "mdi:timer-cog", "diagnostic": True},
     (1, 54): {"key": "total_clean_count", "name": "Total clean count", "icon": "mdi:counter", "state_class": "total_increasing"},
-    (1, 55): {"key": "start_time", "name": "Start time", "device_class": "timestamp", "timestamp": True, "icon": "mdi:clock-start", "diagnostic": True},
-    (1, 56): {"key": "total_time_self_dry", "name": "Total self-dry time", "unit": "s", "device_class": "duration", "icon": "mdi:timer-sand", "diagnostic": True},
-    (1, 57): {"key": "total_time_self_clean", "name": "Total self-clean time", "unit": "s", "device_class": "duration", "icon": "mdi:timer-sand", "diagnostic": True},
+    (1, 55): {"key": "start_time", "name": "History start", "device_class": "timestamp", "timestamp": True, "icon": "mdi:clock-start", "diagnostic": True, "disabled_by_default": True},
+    (1, 56): {"key": "total_time_self_dry", "name": "Last drying cycle duration", "unit": "s", "device_class": "duration", "icon": "mdi:timer-sand", "diagnostic": True, "disabled_by_default": True},
+    (1, 57): {"key": "total_time_self_clean", "name": "Last self-clean cycle duration", "unit": "s", "device_class": "duration", "icon": "mdi:timer-sand", "diagnostic": True, "disabled_by_default": True},
     # Cleaning-history fields observed through the cloud API.
     (1, 47): {"key": "last_clean_time", "name": "Last clean", "device_class": "timestamp", "timestamp": True, "icon": "mdi:clock-check"},
     (1, 64): {"key": "last_clean_duration", "name": "Last clean duration", "unit": "s", "device_class": "duration", "icon": "mdi:timer"},
-    (1, 49): {"key": "clean_count_2", "name": "Clean counter (alt.)", "icon": "mdi:counter", "state_class": "total_increasing", "diagnostic": True},
-    (1, 68): {"key": "last_vacuum_duration", "name": "Last vacuum duration", "unit": "s", "device_class": "duration", "diagnostic": True},
-    (1, 69): {"key": "last_mop_duration", "name": "Last mop duration", "unit": "s", "device_class": "duration", "diagnostic": True},
+    (1, 49): {"key": "clean_count_2", "name": "Clean counter (alt.)", "icon": "mdi:counter", "state_class": "total_increasing", "diagnostic": True, "disabled_by_default": True},
+    (1, 68): {"key": "last_vacuum_duration", "name": "Last vacuum duration", "unit": "s", "device_class": "duration", "diagnostic": True, "disabled_by_default": True},
+    (1, 69): {"key": "last_mop_duration", "name": "Last mop duration", "unit": "s", "device_class": "duration", "diagnostic": True, "disabled_by_default": True},
     # Consumable raw values are remaining minutes. Dedicated consumable sensors
     # expose hours/percentage; optional "max" properties are handled separately.
-    (6, 7): {"key": "front_brush_left", "name": "Front roller brush — minutes left", "unit": "min", "icon": "mdi:rotate-right", "diagnostic": True},
-    (7, 7): {"key": "back_brush_left", "name": "Back roller brush — minutes left", "unit": "min", "icon": "mdi:rotate-right", "diagnostic": True},
-    (19, 3): {"key": "filter_left", "name": "Filter — minutes left", "unit": "min", "icon": "mdi:air-filter", "diagnostic": True},
-    # Rare/optional consumables retained for devices that publish them.
-    (20, 3): {"key": "dustbag_left", "name": "Dust bag — minutes left", "unit": "min", "icon": "mdi:sack", "diagnostic": True},
-    (21, 7): {"key": "suck_brush_left", "name": "Suction brush — minutes left", "unit": "min", "icon": "mdi:rotate-right", "diagnostic": True},
-    (22, 7): {"key": "suck_filter_left", "name": "Suction filter — minutes left", "unit": "min", "icon": "mdi:air-filter", "diagnostic": True},
-    # Settings also exposed as writable controls below.
-    (16, 3): {"key": "elec_water", "name": "Electrolysis / detergent", "icon": "mdi:flash", "diagnostic": True},
+    (6, 7): {"key": "front_brush_left", "name": "Front roller brush — minutes left", "unit": "min", "icon": "mdi:rotate-right", "diagnostic": True, "disabled_by_default": True},
+    (19, 3): {"key": "filter_left", "name": "Filter — minutes left", "unit": "min", "icon": "mdi:air-filter", "diagnostic": True, "disabled_by_default": True},
     # Detergent dosing mode (verified in the app: 2 = smart dosing,
     # 3 = powerful stain removal). Labels come from the "state" translations.
     (1, 67): {"key": "detergent_fav", "name": "Detergent dosing mode", "icon": "mdi:bottle-tonic-plus", "diagnostic": True,
@@ -141,11 +135,7 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
     # Warning/error properties (SIID 4).
     (4, 1): {"key": "warn", "name": "Warnings", "icon": "mdi:alert", "bitmask": True, "decode": "warn", "diagnostic": True},
     (4, 2): {"key": "error", "name": "Error codes", "icon": "mdi:alert-circle", "bitmask": True, "decode": "error", "diagnostic": True},
-    (4, 3): {"key": "warn_push", "name": "Push notification (raw)", "icon": "mdi:bell-alert", "bitmask": True, "diagnostic": True},
-    # Water/suction properties observed in live device data.
-    (4, 5): {"key": "water_level_set", "name": "Water level (setting)", "unit": "%", "list_scalar": True, "icon": "mdi:water-percent"},
-    (4, 6): {"key": "water_level", "name": "Water level", "unit": "%", "icon": "mdi:water"},
-    (4, 7): {"key": "suction_mode", "name": "Suction mode", "list_scalar": True, "icon": "mdi:fan"},
+    (4, 3): {"key": "warn_push", "name": "Push notification (raw)", "icon": "mdi:bell-alert", "bitmask": True, "diagnostic": True, "disabled_by_default": True},
 }
 
 # Consumable sensors.
@@ -154,8 +144,6 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
 # full_life_min is used as a documented fallback.
 CONSUMABLE_SENSORS: list[dict] = [
     {"key": "front_brush", "name": "Front roller brush", "left": "6.7", "max": "6.6",
-     "full_life_min": 3600, "icon": "mdi:rotate-right"},
-    {"key": "back_brush", "name": "Back roller brush", "left": "7.7", "max": "7.6",
      "full_life_min": 3600, "icon": "mdi:rotate-right"},
     {"key": "filter", "name": "Filter", "left": "19.3", "max": "19.2",
      "full_life_min": 3600, "icon": "mdi:air-filter"},
@@ -248,23 +236,86 @@ KNOWN_SWITCH_PROPS: dict[tuple[int, int], dict] = {
     (1, 9): {"key": "auto_dry_switch", "name": "Auto drying", "icon": "mdi:hair-dryer", "optimistic": True, "inverted": True},
     # App label: "Performing self-cleaning before drying" (timed-drying option).
     (1, 11): {"key": "time_dry_after_clean", "name": "Self-clean before timed drying", "icon": "mdi:timer-cog", "optimistic": True, "inverted": True},
+    (16, 3): {"key": "elec_water", "name": "Electrolysis (custom)", "icon": "mdi:flash", "inverted": True, "optimistic": True, "config": True},
     (16, 6): {"key": "custom_switch", "name": "Custom mode", "icon": "mdi:tune-variant"},
 }
 
 # Number controls: {min, max, step, unit} (+ optimistic when unreadable)
 KNOWN_NUMBER_PROPS: dict[tuple[int, int], dict] = {
-    (1, 14): {"key": "volume", "name": "Voice volume", "icon": "mdi:volume-high", "min": 0, "max": 100, "step": 1, "unit": "%", "optimistic": True},
-    (1, 12): {"key": "time_dry_value", "name": "Timed-dry duration", "icon": "mdi:timer-sand", "min": 0, "max": 21600, "step": 600, "unit": "s", "optimistic": True},
-        # Custom-mode settings. These are configuration controls rather than
+    # App slider has 3 stops: 0 (mute), 30 (low), 60 (high).
+    (1, 14): {"key": "volume", "name": "Voice volume", "icon": "mdi:volume-high", "min": 0, "max": 60, "step": 30, "optimistic": True},
+    # Custom-mode settings. These are configuration controls rather than
     # primary operational controls.
     (16, 1): {"key": "clean_power", "name": "Suction power (custom)", "icon": "mdi:fan", "min": 0, "max": 3, "step": 1, "config": True},
     (16, 2): {"key": "clean_water", "name": "Water flow (custom)", "icon": "mdi:water", "min": 0, "max": 3, "step": 1, "config": True},
-    (16, 4): {"key": "brush_speed", "name": "Brush speed (custom)", "icon": "mdi:rotate-right", "min": 0, "max": 3, "step": 1, "optimistic": True, "config": True},
 }
+
+# Time controls (seconds since midnight, 0..86399).
+KNOWN_TIME_PROPS: dict[tuple[int, int], dict] = {
+    (1, 12): {
+        "key": "time_dry_time",
+        "name": "Scheduled drying time",
+        "icon": "mdi:clock-time-four-outline",
+        "optimistic": True,
+        "config": True,
+    },
+}
+
+_H14_DRY_SCHEDULE_DAYS: tuple[str, ...] = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+
+
+def decode_h14_dry_schedule(raw: Any) -> tuple[bool, list[str]]:
+    """Decode H14 PropTimeDryCircle (1.13) into (schedule_enabled, schedule_days).
+
+    Decimal digits from the Dreamehome plugin:
+    - 10^0..10^6: Monday..Sunday (1 = active)
+    - 10^7: 1 when scheduled drying is enabled without weekday selection
+    - 0: schedule disabled
+    """
+    if raw is None or isinstance(raw, bool):
+        return False, []
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return False, []
+    if value <= 0:
+        return False, []
+    days = [
+        day
+        for index, day in enumerate(_H14_DRY_SCHEDULE_DAYS)
+        if (value // (10**index)) % 10 == 1
+    ]
+    enabled = ((value // 10_000_000) % 10 == 1) or bool(days)
+    return enabled, days
 
 # Select controls: {options: {int_value: option_key}}
 # option_key is translated via entity.select.<key>.state.<option_key>.
 KNOWN_SELECT_PROPS: dict[tuple[int, int], dict] = {
+    (1, 8): {
+        "key": "self_clean_mode",
+        "name": "Self-cleaning mode",
+        "icon": "mdi:water-sync",
+        "options": {2: "quick", 3: "deep", 4: "smart"},
+        "optimistic": True,
+        "config": True,
+    },
+    (1, 10): {
+        "key": "auto_dry_mode",
+        "name": "Drying mode",
+        "icon": "mdi:hair-dryer",
+        "options": {3: "ultra_fast", 2: "quiet"},
+        "read_aliases": {1: 3},
+        "optimistic": True,
+        "config": True,
+    },
     (23, 1): {
         "key": "power_wheel",
         "name": "Traction force",
@@ -286,8 +337,11 @@ KNOWN_BUTTON_PROPS: dict[tuple[int, int], dict] = {
 # known before). They are read directly from the device on every poll, as the
 # app does when it opens its settings page (verified on an H14 Pro).
 H14_LIVE_KEYS: tuple[tuple[int, int], ...] = tuple(sorted(
-    set(KNOWN_SWITCH_PROPS) | set(KNOWN_NUMBER_PROPS) | set(KNOWN_SELECT_PROPS)
-    | {(16, 3), (1, 53), (1, 55)}
+    set(KNOWN_SWITCH_PROPS)
+    | set(KNOWN_NUMBER_PROPS)
+    | set(KNOWN_SELECT_PROPS)
+    | set(KNOWN_TIME_PROPS)
+    | {(1, 13), (16, 3), (1, 53), (1, 55)}
 ))
 
 # Properties driven only by real-time MQTT push. Slow cloud polling must not

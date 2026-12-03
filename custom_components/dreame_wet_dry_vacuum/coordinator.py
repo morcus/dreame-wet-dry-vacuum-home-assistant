@@ -29,6 +29,7 @@ from .const import (
     KNOWN_NUMBER_PROPS,
     KNOWN_SELECT_PROPS,
     KNOWN_SWITCH_PROPS,
+    KNOWN_TIME_PROPS,
     MQTT_ONLY_KEYS,
     STATUS_GROUP,
     build_h15_command_plan,
@@ -51,6 +52,7 @@ _POLL_KEYS: list[str] = sorted(
             | set(KNOWN_SWITCH_PROPS)
             | set(KNOWN_NUMBER_PROPS)
             | set(KNOWN_SELECT_PROPS)
+            | set(KNOWN_TIME_PROPS)
         )
         - MQTT_ONLY_KEYS
     }

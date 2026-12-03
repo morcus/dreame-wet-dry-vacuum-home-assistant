@@ -62,17 +62,11 @@
   },
   "entity": {
     "sensor": {
-      "back_brush_left": {
-        "name": "Hintere Walzenbürste – verbleibende Minuten"
-      },
       "battery": {
         "name": "Akku"
       },
       "clean_count_2": {
         "name": "Reinigungszähler (alt.)"
-      },
-      "consumable_back_brush": {
-        "name": "Hintere Walzenbürste – verbleibende Stunden"
       },
       "consumable_filter": {
         "name": "Filter – verbleibende Stunden"
@@ -86,12 +80,6 @@
           "smart": "Intelligente Dosierung",
           "powerful": "Kraftvolle Fleckenentfernung"
         }
-      },
-      "dustbag_left": {
-        "name": "Staubbeutel – verbleibende Minuten"
-      },
-      "elec_water": {
-        "name": "Elektrolyse / Reinigungsmittel"
       },
       "error": {
         "name": "Fehlercodes"
@@ -121,19 +109,10 @@
         "name": "Waschstufe"
       },
       "start_time": {
-        "name": "Startzeit"
+        "name": "Beginn des Verlaufs"
       },
       "status": {
         "name": "Status"
-      },
-      "suck_brush_left": {
-        "name": "Saugbürste – verbleibende Minuten"
-      },
-      "suck_filter_left": {
-        "name": "Saugfilter – verbleibende Minuten"
-      },
-      "suction_mode": {
-        "name": "Saugmodus"
       },
       "total_clean_count": {
         "name": "Reinigungen gesamt"
@@ -142,10 +121,10 @@
         "name": "Gesamtlaufzeit"
       },
       "total_time_self_clean": {
-        "name": "Selbstreinigungszeit gesamt"
+        "name": "Dauer des letzten Selbstreinigungszyklus"
       },
       "total_time_self_dry": {
-        "name": "Trocknungszeit gesamt"
+        "name": "Dauer des letzten Trocknungszyklus"
       },
       "warn": {
         "name": "Warnungen"
@@ -153,20 +132,11 @@
       "warn_push": {
         "name": "Push-Benachrichtigung (roh)"
       },
-      "water_level": {
-        "name": "Wasserstand"
-      },
-      "water_level_set": {
-        "name": "Wassermenge (Einstellung)"
-      },
       "work_mode": {
         "name": "Betriebsmodus"
       },
       "consumable_front_brush_percent": {
         "name": "Walzenbürste – verbleibend"
-      },
-      "consumable_back_brush_percent": {
-        "name": "Hintere Bürste – verbleibend"
       },
       "consumable_filter_percent": {
         "name": "Filter – verbleibend"
@@ -219,20 +189,17 @@
       },
       "time_dry_after_clean": {
         "name": "Selbstreinigung vor der zeitgesteuerten Trocknung"
+      },
+      "elec_water": {
+        "name": "Elektrolyse (benutzerdefinierter Modus)"
       }
     },
     "number": {
-      "brush_speed": {
-        "name": "Bürstendrehzahl (benutzerdefiniert)"
-      },
       "clean_power": {
         "name": "Saugleistung (benutzerdefiniert)"
       },
       "clean_water": {
         "name": "Wasserdurchfluss (benutzerdefiniert)"
-      },
-      "time_dry_value": {
-        "name": "Dauer der zeitgesteuerten Trocknung"
       },
       "volume": {
         "name": "Lautstärke der Sprachansage"
@@ -249,6 +216,21 @@
           "balanced": "Ausgeglichen",
           "strong": "Stark"
         }
+      },
+      "auto_dry_mode": {
+        "name": "Trocknungsmodus",
+        "state": {
+          "ultra_fast": "Ultraschnell",
+          "quiet": "Leise"
+        }
+      },
+      "self_clean_mode": {
+        "name": "Selbstreinigungsmodus",
+        "state": {
+          "quick": "Schnell",
+          "deep": "Tiefenreinigung",
+          "smart": "Intelligent"
+        }
       }
     },
     "button": {
@@ -257,6 +239,11 @@
       },
       "start_self_dry": {
         "name": "Trocknung starten"
+      }
+    },
+    "time": {
+      "time_dry_time": {
+        "name": "Zeitpunkt der zeitgesteuerten Trocknung"
       }
     }
   }

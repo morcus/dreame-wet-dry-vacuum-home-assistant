@@ -37,6 +37,7 @@ H14_PRO = ModelProfile(
         Platform.NUMBER,
         Platform.SELECT,
         Platform.BUTTON,
+        Platform.TIME,
     ),
 )
 

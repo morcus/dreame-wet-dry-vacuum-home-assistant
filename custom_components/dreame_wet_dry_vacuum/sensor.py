@@ -502,6 +502,8 @@ class DreameWetDrySensor(
             self._attr_state_class = SensorStateClass.MEASUREMENT
         if meta.get("diagnostic") or not meta:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        if meta.get("disabled_by_default"):
+            self._attr_entity_registry_enabled_default = False
 
         self._attr_device_info = build_device_info(coordinator)
 

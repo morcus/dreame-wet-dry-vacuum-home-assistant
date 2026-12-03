@@ -62,17 +62,11 @@
   },
   "entity": {
     "sensor": {
-      "back_brush_left": {
-        "name": "뒤쪽 롤러 브러시 — 남은 시간(분)"
-      },
       "battery": {
         "name": "배터리"
       },
       "clean_count_2": {
         "name": "청소 횟수(대체값)"
-      },
-      "consumable_back_brush": {
-        "name": "뒤쪽 롤러 브러시 — 남은 시간(시간)"
       },
       "consumable_filter": {
         "name": "필터 — 남은 시간(시간)"
@@ -86,12 +80,6 @@
           "smart": "스마트 투입",
           "powerful": "강력한 얼룩 제거"
         }
-      },
-      "dustbag_left": {
-        "name": "먼지 봉투 — 남은 시간(분)"
-      },
-      "elec_water": {
-        "name": "전해수 / 세제"
       },
       "error": {
         "name": "오류 코드"
@@ -121,19 +109,10 @@
         "name": "세척 단계"
       },
       "start_time": {
-        "name": "시작 시간"
+        "name": "기록 시작"
       },
       "status": {
         "name": "상태"
-      },
-      "suck_brush_left": {
-        "name": "흡입 브러시 — 남은 시간(분)"
-      },
-      "suck_filter_left": {
-        "name": "흡입 필터 — 남은 시간(분)"
-      },
-      "suction_mode": {
-        "name": "흡입 모드"
       },
       "total_clean_count": {
         "name": "총 청소 횟수"
@@ -142,10 +121,10 @@
         "name": "총 작동 시간"
       },
       "total_time_self_clean": {
-        "name": "총 자동 세척 시간"
+        "name": "마지막 자동 세척 주기 시간"
       },
       "total_time_self_dry": {
-        "name": "총 자동 건조 시간"
+        "name": "마지막 건조 주기 시간"
       },
       "warn": {
         "name": "경고"
@@ -153,20 +132,11 @@
       "warn_push": {
         "name": "푸시 알림(원시 값)"
       },
-      "water_level": {
-        "name": "수위"
-      },
-      "water_level_set": {
-        "name": "수위(설정값)"
-      },
       "work_mode": {
         "name": "작동 모드"
       },
       "consumable_front_brush_percent": {
         "name": "롤러 브러시 잔여량"
-      },
-      "consumable_back_brush_percent": {
-        "name": "뒤쪽 브러시 잔여량"
       },
       "consumable_filter_percent": {
         "name": "필터 잔여량"
@@ -219,20 +189,17 @@
       },
       "time_dry_after_clean": {
         "name": "예약 건조 전 자동 세척"
+      },
+      "elec_water": {
+        "name": "전해수 (사용자 지정 모드)"
       }
     },
     "number": {
-      "brush_speed": {
-        "name": "브러시 회전 속도(사용자 지정)"
-      },
       "clean_power": {
         "name": "흡입력(사용자 지정)"
       },
       "clean_water": {
         "name": "물 공급량(사용자 지정)"
-      },
-      "time_dry_value": {
-        "name": "예약 건조 시간"
       },
       "volume": {
         "name": "음성 안내 음량"
@@ -249,6 +216,21 @@
           "balanced": "균형",
           "strong": "강하게"
         }
+      },
+      "auto_dry_mode": {
+        "name": "건조 모드",
+        "state": {
+          "ultra_fast": "초고속",
+          "quiet": "저소음"
+        }
+      },
+      "self_clean_mode": {
+        "name": "자동 세척 모드",
+        "state": {
+          "quick": "빠른 세척",
+          "deep": "강력 세척",
+          "smart": "스마트"
+        }
       }
     },
     "button": {
@@ -257,6 +239,11 @@
       },
       "start_self_dry": {
         "name": "자동 건조 시작"
+      }
+    },
+    "time": {
+      "time_dry_time": {
+        "name": "예약 건조 시각"
       }
     }
   }

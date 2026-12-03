@@ -84,6 +84,7 @@ def component(monkeypatch):
         },
         "homeassistant.components.select": {"SelectEntity": PlatformEntity},
         "homeassistant.components.switch": {"SwitchEntity": PlatformEntity},
+        "homeassistant.components.time": {"TimeEntity": PlatformEntity},
         "homeassistant.components.update": {"UpdateEntity": PlatformEntity},
         "homeassistant.components.number": {
             "NumberEntity": PlatformEntity,
@@ -92,7 +93,7 @@ def component(monkeypatch):
         "homeassistant.components.sensor": {
             "SensorEntity": PlatformEntity,
             "SensorDeviceClass": types.SimpleNamespace(
-                BATTERY="battery", DURATION="duration", TIMESTAMP="timestamp"
+                BATTERY="battery", DURATION="duration", ENUM="enum", TIMESTAMP="timestamp"
             ),
             "SensorStateClass": types.SimpleNamespace(
                 MEASUREMENT="measurement", TOTAL_INCREASING="total_increasing"
@@ -113,6 +114,7 @@ def component(monkeypatch):
                 NUMBER="number",
                 SELECT="select",
                 BUTTON="button",
+                TIME="time",
                 UPDATE="update",
             ),
         },
@@ -156,6 +158,7 @@ def component(monkeypatch):
         "sensor",
         "button",
         "binary_sensor",
+        "time",
         "update",
     ]
     for name in imported:

@@ -37,7 +37,33 @@ _LOGGER = logging.getLogger(__name__)
 _H15_ENTITY_SCHEMA_KEY = "_h15_entity_schema"
 _H15_ENTITY_SCHEMA_VERSION = 2
 _H15_CONTROLS_SCHEMA_KEY = "_h15_controls_schema"
+_H14_LAYOUT_SCHEMA_KEY = "_h14_layout_schema"
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
+
+_H14_REMOVED_SENSORS: tuple[str, ...] = (
+    "4.5",
+    "4.6",
+    "4.7",
+    "7.7",
+    "20.3",
+    "21.7",
+    "22.7",
+    "consumable_back_brush",
+    "16.3",
+)
+_H14_REMOVED_NUMBERS: tuple[str, ...] = ("brush_speed", "time_dry_value")
+_H14_DISABLED_SENSORS: tuple[str, ...] = (
+    "1.28",
+    "1.49",
+    "6.7",
+    "19.3",
+    "4.3",
+    "1.55",
+    "1.56",
+    "1.57",
+    "1.68",
+    "1.69",
+)
 
 type DreameWetDryConfigEntry = ConfigEntry[DreameWetDryCoordinator]
 
@@ -236,6 +262,44 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
             if optional and entity_entry.disabled_by is None:
                 registry.async_update_entity(entity_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
         hass.config_entries.async_update_entry(entry, data={**entry.data, "_h15_layout_schema": 2})
+
+    # One-time H14 Pro cleanup: remove unsupported/replaced entities and
+    # disable redundant diagnostics by default while preserving any entity
+    # already disabled by the user or re-enabled later.
+    if (
+        coordinator.profile.key == "h14_pro"
+        and not entry.data.get(_H14_LAYOUT_SCHEMA_KEY)
+    ):
+        registry = er.async_get(hass)
+        did = coordinator.device_id
+        to_remove = {
+            *(("sensor", f"{did}_{suffix}") for suffix in _H14_REMOVED_SENSORS),
+            *(("number", f"{did}_{suffix}") for suffix in _H14_REMOVED_NUMBERS),
+        }
+        to_disable = {
+            ("sensor", f"{did}_{suffix}") for suffix in _H14_DISABLED_SENSORS
+        }
+        removed_count = 0
+        disabled_count = 0
+        for entity_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
+            pair = (entity_entry.domain, entity_entry.unique_id)
+            if pair in to_remove:
+                registry.async_remove(entity_entry.entity_id)
+                removed_count += 1
+            elif pair in to_disable and entity_entry.disabled_by is None:
+                registry.async_update_entity(
+                    entity_entry.entity_id,
+                    disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+                )
+                disabled_count += 1
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, _H14_LAYOUT_SCHEMA_KEY: 1}
+        )
+        _LOGGER.info(
+            "Migrated H14 Pro entity registry: removed %d, disabled %d",
+            removed_count,
+            disabled_count,
+        )
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, profile.platforms)

@@ -62,17 +62,11 @@
   },
   "entity": {
     "sensor": {
-      "back_brush_left": {
-        "name": "पिछला रोलर ब्रश — शेष मिनट"
-      },
       "battery": {
         "name": "बैटरी"
       },
       "clean_count_2": {
         "name": "सफ़ाई की संख्या (वैकल्पिक)"
-      },
-      "consumable_back_brush": {
-        "name": "पिछला रोलर ब्रश — शेष घंटे"
       },
       "consumable_filter": {
         "name": "फ़िल्टर — शेष घंटे"
@@ -86,12 +80,6 @@
           "smart": "स्मार्ट डोज़िंग",
           "powerful": "शक्तिशाली दाग हटाना"
         }
-      },
-      "dustbag_left": {
-        "name": "धूल थैली — शेष मिनट"
-      },
-      "elec_water": {
-        "name": "इलेक्ट्रोलिसिस / डिटर्जेंट"
       },
       "error": {
         "name": "त्रुटि कोड"
@@ -121,19 +109,10 @@
         "name": "धोने का स्तर"
       },
       "start_time": {
-        "name": "शुरू होने का समय"
+        "name": "इतिहास की शुरुआत"
       },
       "status": {
         "name": "स्थिति"
-      },
-      "suck_brush_left": {
-        "name": "सक्शन ब्रश — शेष मिनट"
-      },
-      "suck_filter_left": {
-        "name": "सक्शन फ़िल्टर — शेष मिनट"
-      },
-      "suction_mode": {
-        "name": "सक्शन मोड"
       },
       "total_clean_count": {
         "name": "कुल सफ़ाई की संख्या"
@@ -142,10 +121,10 @@
         "name": "कुल चलने का समय"
       },
       "total_time_self_clean": {
-        "name": "कुल स्व-सफ़ाई समय"
+        "name": "पिछले स्व-सफ़ाई चक्र की अवधि"
       },
       "total_time_self_dry": {
-        "name": "कुल स्व-सुखाने का समय"
+        "name": "पिछले सुखाने चक्र की अवधि"
       },
       "warn": {
         "name": "चेतावनियाँ"
@@ -153,20 +132,11 @@
       "warn_push": {
         "name": "पुश सूचना (मूल मान)"
       },
-      "water_level": {
-        "name": "पानी का स्तर"
-      },
-      "water_level_set": {
-        "name": "पानी का स्तर (सेटिंग)"
-      },
       "work_mode": {
         "name": "कार्य मोड"
       },
       "consumable_front_brush_percent": {
         "name": "रोलर ब्रश — शेष"
-      },
-      "consumable_back_brush_percent": {
-        "name": "पिछला ब्रश — शेष"
       },
       "consumable_filter_percent": {
         "name": "फ़िल्टर — शेष"
@@ -219,20 +189,17 @@
       },
       "time_dry_after_clean": {
         "name": "निर्धारित सुखाने से पहले स्व-सफाई"
+      },
+      "elec_water": {
+        "name": "इलेक्ट्रोलिसिस (कस्टम मोड)"
       }
     },
     "number": {
-      "brush_speed": {
-        "name": "ब्रश की गति (कस्टम)"
-      },
       "clean_power": {
         "name": "सक्शन पावर (कस्टम)"
       },
       "clean_water": {
         "name": "पानी का प्रवाह (कस्टम)"
-      },
-      "time_dry_value": {
-        "name": "समयबद्ध सुखाने की अवधि"
       },
       "volume": {
         "name": "आवाज़ की मात्रा"
@@ -249,6 +216,21 @@
           "balanced": "संतुलित",
           "strong": "मज़बूत"
         }
+      },
+      "auto_dry_mode": {
+        "name": "सुखाने का मोड",
+        "state": {
+          "ultra_fast": "अति-तेज़",
+          "quiet": "शांत"
+        }
+      },
+      "self_clean_mode": {
+        "name": "स्व-सफ़ाई मोड",
+        "state": {
+          "quick": "त्वरित",
+          "deep": "गहन",
+          "smart": "स्मार्ट"
+        }
       }
     },
     "button": {
@@ -257,6 +239,11 @@
       },
       "start_self_dry": {
         "name": "स्व-सुखाना शुरू करें"
+      }
+    },
+    "time": {
+      "time_dry_time": {
+        "name": "निर्धारित सुखाने का समय"
       }
     }
   }
