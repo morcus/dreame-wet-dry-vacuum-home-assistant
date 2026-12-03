@@ -22,6 +22,13 @@ def test_h15_model_detection() -> None:
     assert not is_h15_pro_heat(None)
 
 
+def test_h15_alt_model_id_uses_the_h15_profile() -> None:
+    # Some H15 Pro Heat units report w2449g (same state table as w2449e).
+    assert is_h15_pro_heat("dreame.hold.w2449g")
+    assert is_h15_pro_heat("DREAME.HOLD.W2449G")
+    assert not is_h15_pro_heat("dreame.hold.w2449")
+
+
 def test_h15_core_app_enum_mappings() -> None:
     assert H15_WORK_MODE_MAP[4] == "Charging"
     assert H15_WORK_MODE_MAP[7] == "Sleeping"

@@ -1,0 +1,112 @@
+"""Tests for the diagnostics download: identifiers must never leak."""
+import json
+import types
+
+from custom_components.dreame_wet_dry_vacuum.diagnostics import (
+    REDACTED,
+    build_diagnostics,
+    redact,
+)
+
+SECRETS = (
+    "user@example.com",
+    "hunter2",
+    "1234567890",
+    "AA:BB:CC:DD:EE:FF",
+    "SN-SECRET-001",
+    "My vacuum",
+    "Kitchen stick",
+    "uid-42",
+    "eu.iot.dreame.tech:13267",
+    "192.168.1.50",
+    "HomeWifi",
+)
+
+
+def _coordinator(model="dreame.hold.w2306e", is_h15=False, mqtt=None):
+    return types.SimpleNamespace(
+        model=model,
+        is_h15_pro_heat=is_h15,
+        api=types.SimpleNamespace(region="eu"),
+        cloud_available=True,
+        last_update_success=True,
+        mqtt=mqtt,
+        props={(2, 1): 13, (3, 1): 100, (1, 55): 1786838400},
+        snapshot={
+            "battery": 100,
+            "status": 13,
+            "online": True,
+            "model": model,
+            "name": "My vacuum",
+            "firmware": "4.3.9_0303",
+            "mac": "AA:BB:CC:DD:EE:FF",
+        },
+        device_info_raw={
+            "did": "1234567890",
+            "model": model,
+            "ver": "4.3.9_0303",
+            "mac": "AA:BB:CC:DD:EE:FF",
+            "sn": "SN-SECRET-001",
+            "uid": "uid-42",
+            "bindDomain": "eu.iot.dreame.tech:13267",
+            "customName": "Kitchen stick",
+            "deviceInfo": {"displayName": "My vacuum", "feature": "video"},
+            "network": [{"localIp": "192.168.1.50", "SSID": "HomeWifi"}],
+        },
+        h15_app_defaults={(16, 7), (1, 17)},
+        h15_firmware={"version": "4.3.9_0303", "did": "1234567890"},
+    )
+
+
+ENTRY_DATA = {
+    "username": "user@example.com",
+    "password": "hunter2",
+    "region": "eu",
+    "country": "DE",
+    "device_id": "1234567890",
+    "device_model": "dreame.hold.w2306e",
+    "device_name": "My vacuum",
+}
+
+
+def test_no_identifier_or_secret_leaks() -> None:
+    dump = json.dumps(build_diagnostics(_coordinator(), ENTRY_DATA))
+    for secret in SECRETS:
+        assert secret not in dump, secret
+
+
+def test_model_state_and_props_are_kept() -> None:
+    diag = build_diagnostics(_coordinator(), ENTRY_DATA)
+    assert diag["model"] == "dreame.hold.w2306e"
+    assert diag["entry"]["data"]["device_model"] == "dreame.hold.w2306e"
+    assert diag["entry"]["data"]["region"] == "eu"
+    assert diag["entry"]["title"] == REDACTED
+    assert diag["props"] == {"1.55": 1786838400, "2.1": 13, "3.1": 100}
+    assert diag["snapshot"]["battery"] == 100
+    assert diag["snapshot"]["firmware"] == "4.3.9_0303"
+    assert diag["device"]["deviceInfo"]["feature"] == "video"
+    assert diag["mqtt_connected"] is False
+    assert "h15" not in diag
+
+
+def test_h15_section_and_mqtt_state() -> None:
+    coordinator = _coordinator(
+        model="dreame.hold.w2449e",
+        is_h15=True,
+        mqtt=types.SimpleNamespace(connected=True),
+    )
+    diag = build_diagnostics(coordinator, ENTRY_DATA)
+    assert diag["mqtt_connected"] is True
+    assert diag["h15"]["app_default_props"] == ["1.17", "16.7"]
+    assert diag["h15"]["firmware"] == {"version": "4.3.9_0303", "did": REDACTED}
+
+
+def test_redact_is_case_insensitive_and_recursive() -> None:
+    data = {"Token": "x", "items": ({"MAC": "y", "ok": 1},), "keep": [1, 2]}
+    assert redact(data) == {
+        "Token": REDACTED,
+        "items": [{"MAC": REDACTED, "ok": 1}],
+        "keep": [1, 2],
+    }
+    # The input is not modified.
+    assert data["Token"] == "x"

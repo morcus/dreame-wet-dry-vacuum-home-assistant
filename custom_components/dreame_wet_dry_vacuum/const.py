@@ -312,6 +312,10 @@ REGIONS = {
 
 # Model-specific definitions; legacy H14 tables above are unchanged.
 H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
+# Some H15 Pro Heat units report w2449g, with the same state table as w2449e
+# (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).
+H15_PRO_HEAT_MODEL_ALT = "dreame.hold.w2449g"
+H15_PRO_HEAT_MODELS = frozenset({H15_PRO_HEAT_MODEL, H15_PRO_HEAT_MODEL_ALT})
 
 # Values decoded from the Dreamehome common plugin/resource package delivered
 # for dreame.hold.w2449e, plus UI states verified against the user's H15.
@@ -1030,7 +1034,7 @@ H15_PROPERTY_META: dict[tuple[int, int], dict[str, Any]] = {
 
 def is_h15_pro_heat(model: str | None) -> bool:
     """Return whether a device uses the H15 Pro Heat profile."""
-    return str(model or "").lower() == H15_PRO_HEAT_MODEL
+    return str(model or "").lower() in H15_PRO_HEAT_MODELS
 
 
 H15_SELECT_SETTINGS: dict[tuple[int, int], dict[int, str]] = {

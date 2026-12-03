@@ -1,0 +1,113 @@
+"""Diagnostics download for Dreame wet & dry vacuums.
+
+Adapted from the diagnostics module of the rickylabs fork
+(https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).
+
+The file is meant to be attached to a public issue, for instance when a model
+is not supported yet, so account and device identifiers are removed. The model
+id, the state values and the property numbers stay: they are what is needed to
+add or fix a model.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+    from . import DreameWetDryConfigEntry
+
+REDACTED = "**REDACTED**"
+
+# Matched case-insensitively, at any depth (nested dicts and lists).
+TO_REDACT = frozenset(
+    key.lower()
+    for key in (
+        # account
+        "username",
+        "email",
+        "password",
+        "access_token",
+        "refresh_token",
+        "token",
+        "uid",
+        "masterUid",
+        "masterName",
+        "ownerId",
+        "nickName",
+        "phone",
+        # device identity and location
+        "did",
+        "device_id",
+        "deviceId",
+        "device_name",
+        "mac",
+        "sn",
+        "serial",
+        "serialNumber",
+        "bindDomain",
+        "bind_domain",
+        "customName",
+        "displayName",
+        "name",
+        "ip",
+        "localip",
+        "ssid",
+        "bssid",
+        "lat",
+        "lon",
+        "latitude",
+        "longitude",
+        "city",
+        "address",
+    )
+)
+
+
+def redact(data: Any) -> Any:
+    """Return a copy of data with every sensitive key's value replaced."""
+    if isinstance(data, Mapping):
+        return {
+            key: REDACTED if str(key).lower() in TO_REDACT else redact(value)
+            for key, value in data.items()
+        }
+    if isinstance(data, (list, tuple)):
+        return [redact(item) for item in data]
+    return data
+
+
+def build_diagnostics(coordinator: Any, entry_data: Mapping[str, Any]) -> dict[str, Any]:
+    """Collect what is useful to support a model, without identifiers."""
+    mqtt = getattr(coordinator, "mqtt", None)
+    is_h15 = bool(getattr(coordinator, "is_h15_pro_heat", False))
+    result: dict[str, Any] = {
+        "entry": {"title": REDACTED, "data": redact(dict(entry_data))},
+        "model": coordinator.model,
+        "h15_pro_heat_profile": is_h15,
+        "region": getattr(coordinator.api, "region", None),
+        "cloud_available": getattr(coordinator, "cloud_available", None),
+        "last_update_success": getattr(coordinator, "last_update_success", None),
+        "mqtt_connected": bool(mqtt and getattr(mqtt, "connected", False)),
+        "props": {
+            f"{siid}.{piid}": value
+            for (siid, piid), value in sorted(coordinator.props.items())
+        },
+        "snapshot": redact(dict(coordinator.snapshot)),
+        "device": redact(dict(coordinator.device_info_raw)),
+    }
+    if is_h15:
+        result["h15"] = {
+            "app_default_props": sorted(
+                f"{siid}.{piid}" for siid, piid in coordinator.h15_app_defaults
+            ),
+            "firmware": redact(dict(coordinator.h15_firmware or {})),
+        }
+    return result
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: DreameWetDryConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry."""
+    return build_diagnostics(entry.runtime_data, entry.data)

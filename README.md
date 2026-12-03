@@ -2,7 +2,7 @@
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 
-A custom [Home Assistant](https://www.home-assistant.io/) integration for **Dreame wet & dry stick vacuums**, developed and tested against the **Dreame H14 Pro** (`dreame.hold.w2306e`), with support for the **Dreame H15 Pro Heat** (`dreame.hold.w2449e`).
+A custom [Home Assistant](https://www.home-assistant.io/) integration for **Dreame wet & dry stick vacuums**, developed and tested against the **Dreame H14 Pro** (`dreame.hold.w2306e`), with support for the **Dreame H15 Pro Heat** (`dreame.hold.w2449e` and `dreame.hold.w2449g`).
 
 It connects to the Dreame cloud, authenticates with your Dreame account, and exposes the device's status, statistics, consumables, alerts and settings as Home Assistant entities. Live state updates are delivered through the cloud **MQTT push** feed, with a periodic web poll as a fallback.
 
@@ -190,6 +190,7 @@ The integration version lives in `custom_components/dreame_wet_dry_vacuum/manife
 - **`invalid_auth`** — wrong email/password, or wrong region. Make sure you can sign in to the Dreamehome app with the same credentials.
 - **`cannot_connect`** — Home Assistant cannot reach the Dreame cloud; check connectivity and the selected region.
 - **`no_devices`** — the account has no compatible device. Confirm the vacuum is added to that Dreame account.
+- **Unsupported model or wrong values** — open *Settings → Devices & services → Dreame Wet & Dry Vacuum*, choose **Download diagnostics** in the ⋮ menu of your vacuum's entry and attach the file to a GitHub issue. Your email, password, device id, name and network details are removed from it; the model and property values are kept, since they are what is needed to add or fix a model.
 - Enable debug logging to investigate:
 
   ```yaml
