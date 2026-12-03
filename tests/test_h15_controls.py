@@ -928,6 +928,7 @@ def test_first_refresh_reuses_initial_device_record(component):
         "test-device",
         {"did": "test-device", "model": "dreame.hold.w2306e", "battery": 95, "online": True, "ver": "1.0"},
     )
+    coordinator._start_background = lambda coro, name: coro.close()
     asyncio.run(coordinator._async_update_data())
     coordinator.api.get_device_snapshot.assert_not_awaited()
     assert coordinator.snapshot["battery"] == 95
@@ -1091,6 +1092,7 @@ def test_h14_status_props_skips_none_and_malformed_keys(component):
         {"model": "dreame.hold.w2306e"},
     )
     coordinator.props[(3, 1)] = 88
+    coordinator._start_background = lambda coro, name: coro.close()
     data = asyncio.run(coordinator._async_update_data())
     assert coordinator.props[(3, 1)] == 88
     assert coordinator.props[(2, 1)] == 4
@@ -1176,6 +1178,9 @@ def _h14_coordinator_with_live(component, live, online=True):
         object(), object(), api, "test-device", {"model": "dreame.hold.w2306e", "did": "test-device"}
     )
     coordinator._initial_record_used = True
+    # Collect background tasks instead of scheduling them on a real loop.
+    coordinator.background = []
+    coordinator._start_background = lambda coro, name: coordinator.background.append(coro)
     return coordinator, api
 
 
@@ -1185,6 +1190,14 @@ def test_h14_poll_reads_settings_directly_from_the_device(component):
 
     coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1, (1, 4): 1, (23, 1): 0, (1, 14): 30})
     data = asyncio.run(coordinator._async_update_data())
+    # The refresh itself never waits for the device: a slow answer used to
+    # keep the entry in "Initializing" for minutes.
+    api.read_properties.assert_not_awaited()
+    assert data["3.1"] == 80 and "1.3" not in data
+    assert len(coordinator.background) == 1
+
+    asyncio.run(coordinator.background.pop())
+    data = coordinator.data
     api.read_properties.assert_awaited_once()
     assert set(api.read_properties.await_args.args[1]) == set(H14_LIVE_KEYS)
     assert {(1, 3), (1, 4), (1, 9), (1, 11), (1, 12), (1, 14), (16, 4), (23, 1)} <= set(H14_LIVE_KEYS)
@@ -1196,7 +1209,27 @@ def test_h14_poll_reads_settings_directly_from_the_device(component):
 def test_h14_poll_skips_live_reads_while_the_cloud_reports_offline(component):
     coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1}, online=False)
     asyncio.run(coordinator._async_update_data())
+    assert coordinator.background == []
     api.read_properties.assert_not_awaited()
+
+
+def test_h14_live_read_runs_once_at_a_time_and_survives_errors(component):
+    coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1})
+
+    async def scenario():
+        # A read still running is not started twice by the next poll.
+        coordinator._h14_live_task = asyncio.get_running_loop().create_future()
+        await coordinator._async_update_data()
+        assert coordinator.background == []
+        coordinator._h14_live_task.cancel()
+
+    asyncio.run(scenario())
+
+    # A failed read is logged at debug level and keeps the known values.
+    coordinator.props[(1, 3)] = 0
+    api.read_properties.side_effect = RuntimeError("cloud down")
+    asyncio.run(coordinator._async_h14_live_read())
+    assert coordinator.props[(1, 3)] == 0
 
 
 def test_h15_does_not_use_h14_live_reads(component):

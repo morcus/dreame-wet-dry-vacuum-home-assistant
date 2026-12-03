@@ -129,6 +129,9 @@ def _make_poll_coordinator(component, model, profile):
         profile,
     )
     coordinator._initial_record_used = True
+    # Collect background tasks instead of scheduling them on a real loop.
+    coordinator.background = []
+    coordinator._start_background = lambda coro, name: coordinator.background.append(coro)
     return coordinator, api
 
 
@@ -143,6 +146,7 @@ def test_generic_coordinator_poll_skips_direct_reads_and_blocks_writes(component
     data = asyncio.run(coordinator._async_update_data())
     api.get_status_props.assert_awaited_once()
     api.read_properties.assert_not_awaited()
+    assert coordinator.background == []
     assert data["2.1"] == 4
     assert data["3.1"] == 75
     assert data["status_group"] == "charging"
@@ -169,10 +173,12 @@ def test_h14_coordinator_poll_still_calls_read_properties(component):
     assert coordinator.is_generic is False
     assert coordinator.is_h15_pro_heat is False
 
-    data = asyncio.run(coordinator._async_update_data())
+    asyncio.run(coordinator._async_update_data())
     api.get_status_props.assert_awaited_once()
+    assert len(coordinator.background) == 1
+    asyncio.run(coordinator.background.pop())
     api.read_properties.assert_awaited_once()
-    assert data["1.3"] == 1
+    assert coordinator.data["1.3"] == 1
 
 
 # ---------------------------------------------------------------------------

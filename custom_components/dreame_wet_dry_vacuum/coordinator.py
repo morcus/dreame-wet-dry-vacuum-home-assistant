@@ -140,6 +140,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.h15_firmware: dict[str, Any] = {}
         self._h15_extras_at: datetime | None = None
         self._h15_extras_task: asyncio.Task | None = None
+        self._h14_live_task: asyncio.Task | None = None
 
     @property
     def model(self) -> str:
@@ -190,6 +191,33 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if entry is not None and hasattr(entry, "async_create_background_task"):
             return entry.async_create_background_task(self.hass, coro, name)
         return self.hass.async_create_background_task(coro, name)
+
+    @callback
+    def _schedule_h14_live_read(self) -> None:
+        """Read the H14 settings from the device without holding up a refresh.
+
+        A device that answers slowly (cloud code 80001, retried per batch) can
+        make a full read last minutes. Run inline, that kept the entry stuck
+        in "Initializing" after a reload. Entities get the values when the
+        read finishes; unanswered keys keep their last known value.
+        """
+        task = self._h14_live_task
+        if task is not None and not task.done():
+            return
+        self._h14_live_task = self._start_background(
+            self._async_h14_live_read(), "dreame_h14_live_read"
+        )
+
+    async def _async_h14_live_read(self) -> None:
+        try:
+            live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
+        except Exception as err:  # noqa: BLE001 - best effort; the poll reports auth errors
+            _LOGGER.debug("H14 direct settings read failed (non-fatal): %s", err)
+            return
+        if not live or self.stopping:
+            return
+        self.props.update(live)
+        self.async_set_updated_data(self._build_data())
 
     async def async_shutdown(self) -> None:
         self.stopping = True
@@ -847,13 +875,12 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     except (AttributeError, TypeError, ValueError):
                         continue
                     self.props[pair] = value
-                # Settings are not in the cloud cache: ask the device itself.
-                # Skipped while the cloud says it is offline (it would only
-                # time out) and never sent for the read-only generic profile;
-                # unanswered keys keep their last known value.
+                # Settings are not in the cloud cache: ask the device itself,
+                # in the background (see _schedule_h14_live_read). Skipped
+                # while the cloud says it is offline (it would only time out)
+                # and never sent for the read-only generic profile.
                 if not self.is_generic and self.snapshot.get("online") is not False:
-                    live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
-                    self.props.update(live)
+                    self._schedule_h14_live_read()
         except DreameAuthError as err:
             raise ConfigEntryAuthFailed(
                 f"Dreame credentials rejected: {err}"
