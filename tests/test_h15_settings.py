@@ -183,12 +183,14 @@ def test_voice_list_and_volume_match_h15_resource_selection():
 
 
 def test_legacy_h14_tables_still_match_previous_release():
+    # Updated after #5/#6: detergent_fav dosing-mode options and the corrected
+    # traction mapping (translation keys). Any other change must be deliberate.
     import hashlib
 
     from custom_components.dreame_wet_dry_vacuum import const
     names = ['DEVICE_STATUS', 'STATUS_GROUP', 'KNOWN_MQTT_PROPS', 'CONSUMABLE_SENSORS', 'WARN_DECODE', 'ERROR_DECODE', 'ALERT_BINARY_SENSORS', 'KNOWN_BINARY_PROPS', 'KNOWN_SWITCH_PROPS', 'KNOWN_NUMBER_PROPS', 'KNOWN_SELECT_PROPS', 'KNOWN_BUTTON_PROPS']
     payload = repr([getattr(const, name) for name in names])
-    assert hashlib.sha256(payload.encode()).hexdigest() == '84eae2da91988d080a62f03367e61ac861a6fbe51e789227b1aa93c813aa8f38'
+    assert hashlib.sha256(payload.encode()).hexdigest() == 'aa11893dab7e4d3082a192ab3aa247473fdee7011d6757a511a41b23142b603c'
 
 
 @pytest.mark.parametrize("key,value,companion,current", [
