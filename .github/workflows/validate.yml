@@ -29,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/ruff-action@v3
+        with:
+          # Pinned: new Ruff releases enable new rules and broke CI unannounced.
+          # Bump deliberately and fix the new findings in the same commit.
+          version: "0.17.6"
 
   tests:
     name: Unit tests
