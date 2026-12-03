@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "Front roller brush — hours left"
       },
+      "consumable_back_brush": {
+        "name": "Back roller brush — hours left"
+      },
       "detergent_fav": {
         "name": "Detergent dosing mode",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "Roller brush remaining"
+      },
+      "consumable_back_brush_percent": {
+        "name": "Rear brush remaining"
       },
       "consumable_filter_percent": {
         "name": "Filter remaining"

@@ -47,7 +47,7 @@ This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` enti
 - Start self-cleaning
 - Start self-drying
 
-> Some controls are *optimistic*: the device does not report their current value back, so the entity reflects the last command you sent.
+> The Dreame cloud does not keep the vacuum's settings: they are read directly from the vacuum at start-up and every 5 minutes, so changes made in the Dreamehome app show up in Home Assistant within 5 minutes.
 >
 > On upgrade, existing H14 Pro installations automatically have unsupported ghost entities removed and redundant diagnostic sensors disabled by default (they can be re-enabled at any time from the entity list).
 

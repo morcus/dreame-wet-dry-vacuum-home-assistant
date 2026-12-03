@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "앞쪽 롤러 브러시 — 남은 시간(시간)"
       },
+      "consumable_back_brush": {
+        "name": "뒤쪽 롤러 브러시 — 남은 시간(시간)"
+      },
       "detergent_fav": {
         "name": "세제 투입 모드",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "롤러 브러시 잔여량"
+      },
+      "consumable_back_brush_percent": {
+        "name": "뒤쪽 브러시 잔여량"
       },
       "consumable_filter_percent": {
         "name": "필터 잔여량"

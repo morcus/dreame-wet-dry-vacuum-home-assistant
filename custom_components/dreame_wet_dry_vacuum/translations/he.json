@@ -33,6 +33,9 @@
       "consumable_front_brush_percent": {
         "name": "יתרת מברשת גליל"
       },
+      "consumable_back_brush_percent": {
+        "name": "יתרת מברשת אחורית"
+      },
       "consumable_filter_percent": {
         "name": "יתרת פילטר"
       }

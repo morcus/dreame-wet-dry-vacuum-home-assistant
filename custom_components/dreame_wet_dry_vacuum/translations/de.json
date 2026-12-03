@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "Vordere Walzenbürste – verbleibende Stunden"
       },
+      "consumable_back_brush": {
+        "name": "Hintere Walzenbürste – verbleibende Stunden"
+      },
       "detergent_fav": {
         "name": "Reinigungsmittel-Dosiermodus",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "Walzenbürste – verbleibend"
+      },
+      "consumable_back_brush_percent": {
+        "name": "Hintere Bürste – verbleibend"
       },
       "consumable_filter_percent": {
         "name": "Filter – verbleibend"

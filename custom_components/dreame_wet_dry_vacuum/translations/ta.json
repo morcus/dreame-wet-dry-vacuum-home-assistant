@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "முன்புற உருளைத் தூரிகை — மீதமுள்ள மணிநேரங்கள்"
       },
+      "consumable_back_brush": {
+        "name": "பின்புற உருளைத் தூரிகை — மீதமுள்ள மணிநேரங்கள்"
+      },
       "detergent_fav": {
         "name": "சவர்க்காரம் வழங்கும் முறை",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "உருளைத் தூரிகை — மீதம்"
+      },
+      "consumable_back_brush_percent": {
+        "name": "பின்புறத் தூரிகை — மீதம்"
       },
       "consumable_filter_percent": {
         "name": "வடிகட்டி — மீதம்"

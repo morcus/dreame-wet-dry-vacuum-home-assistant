@@ -145,9 +145,16 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
 CONSUMABLE_SENSORS: list[dict] = [
     {"key": "front_brush", "name": "Front roller brush", "left": "6.7", "max": "6.6",
      "full_life_min": 3600, "icon": "mdi:rotate-right"},
+    # Rear brush: H15 Pro Heat only (created when the device reports 7.7). The
+    # H14 Pro has a single roller (isDoubleBrush: false), where 7.x only
+    # mirrors 6.x, so the H14 sensor setup skips it (H14_SKIPPED_CONSUMABLES).
+    {"key": "back_brush", "name": "Back roller brush", "left": "7.7", "max": "7.6",
+     "full_life_min": 3600, "icon": "mdi:rotate-right"},
     {"key": "filter", "name": "Filter", "left": "19.3", "max": "19.2",
      "full_life_min": 3600, "icon": "mdi:air-filter"},
 ]
+
+H14_SKIPPED_CONSUMABLES: frozenset[str] = frozenset({"back_brush"})
 
 # Query the optional maximum-life keys as well. If the device exposes them,
 # percentage calculations automatically use the real device value.

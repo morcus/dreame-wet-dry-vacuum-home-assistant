@@ -187,9 +187,10 @@ def test_legacy_h14_tables_still_match_previous_release():
     # traction mapping (translation keys). Updated for 0.5.1: 1.7, 1.9 and 1.11
     # are inverted (0 = enabled, per the Dreamehome plugin and the app on a real
     # H14 Pro), 1.11 renamed, 1.53 in minutes. Updated for H14 cleanup: removed
-    # ghost/unsupported entities (4.5, 4.6, 4.7, 7.7, back_brush, 20.3, 21.7,
-    # 22.7, 16.4), marked redundant/raw diagnostics disabled_by_default (1.28,
-    # 1.49, 6.7, 19.3, 4.3, 1.55, 1.56, 1.57, 1.68, 1.69), renamed 1.55/1.56/1.57,
+    # ghost/unsupported entities (4.5, 4.6, 4.7, 7.7, 20.3, 21.7, 22.7, 16.4;
+    # the back_brush consumable stays for the H15 and is skipped on the H14),
+    # marked redundant/raw diagnostics disabled_by_default (1.28, 1.49, 6.7,
+    # 19.3, 4.3, 1.55, 1.56, 1.57, 1.68, 1.69), renamed 1.55/1.56/1.57,
     # fixed 1.14 volume range (0..60 step 30, unitless), moved 16.3 to inverted
     # config switch and 1.12 to KNOWN_TIME_PROPS, added 1.8 self_clean_mode and
     # 1.10 auto_dry_mode selects. Any other change must be deliberate.
@@ -198,7 +199,7 @@ def test_legacy_h14_tables_still_match_previous_release():
     from custom_components.dreame_wet_dry_vacuum import const
     names = ['DEVICE_STATUS', 'STATUS_GROUP', 'KNOWN_MQTT_PROPS', 'CONSUMABLE_SENSORS', 'WARN_DECODE', 'ERROR_DECODE', 'ALERT_BINARY_SENSORS', 'KNOWN_BINARY_PROPS', 'KNOWN_SWITCH_PROPS', 'KNOWN_NUMBER_PROPS', 'KNOWN_SELECT_PROPS', 'KNOWN_BUTTON_PROPS']
     payload = repr([getattr(const, name) for name in names])
-    assert hashlib.sha256(payload.encode()).hexdigest() == 'cbc3f88563188fba84acbd05e009ac88dad987e4b0f1d7faeadfcc5283d99480'
+    assert hashlib.sha256(payload.encode()).hexdigest() == 'a2c5c3ad21336795add6c92a89888cecf535057e170db52c0e753ef5a9072f71'
 
 
 @pytest.mark.parametrize("key,value,companion,current", [

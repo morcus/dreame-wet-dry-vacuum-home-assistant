@@ -21,6 +21,7 @@ from .const import (
     CONSUMABLE_SENSORS,
     DEVICE_STATUS,
     ERROR_DECODE,
+    H14_SKIPPED_CONSUMABLES,
     H15_ERROR_FIELDS,
     H15_GENERAL_SENSOR_KEYS,
     H15_PROPERTY_META,
@@ -114,6 +115,7 @@ async def async_setup_entry(
     async_add_entities(
         DreameWetDryConsumableSensor(coordinator, meta)
         for meta in CONSUMABLE_SENSORS
+        if meta["key"] not in H14_SKIPPED_CONSUMABLES
     )
 
 

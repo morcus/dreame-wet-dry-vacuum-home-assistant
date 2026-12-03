@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "अगला रोलर ब्रश — शेष घंटे"
       },
+      "consumable_back_brush": {
+        "name": "पिछला रोलर ब्रश — शेष घंटे"
+      },
       "detergent_fav": {
         "name": "डिटर्जेंट डालने का मोड",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "रोलर ब्रश — शेष"
+      },
+      "consumable_back_brush_percent": {
+        "name": "पिछला ब्रश — शेष"
       },
       "consumable_filter_percent": {
         "name": "फ़िल्टर — शेष"

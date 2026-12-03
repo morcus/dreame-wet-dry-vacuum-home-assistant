@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "Brosse rouleau avant — heures restantes"
       },
+      "consumable_back_brush": {
+        "name": "Brosse rouleau arrière — heures restantes"
+      },
       "detergent_fav": {
         "name": "Mode de dosage du détergent",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "Durée de vie restante du rouleau"
+      },
+      "consumable_back_brush_percent": {
+        "name": "Durée de vie restante du rouleau arrière"
       },
       "consumable_filter_percent": {
         "name": "Durée de vie restante du filtre"

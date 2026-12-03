@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "Передняя роликовая щётка — осталось часов"
       },
+      "consumable_back_brush": {
+        "name": "Задняя роликовая щётка — осталось часов"
+      },
       "detergent_fav": {
         "name": "Режим подачи моющего средства",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "Роликовая щётка — остаток"
+      },
+      "consumable_back_brush_percent": {
+        "name": "Задняя щётка — остаток"
       },
       "consumable_filter_percent": {
         "name": "Фильтр — остаток"

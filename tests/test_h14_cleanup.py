@@ -44,8 +44,13 @@ def test_h14_tables_removed_ghosts_and_added_new_controls():
     for removed in ((4, 5), (4, 6), (4, 7), (7, 7), (20, 3), (21, 7), (22, 7), (16, 3)):
         assert removed not in KNOWN_MQTT_PROPS
 
-    assert [c["key"] for c in CONSUMABLE_SENSORS] == ["front_brush", "filter"]
-    assert CONSUMABLE_MAX_KEYS == ["6.6", "19.2"]
+    # The rear brush stays in the shared table for the H15 Pro Heat; only the
+    # H14 setup skips it.
+    from custom_components.dreame_wet_dry_vacuum.const import H14_SKIPPED_CONSUMABLES
+
+    assert [c["key"] for c in CONSUMABLE_SENSORS] == ["front_brush", "back_brush", "filter"]
+    assert H14_SKIPPED_CONSUMABLES == {"back_brush"}
+    assert CONSUMABLE_MAX_KEYS == ["6.6", "7.6", "19.2"]
 
     assert (16, 4) not in KNOWN_NUMBER_PROPS
     assert (1, 12) not in KNOWN_NUMBER_PROPS
@@ -271,6 +276,28 @@ def test_h14_mqtt_update_with_removed_props_creates_no_entities(component):
         s._key for s in sensors if isinstance(s, component["sensor"].DreameWetDrySensor)
     }
     assert not ({(4, 5), (4, 6), (4, 7), (7, 7), (20, 3)} & created_keys)
+
+
+def test_rear_brush_consumable_only_skipped_on_the_h14(component):
+    """The H14 has one roller; the H15 Pro Heat keeps its rear brush sensors."""
+    consumable = component["sensor"].DreameWetDryConsumableSensor
+
+    h14 = _make_h14_coordinator(component)
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, types.SimpleNamespace(runtime_data=h14), sensors.extend))
+    assert {s._attr_translation_key for s in sensors if isinstance(s, consumable)} == {
+        "consumable_front_brush", "consumable_filter",
+    }
+
+    h15 = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), types.SimpleNamespace(), "test-device", {"model": "dreame.hold.w2449e"}
+    )
+    h15.props[(7, 7)] = 3400
+    h15.data = h15._build_data()
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, types.SimpleNamespace(runtime_data=h15), sensors.extend))
+    keys = {s._attr_translation_key for s in sensors if isinstance(s, consumable)}
+    assert {"consumable_back_brush", "consumable_back_brush_percent"} <= keys
 
 
 # ---------------------------------------------------------------------------

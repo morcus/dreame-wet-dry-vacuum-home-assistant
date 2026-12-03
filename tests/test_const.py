@@ -66,8 +66,14 @@ class TestTableConsistency:
         assert set(STATUS_GROUP) <= set(DEVICE_STATUS)
 
     def test_consumable_left_keys_are_known_props(self):
+        from custom_components.dreame_wet_dry_vacuum.const import (
+            H14_SKIPPED_CONSUMABLES,
+        )
+
         known = {f"{s}.{p}" for s, p in KNOWN_MQTT_PROPS}
         for meta in CONSUMABLE_SENSORS:
+            if meta["key"] in H14_SKIPPED_CONSUMABLES:
+                continue  # H15-only consumable (rear brush), not an H14 sensor
             assert meta["left"] in known, meta["key"]
 
     def test_consumable_max_keys_derived(self):

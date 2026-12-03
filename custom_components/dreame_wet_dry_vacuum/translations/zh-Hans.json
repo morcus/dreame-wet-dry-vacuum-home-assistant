@@ -74,6 +74,9 @@
       "consumable_front_brush": {
         "name": "前滚刷 — 剩余小时数"
       },
+      "consumable_back_brush": {
+        "name": "后滚刷 — 剩余小时数"
+      },
       "detergent_fav": {
         "name": "清洁液投放模式",
         "state": {
@@ -137,6 +140,9 @@
       },
       "consumable_front_brush_percent": {
         "name": "滚刷剩余寿命"
+      },
+      "consumable_back_brush_percent": {
+        "name": "后刷剩余寿命"
       },
       "consumable_filter_percent": {
         "name": "滤芯剩余寿命"
