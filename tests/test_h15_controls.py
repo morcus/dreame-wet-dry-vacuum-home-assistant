@@ -757,3 +757,68 @@ def test_cleaning_record_sums_dirt_levels_and_sessions(component):
     assert stats["sessions"][0]["seconds"] == 72
     assert stats["sessions_week"] == 1
     assert coordinator.h15_firmware["curVersion"] == "2.1.8_1047"
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected_region"),
+    [({"region": "eu"}, "eu"), ({"region": "cn"}, "cn"), ({}, "eu")],
+)
+def test_legacy_entry_keeps_de_login_country_and_region(component, monkeypatch, stored, expected_region):
+    """Entries created before country support keep logging in exactly as before."""
+    from pathlib import Path
+
+    registry = types.SimpleNamespace(async_update_entity=lambda *a, **k: None, async_remove=lambda *a: None)
+    adapter = types.ModuleType("homeassistant.helpers.entity_registry")
+    adapter.async_get = lambda hass: registry
+    adapter.async_entries_for_config_entry = lambda reg, entry_id: []
+    adapter.RegistryEntryDisabler = types.SimpleNamespace(INTEGRATION="integration")
+    monkeypatch.setitem(sys.modules, adapter.__name__, adapter)
+    monkeypatch.setattr(sys.modules["homeassistant.helpers"], "entity_registry", adapter, raising=False)
+    client = types.ModuleType("homeassistant.helpers.aiohttp_client")
+    client.async_get_clientsession = lambda hass: None
+    monkeypatch.setitem(sys.modules, client.__name__, client)
+    source = Path(component["coordinator"].__file__).with_name("__init__.py")
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.dreame_wet_dry_vacuum.legacy_setup_validation", source,
+        submodule_search_locations=None,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    api_kwargs = {}
+    api = types.SimpleNamespace(
+        login=AsyncMock(),
+        get_devices=AsyncMock(return_value=[{"did": "test-device", "model": "dreame.hold.w2306e"}]),
+        get_device_record=AsyncMock(),
+    )
+
+    def make_api(**kwargs):
+        api_kwargs.update(kwargs)
+        return api
+
+    monkeypatch.setattr(module, "DreameAPI", make_api)
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.async_config_entry_first_refresh = AsyncMock()
+    coordinator.start_polling = lambda: None
+    coordinator.start_mqtt = lambda: None
+    monkeypatch.setattr(module, "DreameWetDryCoordinator", lambda *args: coordinator)
+    entry = types.SimpleNamespace(entry_id="legacy-entry", data={
+        "username": "user", "password": "pw", "device_id": "test-device", **stored,
+    })
+
+    async def executor(func, *args):
+        return func(*args)
+
+    hass = types.SimpleNamespace(
+        # The Home Assistant country must not replace the historical "DE" login.
+        config=types.SimpleNamespace(country="FR"), async_add_executor_job=executor,
+        config_entries=types.SimpleNamespace(
+            async_update_entry=lambda entry, data: setattr(entry, "data", data),
+            async_forward_entry_setups=AsyncMock(),
+        ),
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry))
+    assert api_kwargs["country"] == "DE"
+    assert api_kwargs["region"] == expected_region
+    assert entry.data["country"] == "DE"
+    assert entry.data["region"] == expected_region

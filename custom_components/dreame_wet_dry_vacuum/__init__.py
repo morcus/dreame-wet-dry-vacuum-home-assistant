@@ -20,6 +20,7 @@ from .const import (
     H15_PRIMARY_ALERT_KEYS,
     H15_PRIMARY_SELECT_KEYS,
     H15_SELECT_SETTINGS,
+    LEGACY_COUNTRY,
     h15_sensor_is_optional,
 )
 from .coordinator import DreameWetDryCoordinator
@@ -46,23 +47,24 @@ type DreameWetDryConfigEntry = ConfigEntry[DreameWetDryCoordinator]
 
 async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry) -> bool:
     """Set up Dreame wet & dry vacuum from a config entry."""
-    country = str(
-        entry.data.get(CONF_COUNTRY) or hass.config.country or ""
-    ).upper()
-    if len(country) != 2:
-        raise ConfigEntryNotReady(
-            "Dreame account country is missing; reconfigure the integration and select a country"
-        )
-
-    # Migrate legacy entries without silently forcing a specific country.
-    if entry.data.get(CONF_COUNTRY) != country or CONF_REGION not in entry.data:
+    if CONF_COUNTRY not in entry.data:
+        # Entries created before country support always logged in with "DE"
+        # on their stored region (default "eu"). Keep exactly that behaviour:
+        # switching existing installs to the HA country or to auto discovery
+        # could break logins that work today. New entries use the HA country.
         hass.config_entries.async_update_entry(
             entry,
             data={
                 **entry.data,
-                CONF_COUNTRY: country,
-                CONF_REGION: entry.data.get(CONF_REGION, "auto"),
+                CONF_COUNTRY: LEGACY_COUNTRY,
+                CONF_REGION: entry.data.get(CONF_REGION, "eu"),
             },
+        )
+
+    country = str(entry.data.get(CONF_COUNTRY) or "").upper()
+    if len(country) != 2:
+        raise ConfigEntryNotReady(
+            "Dreame account country is invalid; remove and re-add the integration"
         )
 
     api = DreameAPI(
