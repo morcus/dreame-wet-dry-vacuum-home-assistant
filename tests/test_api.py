@@ -217,6 +217,17 @@ class TestCommands:
         assert run(self._api(ok).set_property("did", 23, 1, 1)) is True
         assert run(self._api(rejected).set_property("did", 23, 1, 1)) is False
 
+    def test_set_property_top_level_error_is_rejected(self):
+        offline = {"code": 80001, "msg": "device offline", "data": None}
+        assert run(self._api(offline).set_property("did", 23, 1, 1)) is False
+
+    def test_set_property_top_level_error_wins_over_result_codes(self):
+        body = {"code": -1, "data": {"result": [{"siid": 23, "piid": 1, "code": 0}]}}
+        assert run(self._api(body).set_property("did", 23, 1, 1)) is False
+
+    def test_set_property_string_zero_code_is_accepted(self):
+        assert run(self._api({"code": "0", "data": None}).set_property("did", 23, 1, 1)) is True
+
     def test_get_properties_null_data_returns_empty(self):
         assert run(self._api({"data": None}).get_properties("did", [{"siid": 2, "piid": 1}])) == []
 

@@ -317,6 +317,11 @@ class DreameAPI:
         }
 
         result = await self._authed_post(url, payload)
+        # A top-level error code is a rejection, even when "data" is null
+        # (e.g. device offline). A missing code is not treated as an error.
+        code = result.get("code")
+        if code is not None and str(code) != "0":
+            return False
         # The cloud may answer an accepted command with "data": null
         results = (result.get("data") or {}).get("result") or []
         return all(r.get("code", -1) == 0 for r in results)
