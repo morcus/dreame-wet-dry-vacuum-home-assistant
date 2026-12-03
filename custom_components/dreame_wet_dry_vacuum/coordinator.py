@@ -143,6 +143,15 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_extras_at: datetime | None = None
         self._h15_extras_task: asyncio.Task | None = None
         self._h14_live_task: asyncio.Task | None = None
+        # H14 settings whose value came from the device (direct read or MQTT)
+        # or from a write accepted through HA. The cloud cache keeps stale
+        # values for these (often the last command sent), so it only fills
+        # settings the device has not reported yet.
+        self._h14_trusted_keys: set[tuple[int, int]] = set()
+        # Write counter, and the counter value of each key's last write: a
+        # direct read started before a write must not restore the old value.
+        self._write_seq = 0
+        self._written_seq: dict[tuple[int, int], int] = {}
 
     @property
     def model(self) -> str:
@@ -207,10 +216,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if task is not None and not task.done():
             return
         self._h14_live_task = self._start_background(
-            self._async_h14_live_read(), "dreame_h14_live_read"
+            self._async_h14_live_read(self._write_seq), "dreame_h14_live_read"
         )
 
-    async def _async_h14_live_read(self) -> None:
+    async def _async_h14_live_read(self, started_seq: int) -> None:
+        """Merge a direct read scheduled when the write counter was started_seq."""
         try:
             live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
         except Exception as err:  # noqa: BLE001 - best effort; the poll reports auth errors
@@ -218,7 +228,17 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if not live or self.stopping:
             return
+        # A key written through HA after this read was scheduled may have
+        # been answered with its old value: keep the written one.
+        live = {
+            key: value
+            for key, value in live.items()
+            if self._written_seq.get(key, 0) <= started_seq
+        }
+        if not live:
+            return
         self.props.update(live)
+        self._h14_trusted_keys.update(live)
         self.async_set_updated_data(self._build_data())
 
     async def async_shutdown(self) -> None:
@@ -263,7 +283,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("This model is read-only in this integration")
         ok = await self.api.set_property(self.device_id, siid, piid, value)
         if ok:
-            self.props[(siid, piid)] = value
+            key = (siid, piid)
+            self._write_seq += 1
+            self._written_seq[key] = self._write_seq
+            self._h14_trusted_keys.add(key)
+            self.props[key] = value
             self.async_set_updated_data(self._build_data())
         else:
             _LOGGER.warning(
@@ -394,6 +418,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         new_keys = set(state) - set(self.props)
         self.props.update(state)
+        # Pushed by the device itself: newer than anything in the cloud cache.
+        self._h14_trusted_keys.update(state)
         self.h15_app_defaults.difference_update(state)
 
         if self._is_h15:
@@ -875,6 +901,12 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         siid_text, piid_text = key.split(".", 1)
                         pair = (int(siid_text), int(piid_text))
                     except (AttributeError, TypeError, ValueError):
+                        continue
+                    # The cache often holds a stale setting (the last command
+                    # sent, not a change made in the app): once the device or
+                    # an HA write gave the real value, keep it. Changes made
+                    # elsewhere arrive through the direct read and MQTT.
+                    if pair in H14_LIVE_KEYS and pair in self._h14_trusted_keys:
                         continue
                     self.props[pair] = value
                 # Settings are not in the cloud cache: ask the device itself,

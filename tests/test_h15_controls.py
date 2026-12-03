@@ -1228,7 +1228,7 @@ def test_h14_live_read_runs_once_at_a_time_and_survives_errors(component):
     # A failed read is logged at debug level and keeps the known values.
     coordinator.props[(1, 3)] = 0
     api.read_properties.side_effect = RuntimeError("cloud down")
-    asyncio.run(coordinator._async_h14_live_read())
+    asyncio.run(coordinator._async_h14_live_read(0))
     assert coordinator.props[(1, 3)] == 0
 
 
