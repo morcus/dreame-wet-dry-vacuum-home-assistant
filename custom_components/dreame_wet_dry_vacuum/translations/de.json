@@ -3,11 +3,12 @@
     "step": {
       "user": {
         "title": "Dreame Wet & Dry Vacuum",
-        "description": "Verbinde deinen Dreame-Nass-Trockensauger (entwickelt und getestet mit dem H14 Pro) mit Home Assistant. Verwende dazu die Zugangsdaten deiner Dreamehome-App.",
+        "description": "Melde dich mit deinen Dreamehome-Zugangsdaten an. Das Land wird automatisch aus Home Assistant übernommen; wähle es nur aus, wenn es im System nicht eingestellt ist. Die automatische Suche nach dem Cloud-Server wird empfohlen.",
         "data": {
           "username": "E-Mail",
           "password": "Passwort",
-          "region": "Region"
+          "region": "Cloud-Server",
+          "country": "Land"
         }
       },
       "device": {
@@ -136,6 +137,15 @@
       },
       "work_mode": {
         "name": "Betriebsmodus"
+      },
+      "consumable_front_brush_percent": {
+        "name": "Walzenbürste – verbleibend"
+      },
+      "consumable_back_brush_percent": {
+        "name": "Hintere Bürste – verbleibend"
+      },
+      "consumable_filter_percent": {
+        "name": "Filter – verbleibend"
       }
     },
     "binary_sensor": {
@@ -202,6 +212,9 @@
       },
       "volume": {
         "name": "Lautstärke der Sprachansage"
+      },
+      "h15_volume": {
+        "name": "Lautstärke der Sprachansage (0: stumm, 1: leise, 2: laut)"
       }
     },
     "select": {
