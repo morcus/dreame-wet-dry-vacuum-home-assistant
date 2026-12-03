@@ -1031,6 +1031,7 @@ def test_first_refresh_reuses_initial_device_record(component):
         types.SimpleNamespace(
             get_device_snapshot=AsyncMock(return_value={"battery": 80, "online": True}),
             get_status_props=AsyncMock(return_value={}),
+            read_properties=AsyncMock(return_value={}),
             access_token="tok",
         ),
         "test-device",
@@ -1046,7 +1047,7 @@ def test_first_refresh_reuses_initial_device_record(component):
     assert coordinator.snapshot["battery"] == 80
 
 
-def test_optimistic_controls_set_assumed_state_across_platforms(component):
+def test_readable_h14_settings_are_not_assumed_state(component):
     from custom_components.dreame_wet_dry_vacuum.const import (
         KNOWN_NUMBER_PROPS,
         KNOWN_SELECT_PROPS,
@@ -1058,9 +1059,11 @@ def test_optimistic_controls_set_assumed_state_across_platforms(component):
     num = component["number"].DreameWetDryNumber(coordinator, (1, 14), KNOWN_NUMBER_PROPS[(1, 14)])
     sel = component["select"].DreameWetDrySelect(coordinator, (23, 1), KNOWN_SELECT_PROPS[(23, 1)])
     non_opt = component["switch"].DreameWetDrySwitch(coordinator, (1, 7), KNOWN_SWITCH_PROPS[(1, 7)])
-    assert sw._attr_assumed_state is True
-    assert num._attr_assumed_state is True
-    assert sel._attr_assumed_state is True
+    # These settings are now read back from the device (H14_LIVE_KEYS), so
+    # their state is real rather than assumed.
+    assert not getattr(sw, "_attr_assumed_state", False)
+    assert not getattr(num, "_attr_assumed_state", False)
+    assert not getattr(sel, "_attr_assumed_state", False)
     assert not getattr(non_opt, "_attr_assumed_state", False)
 
 
@@ -1182,6 +1185,7 @@ def test_h14_status_props_skips_none_and_malformed_keys(component):
         types.SimpleNamespace(
             get_device_snapshot=AsyncMock(return_value={"online": True}),
             get_status_props=AsyncMock(return_value={"3.1": None, "bad_key": 1, "x.y": 2, "2.1": 4}),
+            read_properties=AsyncMock(return_value={}),
             access_token="tok",
         ),
         "test-device",
@@ -1259,3 +1263,57 @@ def test_config_flow_strips_username_whitespace_on_setup_and_reauth(config_flow_
     updates = asyncio.run(flow.async_step_reauth_confirm({"password": "new-pw"}))
     assert seen_usernames == ["user@example.com", "user@example.com"]
     assert updates == {"username": "user@example.com", "password": "new-pw"}
+
+
+
+def _h14_coordinator_with_live(component, live, online=True):
+    api = types.SimpleNamespace(
+        get_device_snapshot=AsyncMock(return_value={"online": online}),
+        get_status_props=AsyncMock(return_value={"3.1": 80, "1.4": 0}),
+        read_properties=AsyncMock(return_value=live),
+        access_token="tok",
+    )
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), api, "test-device", {"model": "dreame.hold.w2306e", "did": "test-device"}
+    )
+    coordinator._initial_record_used = True
+    return coordinator, api
+
+
+def test_h14_poll_reads_settings_directly_from_the_device(component):
+    """Light, detergent, volume, traction... are not in the cloud cache: read them live."""
+    from custom_components.dreame_wet_dry_vacuum.const import H14_LIVE_KEYS
+
+    coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1, (1, 4): 1, (23, 1): 0, (1, 14): 30})
+    data = asyncio.run(coordinator._async_update_data())
+    api.read_properties.assert_awaited_once()
+    assert set(api.read_properties.await_args.args[1]) == set(H14_LIVE_KEYS)
+    assert {(1, 3), (1, 4), (1, 9), (1, 11), (1, 12), (1, 14), (16, 4), (23, 1)} <= set(H14_LIVE_KEYS)
+    assert data["1.3"] == 1 and data["23.1"] == 0 and data["1.14"] == 30
+    assert data["1.4"] == 1  # the device's own answer wins over a stale cache value
+    assert data["3.1"] == 80
+
+
+def test_h14_poll_skips_live_reads_while_the_cloud_reports_offline(component):
+    coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1}, online=False)
+    asyncio.run(coordinator._async_update_data())
+    api.read_properties.assert_not_awaited()
+
+
+def test_h15_does_not_use_h14_live_reads(component):
+    coordinator = make_coordinator(component)
+    assert not hasattr(coordinator.api, "read_properties")
+    assert coordinator.is_h15_pro_heat
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(2, 2.0), (255, None), (-1, None), ("x", None)])
+def test_number_out_of_range_marker_is_unknown(component, raw, expected):
+    """Brush speed reads 255 on an H14 Pro (automatic): not a valid 0-3 value."""
+    from custom_components.dreame_wet_dry_vacuum.const import KNOWN_NUMBER_PROPS
+
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    number = component["number"].DreameWetDryNumber(coordinator, (16, 4), KNOWN_NUMBER_PROPS[(16, 4)])
+    number.native_min_value = number._attr_native_min_value
+    number.native_max_value = number._attr_native_max_value
+    coordinator.data = {"16.4": raw}
+    assert number.native_value == expected

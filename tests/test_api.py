@@ -670,3 +670,36 @@ def test_h15_extras_endpoints_accept_string_zero_code():
     assert run(api.get_clean_statistics("did", 64, 1, 0, 1, "UTC")) == [{"day": "2026-12-03", "data": "60"}]
     assert run(api.get_clean_sessions("did", 0, 1)) == [{"eventTime": 1700000000000, "valueStr": "[]"}]
     assert run(api.check_device_version("did")) == {"curVersion": "2.1.8"}
+
+
+def test_read_properties_batches_by_ten_and_retries_timeouts(monkeypatch):
+    """Verified on an H14 Pro: 50-property batches time out (80001), 10 answer."""
+    import custom_components.dreame_wet_dry_vacuum.api as api_module
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(api_module.asyncio, "sleep", no_sleep)
+    batches = []
+
+    def handler(url, kw):
+        if "oauth/token" in url:
+            return FakeResponse(200, TOKEN_OK)
+        rows = kw["json"]["data"]["params"]
+        batches.append(len(rows))
+        if len(batches) == 1:
+            return FakeResponse(200, {"code": 80001, "msg": "timeout"})
+        return FakeResponse(200, {"code": 0, "data": {"result": [
+            {"siid": r["siid"], "piid": r["piid"], "code": 0 if r["piid"] != 9 else -704002,
+             "value": None if r["piid"] == 12 else "1"}
+            for r in rows
+        ]}})
+
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+    keys = [(1, p) for p in range(1, 16)]
+    values = run(api.read_properties("did", keys))
+    assert batches == [10, 10, 5]  # first batch retried once, then the remaining 5
+    assert values[(1, 3)] == 1  # "1" parsed to int
+    assert (1, 9) not in values  # property error code
+    assert (1, 12) not in values  # no value
+    assert len(values) == 13

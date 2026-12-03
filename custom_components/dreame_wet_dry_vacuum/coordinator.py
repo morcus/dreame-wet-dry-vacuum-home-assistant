@@ -20,6 +20,7 @@ from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
     CONSUMABLE_MAX_KEYS,
     DOMAIN,
+    H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
     H15_CONTROL_KEYS,
     H15_TARGETED_KEYS,
@@ -829,6 +830,12 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     except (AttributeError, TypeError, ValueError):
                         continue
                     self.props[pair] = value
+                # Settings are not in the cloud cache: ask the device itself.
+                # Skipped while the cloud says it is offline (it would only
+                # time out); unanswered keys keep their last known value.
+                if self.snapshot.get("online") is not False:
+                    live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
+                    self.props.update(live)
         except DreameAuthError as err:
             raise ConfigEntryAuthFailed(
                 f"Dreame credentials rejected: {err}"

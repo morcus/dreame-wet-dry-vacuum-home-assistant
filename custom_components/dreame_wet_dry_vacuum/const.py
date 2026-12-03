@@ -277,6 +277,14 @@ KNOWN_BUTTON_PROPS: dict[tuple[int, int], dict] = {
     (1, 2): {"key": "start_self_dry", "name": "Start self-drying", "icon": "mdi:hair-dryer", "press_value": 1},
 }
 
+# H14 settings the cloud cache never holds (only the last command sent was
+# known before). They are read directly from the device on every poll, as the
+# app does when it opens its settings page (verified on an H14 Pro).
+H14_LIVE_KEYS: tuple[tuple[int, int], ...] = tuple(sorted(
+    set(KNOWN_SWITCH_PROPS) | set(KNOWN_NUMBER_PROPS) | set(KNOWN_SELECT_PROPS)
+    | {(16, 3), (1, 53), (1, 55)}
+))
+
 # Properties driven only by real-time MQTT push. Slow cloud polling must not
 # overwrite these rapidly changing values.
 MQTT_ONLY_KEYS: set[tuple[int, int]] = {(1, 29), (1, 30)}

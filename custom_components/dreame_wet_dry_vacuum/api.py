@@ -577,6 +577,55 @@ class DreameAPI:
         props: list of {siid, piid} dicts
         Returns list of {siid, piid, value, code} dicts.
         """
+        result = await self._get_properties_result(device_id, props)
+        return self._normalize_property_rows(result)
+
+    async def read_properties(
+        self,
+        device_id: str,
+        keys: list[tuple[int, int]],
+        *,
+        chunk_size: int = 10,
+        attempts: int = 3,
+    ) -> dict[tuple[int, int], Any]:
+        """Read properties directly from the device, as the app does when it
+        opens a settings page (the cloud cache never holds most settings).
+
+        Verified on an H14 Pro: batches of 50 time out (cloud code 80001) while
+        batches of 10 answer, even when the device reports standby. A batch that
+        times out is retried after a short pause. Never raises for a batch:
+        unanswered keys are simply absent from the result.
+        """
+        values: dict[tuple[int, int], Any] = {}
+        for start in range(0, len(keys), chunk_size):
+            chunk = [{"siid": s, "piid": p} for s, p in keys[start : start + chunk_size]]
+            result: dict[str, Any] = {}
+            for attempt in range(1, attempts + 1):
+                try:
+                    result = await self._get_properties_result(device_id, chunk)
+                except DreameAuthError:
+                    raise
+                except DreameAPIError as err:
+                    _LOGGER.debug("Direct property read failed: %s", err)
+                    result = {}
+                    break
+                if _parse_prop_value(result.get("code")) not in _UNCONFIRMED_TOP_CODES:
+                    break
+                if attempt < attempts:
+                    await asyncio.sleep(2 * attempt)
+            for row in self._normalize_property_rows(result):
+                if row.get("code") != 0 or row.get("value") is None:
+                    continue
+                try:
+                    values[(int(row["siid"]), int(row["piid"]))] = row["value"]
+                except (KeyError, TypeError, ValueError):
+                    continue
+        return values
+
+    async def _get_properties_result(
+        self, device_id: str, props: list[dict[str, int]]
+    ) -> dict[str, Any]:
+        """Send one get_properties RPC and return the raw cloud answer."""
         url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
 
         did = str(device_id)
@@ -600,8 +649,12 @@ class DreameAPI:
             },
         }
 
-        result = await self._authed_post(url, payload)
-        data = result.get("data")
+        return await self._authed_post(url, payload)
+
+    @staticmethod
+    def _normalize_property_rows(result: dict[str, Any]) -> list[dict[str, Any]]:
+        """Extract get_properties rows with values parsed to native types."""
+        data = result.get("data") if isinstance(result, dict) else None
         if not isinstance(data, dict):
             return []
         rows = data.get("result")

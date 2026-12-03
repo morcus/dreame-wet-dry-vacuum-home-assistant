@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .api import DreameAPIError
 from .const import (
     DOMAIN,
+    H14_LIVE_KEYS,
     H15_ARM_MODES,
     H15_PROPERTY_META,
     MANUFACTURER,
@@ -54,7 +55,9 @@ class DreameWetDryEntity(CoordinatorEntity[DreameWetDryCoordinator]):
         # keyed by the meta "key"; the "name" field in const.py is documentation.
         self._attr_translation_key = meta["key"]
         self._attr_icon = meta.get("icon")
-        if meta.get("optimistic"):
+        # Optimistic settings are read back from the device (H14_LIVE_KEYS),
+        # so their state is real, not assumed.
+        if meta.get("optimistic") and key not in H14_LIVE_KEYS:
             self._attr_assumed_state = True
         self._attr_device_info = build_device_info(coordinator)
 

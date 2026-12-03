@@ -51,9 +51,14 @@ class DreameWetDryNumber(DreameWetDryEntity, NumberEntity):
         if raw is None:
             return None
         try:
-            return float(raw)
+            value = float(raw)
         except (ValueError, TypeError):
             return None
+        # The device uses out-of-range markers (brush speed 255 = automatic,
+        # seen on an H14 Pro): show "unknown" rather than an impossible value.
+        if not self.native_min_value <= value <= self.native_max_value:
+            return None
+        return value
 
     async def async_set_native_value(self, value: float) -> None:
         await self._set(int(value))

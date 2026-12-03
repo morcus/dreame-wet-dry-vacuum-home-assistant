@@ -43,9 +43,8 @@ async def async_setup_entry(
 class DreameWetDrySwitch(DreameWetDryEntity, SwitchEntity):
     """A boolean device setting (0/1).
 
-    For `optimistic` props the current state isn't readable from any channel, so
-    the entity is marked assumed_state (by DreameWetDryEntity) and only reflects
-    the last command sent (stored optimistically by the coordinator).
+    Settings missing from the cloud cache are read back from the device on
+    every poll (H14_LIVE_KEYS); after a write the new value is shown at once.
     """
 
     @property
