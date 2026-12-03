@@ -382,6 +382,13 @@ def test_unload_uses_profile_platforms_and_listener_reloads(
     expected_profile = component["models"].PROFILES_BY_KEY[expected_key]
     assert coord.profile == expected_profile
 
+    # A data-only update (e.g. re-authentication) reloads by itself: the
+    # listener must not start a second reload.
+    asyncio.run(listeners[0](hass, entry))
+    hass.config_entries.async_reload.assert_not_awaited()
+
+    # Changing the profile option reloads the entry.
+    entry.options = {**entry.options, "profile": "generic" if expected_key != "generic" else "h14_pro"}
     asyncio.run(listeners[0](hass, entry))
     hass.config_entries.async_reload.assert_awaited_once_with(entry.entry_id)
 

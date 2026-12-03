@@ -72,7 +72,7 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 
 Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum. To help add support for your model, download its diagnostics (see [Troubleshooting](#troubleshooting)) and attach them to a GitHub issue.
 
-You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time.
+You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time. After a profile change, entities the new profile does not provide stay listed as unavailable; you can delete them from the entity list.
 
 ---
 

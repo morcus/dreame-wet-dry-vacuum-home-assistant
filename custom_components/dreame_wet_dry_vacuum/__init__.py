@@ -127,6 +127,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     coordinator = DreameWetDryCoordinator(
         hass, entry, api, device_id, device_info, profile
     )
+    # Option value this setup was built with; see _async_reload_entry.
+    coordinator.profile_option = entry.options.get(CONF_PROFILE)
 
     # Raises ConfigEntryNotReady / ConfigEntryAuthFailed on failure
     await coordinator.async_config_entry_first_refresh()
@@ -268,7 +270,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
 async def _async_reload_entry(
     hass: HomeAssistant, entry: DreameWetDryConfigEntry
 ) -> None:
-    """Reload the config entry when its options change."""
+    """Reload the config entry when the device profile option changes.
+
+    The listener also fires on data-only updates, e.g. a re-authentication,
+    which already reloads the entry itself: reloading again here would run
+    two reloads at once.
+    """
+    if entry.options.get(CONF_PROFILE) == entry.runtime_data.profile_option:
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 

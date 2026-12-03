@@ -120,6 +120,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._model = str(device_info.get("model") or "")
         self.profile = profile if profile is not None else get_profile(self._model)
+        # "profile" option the entry was set up with (None = automatic).
+        self.profile_option: str | None = None
         self._is_h15 = self.profile.key == "h15_pro_heat"
         self._h15_discovery_done = False
         self._h15_poll_keys: list[str] = []
