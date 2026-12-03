@@ -352,9 +352,9 @@ class DreameH15PropertySensor(
             return None
 
         # Lists/dicts are valid raw Dreame values, but HA sensor state itself
-        # must be scalar. Preserve the exact value in raw_value attributes.
+        # must be scalar and <= 255 chars. Preserve the exact value in raw_value.
         if isinstance(raw, (list, dict, tuple)):
-            return json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
+            return json.dumps(raw, ensure_ascii=False, separators=(",", ":"))[:255]
 
         if self._meta.get("decoder") in {"warnings", "errors"}:
             fields = H15_WARN_FIELDS if self._key == (4, 1) else H15_ERROR_FIELDS
@@ -515,14 +515,14 @@ class DreameWetDrySensor(
             except (ValueError, TypeError):
                 return str(raw)
         if isinstance(raw, list):
-            return ", ".join(str(x) for x in raw)
+            return ", ".join(str(x) for x in raw)[:255]
         return raw
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs = {"siid": self._key[0], "piid": self._key[1]}
         raw = self.coordinator.data.get(self._data_key)
-        if self._is_enum or self._options or self._is_timestamp or self._list_scalar:
+        if self._is_enum or self._options or self._is_timestamp or self._list_scalar or isinstance(raw, list):
             attrs["raw_value"] = raw
         if self._is_bitmask and raw is not None:
             try:

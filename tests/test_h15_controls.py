@@ -1159,3 +1159,103 @@ def test_setup_platform_failure_leaks_nothing_and_mqtt_failure_falls_back_to_pol
     assert asyncio.run(module.async_setup_entry(hass, entry)) is True
     assert events == ["start_polling"]
     assert coordinator.mqtt is None
+
+
+def test_apply_mqtt_state_is_noop_while_stopping(component):
+    coordinator = make_coordinator(component)
+    before = dict(coordinator.props)
+    updated = []
+    scheduled = []
+    coordinator.async_set_updated_data = updated.append
+    coordinator._schedule_h15_awake_refresh = lambda: scheduled.append(True)
+    coordinator.stopping = True
+    coordinator._apply_mqtt_state({(3, 1): 42})
+    assert coordinator.props == before
+    assert updated == []
+    assert scheduled == []
+
+
+def test_h14_status_props_skips_none_and_malformed_keys(component):
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(),
+        object(),
+        types.SimpleNamespace(
+            get_device_snapshot=AsyncMock(return_value={"online": True}),
+            get_status_props=AsyncMock(return_value={"3.1": None, "bad_key": 1, "x.y": 2, "2.1": 4}),
+            access_token="tok",
+        ),
+        "test-device",
+        {"model": "dreame.hold.w2306e"},
+    )
+    coordinator.props[(3, 1)] = 88
+    data = asyncio.run(coordinator._async_update_data())
+    assert coordinator.props[(3, 1)] == 88
+    assert coordinator.props[(2, 1)] == 4
+    assert data["2.1"] == 4
+
+
+def test_h15_discovery_shares_mapping_lock_with_manual_refresh(component):
+    coordinator = make_coordinator(component)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_scan():
+        started.set()
+        await release.wait()
+        return {"3.1": 100}
+
+    coordinator._read_full_h15_profile = slow_scan
+
+    async def run_race():
+        discovery = asyncio.create_task(coordinator._async_discover_h15_properties())
+        await started.wait()
+        with pytest.raises(component["error"], match="already in progress"):
+            await coordinator.async_refresh_h15_mapping()
+        release.set()
+        await discovery
+
+    asyncio.run(run_race())
+    assert coordinator._h15_discovery_done is True
+
+
+def test_long_list_sensor_state_is_truncated_to_255_with_full_raw_value(component):
+    long_list = list(range(100))
+
+    h15_coordinator = make_coordinator(component)
+    h15_coordinator.data["4.5"] = long_list
+    h15_sensor = component["sensor"].DreameH15PropertySensor(h15_coordinator, (4, 5))
+    assert len(h15_sensor.native_value) == 255
+    assert h15_sensor.extra_state_attributes["raw_value"] == long_list
+
+    h14_coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    h14_coordinator.data["1.28"] = long_list
+    h14_sensor = component["sensor"].DreameWetDrySensor(h14_coordinator, (1, 28))
+    assert len(h14_sensor.native_value) == 255
+    assert h14_sensor.extra_state_attributes["raw_value"] == long_list
+
+
+def test_config_flow_strips_username_whitespace_on_setup_and_reauth(config_flow_module):
+    flow = config_flow_module.DreameWetDryConfigFlow()
+    flow.hass = types.SimpleNamespace(config=types.SimpleNamespace(country="FR"))
+    seen_usernames = []
+    api = types.SimpleNamespace(
+        login=AsyncMock(),
+        get_devices=AsyncMock(return_value=[{"did": "dev-1", "model": "dreame.hold.w2306e"}]),
+    )
+    flow._api = lambda username, password, region, country: seen_usernames.append(username) or api
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = lambda: None
+    flow._async_abort_entries_match = lambda data: None
+
+    result = asyncio.run(
+        flow.async_step_user({"username": "  user@example.com  ", "password": "pw", "region": "auto"})
+    )
+    assert seen_usernames == ["user@example.com"]
+    assert result["data"]["username"] == "user@example.com"
+
+    entry = types.SimpleNamespace(data={"username": "  user@example.com  ", "country": "FR", "region": "eu"})
+    flow._get_reauth_entry = lambda: entry
+    flow.async_update_reload_and_abort = lambda entry, data_updates: data_updates
+    updates = asyncio.run(flow.async_step_reauth_confirm({"password": "new-pw"}))
+    assert seen_usernames == ["user@example.com", "user@example.com"]
+    assert updates == {"username": "user@example.com", "password": "new-pw"}

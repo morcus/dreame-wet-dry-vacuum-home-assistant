@@ -499,8 +499,27 @@ class TestCommands:
         assert run(self._api(rejected).set_property("did", 23, 1, 1)) is False
 
     def test_set_property_top_level_error_is_rejected(self):
-        offline = {"code": 80001, "msg": "device offline", "data": None}
-        assert run(self._api(offline).set_property("did", 23, 1, 1)) is False
+        error = {"code": 10007, "msg": "parameter error", "data": None}
+        assert run(self._api(error).set_property("did", 23, 1, 1)) is False
+
+    def test_set_property_unconfirmed_timeout_is_not_a_failure(self, caplog):
+        """Seen on an H14 Pro while cleaning: the cloud answers 80001 (device did
+        not confirm in time) but the device applies the command. Not an error."""
+        timeout = {"code": 80001, "msg": "device may be offline, command timed out", "data": None}
+        with caplog.at_level("WARNING"):
+            assert run(self._api(timeout).set_property("did", 1, 4, 1)) is True
+        assert "1.4=1" in caplog.text and "80001" in caplog.text
+
+    def test_set_property_accepts_miot_in_progress_row_code(self):
+        """MIoT row code 1 = accepted, still being applied by the device."""
+        body = {"code": 0, "data": {"result": [{"siid": 1, "piid": 4, "code": 1}]}}
+        assert run(self._api(body).set_property("did", 1, 4, 1)) is True
+
+    def test_set_property_logs_the_rejecting_code(self, caplog):
+        body = {"code": 0, "data": {"result": [{"siid": 1, "piid": 3, "code": -4004}]}}
+        with caplog.at_level("WARNING"):
+            assert run(self._api(body).set_property("did", 1, 3, 0)) is False
+        assert "1.3=0" in caplog.text and "-4004" in caplog.text
 
     def test_set_property_top_level_error_wins_over_result_codes(self):
         body = {"code": -1, "data": {"result": [{"siid": 23, "piid": 1, "code": 0}]}}
@@ -581,3 +600,73 @@ def test_auto_discovery_sends_matching_rlc_for_probed_region():
     assert run(api.get_devices()) == [{"did": "d1"}]
     assert seen_rlc["i2"] == _compute_rlc("i2", "IL")
     assert seen_rlc["sg"] == _compute_rlc("sg", "IL")
+
+
+@pytest.mark.parametrize(
+    "bad_domain",
+    [
+        "https://evil.com?.dreame.tech",
+        "https://evil.com#.dreame.tech",
+        "https://user:pass@eu.iot.dreame.tech",
+        ".dreame.tech",
+        "dreame.tech",
+        "https://eu.iot.dreame.tech?x=1",
+        "https://eu.iot.dreame.tech#frag",
+        "https://notdreame.tech",
+        "ftp://eu.iot.dreame.tech",
+    ],
+)
+def test_set_domain_rejects_unsafe_urls(bad_domain):
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(lambda u, k: FakeResponse(200, TOKEN_OK)))
+    before_url, before_region = api._base_url, api.region
+    api._set_domain(bad_domain)
+    assert api._base_url == before_url
+    assert api.region == before_region
+
+
+@pytest.mark.parametrize(
+    ("raw_domain", "expected_host", "expected_region"),
+    [
+        ("i2.iot.dreame.tech", "i2.iot.dreame.tech", "i2"),
+        ("https://sg.iot.dreame.tech:9999/ignored", "sg.iot.dreame.tech", "sg"),
+    ],
+)
+def test_set_domain_accepts_valid_dreame_host_and_forces_port(raw_domain, expected_host, expected_region):
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(lambda u, k: FakeResponse(200, TOKEN_OK)))
+    api._set_domain(raw_domain)
+    assert_secure_origin(api._base_url, expected_host)
+    assert api.region == expected_region
+
+
+@pytest.mark.parametrize("body", [None, [], "ok", 123])
+def test_non_dict_json_response_raises_api_error(body):
+    login_api = DreameAPI("u", "p", country="DE", session=FakeSession(lambda u, k: FakeResponse(200, body)))
+    with pytest.raises(DreameAPIError):
+        run(login_api.login())
+
+    post_api = DreameAPI(
+        "u",
+        "p",
+        country="DE",
+        session=FakeSession(lambda u, k: FakeResponse(200, TOKEN_OK if "oauth/token" in u else body)),
+    )
+    with pytest.raises(DreameAPIError):
+        run(post_api.get_status_props("did", ["2.1"]))
+
+
+def test_h15_extras_endpoints_accept_string_zero_code():
+    def handler(url, kwargs):
+        if "oauth/token" in url:
+            return FakeResponse(200, TOKEN_OK)
+        if "statitics-data" in url:
+            return FakeResponse(200, {"code": "0", "data": [{"day": "2026-12-03", "data": "60"}]})
+        if "event-data" in url:
+            return FakeResponse(200, {"code": "0", "data": [{"eventTime": 1700000000000, "valueStr": "[]"}]})
+        if "checkDeviceVersionV2" in url:
+            return FakeResponse(200, {"code": "0", "data": {"curVersion": "2.1.8"}})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+    assert run(api.get_clean_statistics("did", 64, 1, 0, 1, "UTC")) == [{"day": "2026-12-03", "data": "60"}]
+    assert run(api.get_clean_sessions("did", 0, 1)) == [{"eventTime": 1700000000000, "valueStr": "[]"}]
+    assert run(api.check_device_version("did")) == {"curVersion": "2.1.8"}

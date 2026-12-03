@@ -155,3 +155,41 @@ class TestDeltaUpdates:
         client._on_message(None, None, FakeMsg({"params": [{"siid": 3, "piid": 1, "value": 90}]}))
         assert updates == [{(23, 1): 0}, {(3, 1): 90}]
         assert client.state == {(23, 1): 0, (3, 1): 90}
+
+    def test_ignores_missing_or_null_values_and_non_int_ids(self):
+        updates: list = []
+        client = make_client(updates)
+        client._on_message(
+            None,
+            None,
+            FakeMsg(
+                {
+                    "params": [
+                        {"siid": 2, "piid": 1},
+                        {"siid": 2, "piid": 1, "value": None},
+                        {"siid": "bad", "piid": 1, "value": 5},
+                        {"siid": [2], "piid": 1, "value": 5},
+                        {"siid": True, "piid": 1, "value": 5},
+                        {"siid": 2.5, "piid": 1, "value": 5},
+                        {"siid": "3", "piid": "1", "value": 77},
+                    ]
+                }
+            ),
+        )
+        assert client.state == {(3, 1): 77}
+        assert updates == [{(3, 1): 77}]
+
+    def test_stop_clears_connected_flag(self):
+        class FakePahoClient:
+            def disconnect(self):
+                raise RuntimeError("already closed")
+
+            def loop_stop(self):
+                pass
+
+        client = make_client([])
+        client._client = FakePahoClient()
+        client.connected = True
+        client.stop()
+        assert client.connected is False
+        assert client._client is None

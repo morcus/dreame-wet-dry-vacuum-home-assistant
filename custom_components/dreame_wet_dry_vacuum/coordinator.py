@@ -342,6 +342,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _apply_mqtt_state(self, state: dict[tuple[int, int], Any]) -> None:
         """Apply MQTT properties on the Home Assistant event loop."""
+        if self.stopping:
+            return
         new_keys = set(state) - set(self.props)
         self.props.update(state)
         self.h15_app_defaults.difference_update(state)
@@ -667,23 +669,27 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._h15_discovery_done:
             return
 
-        usable = await self._read_full_h15_profile()
-        new_keys = self._apply_h15_values(usable)
+        async with self._h15_mapping_lock:
+            if self._h15_discovery_done:
+                return
 
-        self._h15_mapping_snapshot = dict(usable)
-        self._h15_last_changes = {}
-        self._h15_last_scan = datetime.now(UTC)
-        self._h15_discovery_done = True
+            usable = await self._read_full_h15_profile()
+            new_keys = self._apply_h15_values(usable)
 
-        if new_keys and self.new_prop_callback:
-            self.new_prop_callback(new_keys)
+            self._h15_mapping_snapshot = dict(usable)
+            self._h15_last_changes = {}
+            self._h15_last_scan = datetime.now(UTC)
+            self._h15_discovery_done = True
 
-        _LOGGER.info(
-            "H15 Pro Heat baseline discovered %d properties for model=%s "
-            "(scan SIIDs 1-40 + 100, PIIDs 1-120)",
-            len(self._h15_mapping_snapshot),
-            self._model,
-        )
+            if new_keys and self.new_prop_callback:
+                self.new_prop_callback(new_keys)
+
+            _LOGGER.info(
+                "H15 Pro Heat baseline discovered %d properties for model=%s "
+                "(scan SIIDs 1-40 + 100, PIIDs 1-120)",
+                len(self._h15_mapping_snapshot),
+                self._model,
+            )
 
     async def async_refresh_h15_mapping(self) -> dict[str, dict[str, Any]]:
         """Run a fresh expanded H15 scan and compare with the previous snapshot.
@@ -815,8 +821,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 values = await self.api.get_status_props(self.device_id, _POLL_KEYS)
                 for key, value in values.items():
-                    siid_text, _, piid_text = key.partition(".")
-                    self.props[(int(siid_text), int(piid_text))] = value
+                    if value is None:
+                        continue
+                    try:
+                        siid_text, piid_text = key.split(".", 1)
+                        pair = (int(siid_text), int(piid_text))
+                    except (AttributeError, TypeError, ValueError):
+                        continue
+                    self.props[pair] = value
         except DreameAuthError as err:
             raise ConfigEntryAuthFailed(
                 f"Dreame credentials rejected: {err}"

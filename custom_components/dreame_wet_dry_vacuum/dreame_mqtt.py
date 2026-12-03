@@ -104,6 +104,7 @@ class DreameMqttClient:
                 _LOGGER.debug("Dreame MQTT disconnect failed: %s", err)
             self._client.loop_stop()
             self._client = None
+        self.connected = False
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         if reason_code.is_failure:
@@ -135,10 +136,25 @@ class DreameMqttClient:
             return
         changed: dict[tuple[int, int], Any] = {}
         for item in params:
-            if isinstance(item, dict) and "siid" in item and "piid" in item:
-                key = (item["siid"], item["piid"])
-                self.state[key] = item.get("value")
-                changed[key] = item.get("value")
+            if not isinstance(item, dict) or "siid" not in item or "piid" not in item:
+                continue
+            value = item.get("value")
+            if value is None:
+                continue
+            raw_siid, raw_piid = item["siid"], item["piid"]
+            if isinstance(raw_siid, bool) or isinstance(raw_piid, bool):
+                continue
+            try:
+                siid, piid = int(raw_siid), int(raw_piid)
+            except (TypeError, ValueError):
+                continue
+            if (isinstance(raw_siid, float) and raw_siid != siid) or (
+                isinstance(raw_piid, float) and raw_piid != piid
+            ):
+                continue
+            key = (siid, piid)
+            self.state[key] = value
+            changed[key] = value
         if changed:
             try:
                 # Only the properties in this message: re-sending everything

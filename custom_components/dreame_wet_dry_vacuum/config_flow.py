@@ -74,7 +74,7 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
             country = ""
 
         if user_input is not None:
-            self._username = user_input[CONF_USERNAME]
+            self._username = user_input[CONF_USERNAME].strip()
             self._password = user_input[CONF_PASSWORD]
             self._region = user_input[CONF_REGION]
             self._country = (user_input.get(CONF_COUNTRY) or country).upper()
@@ -157,8 +157,9 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
 
         if user_input is not None:
+            username = entry.data[CONF_USERNAME].strip()
             api = self._api(
-                entry.data[CONF_USERNAME],
+                username,
                 user_input[CONF_PASSWORD],
                 entry.data.get(CONF_REGION, "auto"),
                 entry.data.get(CONF_COUNTRY)
@@ -173,8 +174,11 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
 
             if not errors:
+                updates = {CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                if username != entry.data[CONF_USERNAME]:
+                    updates[CONF_USERNAME] = username
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                    entry, data_updates=updates
                 )
 
         return self.async_show_form(

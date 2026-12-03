@@ -9,6 +9,7 @@ import random
 import string
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 from Crypto.Cipher import AES
@@ -52,6 +53,14 @@ COUNTRY_BOOTSTRAP_REGION = {
     "IN": "in",
     "KR": "kr",
 }
+
+# MIoT property-set result codes: 0 = done, 1 = accepted and still being
+# applied by the device (asynchronous). Negative codes are real errors.
+_SET_OK_ROW_CODES = (0, 1)
+# Top-level cloud codes meaning "sent, but the device did not answer in time".
+# 80001 is returned while the device is busy, yet it still applies the command
+# (seen on an H14 Pro while cleaning and on an H15 Pro Heat).
+_UNCONFIRMED_TOP_CODES = frozenset({80001})
 
 AUTO_REGION_ORDER = ("eu", "i2", "de", "sg", "us", "in", "tw", "kr", "ru", "cn")
 AUTO_DISCOVERY_TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -159,9 +168,24 @@ class DreameAPI:
 
     def _set_domain(self, domain: str) -> None:
         """Use a Dreame-provided API domain when it is safe to trust."""
-        host = domain.removeprefix("https://").removeprefix("http://").split("/", 1)[0]
-        host = host.split(":", 1)[0]
-        if not host.endswith(".dreame.tech"):
+        raw = domain.strip()
+        if not raw or "?" in raw or "#" in raw:
+            _LOGGER.warning("Ignoring unexpected Dreame login domain: %s", domain)
+            return
+        candidate = raw if "://" in raw else f"https://{raw}"
+        parts = urlsplit(candidate)
+        host = (parts.hostname or "").lower()
+        if (
+            parts.scheme not in ("https", "http")
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+            or not host.endswith(".dreame.tech")
+            or len(host) <= len(".dreame.tech")
+            or host.startswith(".")
+            or ".." in host
+        ):
             _LOGGER.warning("Ignoring unexpected Dreame login domain: %s", domain)
             return
         self._base_url = f"https://{host}:13267"
@@ -242,6 +266,9 @@ class DreameAPI:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise DreameAPIError(f"Login request failed: {err}") from err
 
+        if not isinstance(result, dict):
+            raise DreameAPIError(f"Unexpected login response type: {type(result).__name__}")
+
         if "access_token" not in result:
             raise DreameAuthError(f"No access_token in response: {result}")
 
@@ -296,7 +323,12 @@ class DreameAPI:
                         raise DreameAPIError(
                             f"Request failed ({resp.status}): {text[:200]}"
                         )
-                    return await resp.json(content_type=None)
+                    body = await resp.json(content_type=None)
+                    if not isinstance(body, dict):
+                        raise DreameAPIError(
+                            f"Unexpected response type: {type(body).__name__}"
+                        )
+                    return body
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 raise DreameAPIError(f"Request failed: {err}") from err
         raise DreameAPIError("Still unauthorized after re-login")
@@ -318,7 +350,7 @@ class DreameAPI:
              "timeZoneId": time_zone, "siid": 1, "piid": piid,
              "beginDate": begin_ms, "endDate": end_ms},
         )
-        if not isinstance(result, dict) or result.get("code") != 0:
+        if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
             raise DreameAPIError(f"statistics request rejected: {str(result)[:200]}")
         data = result.get("data")
         return data if isinstance(data, list) else []
@@ -332,7 +364,7 @@ class DreameAPI:
             {"did": str(device_id), "uid": self.uid, "siid": 30, "eiid": 1,
              "beginDate": begin_ms, "endDate": end_ms},
         )
-        if not isinstance(result, dict) or result.get("code") != 0:
+        if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
             raise DreameAPIError(f"session request rejected: {str(result)[:200]}")
         data = result.get("data")
         return data if isinstance(data, list) else []
@@ -343,7 +375,7 @@ class DreameAPI:
             self._base_url + "/dreame-user-iot/iotuserbind/checkDeviceVersionV2",
             {"did": str(device_id)},
         )
-        if not isinstance(result, dict) or result.get("code") != 0:
+        if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
             raise DreameAPIError(f"version check rejected: {str(result)[:200]}")
         data = result.get("data")
         return data if isinstance(data, dict) else {}
@@ -609,14 +641,35 @@ class DreameAPI:
         }
 
         result = await self._authed_post(url, payload)
-        # A top-level error code is a rejection, even when "data" is null
-        # (e.g. device offline). A missing code is not treated as an error.
-        code = result.get("code")
-        if code is not None and str(code) != "0":
+        prop = f"{siid}.{piid}={value}"
+        code = _parse_prop_value(result.get("code"))
+        if code is not None and code != 0:
+            if code in _UNCONFIRMED_TOP_CODES:
+                # The cloud stopped waiting for the device (seen while it is
+                # busy cleaning); the device usually still applies the
+                # command, so keep it rather than report a failure.
+                _LOGGER.warning(
+                    "Dreame set_properties %s sent, but the device did not confirm in time (cloud code %s)",
+                    prop, code,
+                )
+                return True
+            _LOGGER.warning(
+                "Dreame rejected set_properties %s (cloud code %s: %s)",
+                prop, code, str(result.get("msg") or "")[:120],
+            )
             return False
         # The cloud may answer an accepted command with "data": null
         results = (result.get("data") or {}).get("result") or []
-        return all(r.get("code", -1) == 0 for r in results)
+        codes = [
+            _parse_prop_value(r.get("code", -1)) if isinstance(r, dict) else -1
+            for r in results
+        ]
+        if all(c in _SET_OK_ROW_CODES for c in codes):
+            if 1 in codes:
+                _LOGGER.debug("Dreame accepted set_properties %s, still being applied", prop)
+            return True
+        _LOGGER.warning("Dreame rejected set_properties %s (property codes %s)", prop, codes)
+        return False
 
     async def set_h15_properties(
         self, device_id: str, properties: dict[tuple[int, int], int]
