@@ -22,3 +22,6 @@ debug/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Local handoff notes (never commit)
+handoff.md
