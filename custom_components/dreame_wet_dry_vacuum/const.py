@@ -1137,7 +1137,10 @@ def build_h15_write_plan(
         pairs = {8: 10, 10: 8, 81: 82, 82: 81, 75: 83, 83: 75}
         companion = (1, pairs[key[1]])
         current = _current(props, companion)
-        if current not in H15_SELECT_SETTINGS[companion]:
+        # The device may report an alias (e.g. 4 for Super-Speed drying, see
+        # H15_SELECT_VALUE_ALIASES). Accept it, and write the companion back
+        # exactly as the device reported it.
+        if H15_SELECT_VALUE_ALIASES.get(companion, {}).get(current, current) not in H15_SELECT_SETTINGS[companion]:
             raise ValueError("Refresh the companion wash/dry mode before changing this setting")
         if key[1] in (75, 83):
             return {key: value, companion: current}

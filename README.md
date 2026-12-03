@@ -64,7 +64,7 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 
 - Home Assistant **2025.1.0** or newer
 - A **Dreame** account (the same one you use in the Dreamehome app) with your vacuum already added
-- Network access from Home Assistant to the Dreame cloud (`eu`/`cn` regions supported)
+- Network access from Home Assistant to the Dreame cloud (EU, US, China, Singapore, Russia, India, Korea, Taiwan and other Dreame servers; **Automatic** finds yours)
 
 Python dependencies (`pycryptodome`, `paho-mqtt`) are installed automatically by Home Assistant from the integration's `manifest.json`.
 

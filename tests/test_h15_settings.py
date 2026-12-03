@@ -215,3 +215,12 @@ def test_arm_select_preserves_reserved_bit_for_every_combination():
 def test_start_self_clean_without_reported_mode_uses_app_auto_adjust():
     """The app starts with the selected wash mode; unknown mode falls back to Auto-Adjust (4)."""
     assert build_h15_command_plan('start_self_clean', {(1, 28): 7, (3, 1): 100}) == {(1, 1): 4}
+
+
+@pytest.mark.parametrize("dry_raw", [1, 2, 3, 4])
+def test_wash_mode_write_accepts_aliased_dry_mode(dry_raw):
+    """The device reports 2/4 as aliases of High/Super-Speed drying (H15_SELECT_VALUE_ALIASES).
+    Changing the self-clean mode must not fail, and must keep the device's own dry value."""
+    plan = build_h15_write_plan((1, 8), 3, {(1, 10): dry_raw})
+    assert plan[(1, 8)] == 3
+    assert plan[(1, 10)] == dry_raw

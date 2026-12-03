@@ -38,7 +38,7 @@ class TestOnMessage:
         ))
         assert client.state == {(3, 1): 100}
 
-    def test_state_accumulates_and_full_state_is_reported(self):
+    def test_state_accumulates_but_only_the_delta_is_reported(self):
         updates: list = []
         client = make_client(updates)
         client._on_message(None, None, FakeMsg(
@@ -47,7 +47,8 @@ class TestOnMessage:
         client._on_message(None, None, FakeMsg(
             {"params": [{"siid": 3, "piid": 1, "value": 99}]}
         ))
-        assert updates[-1] == {(2, 1): 7, (3, 1): 99}
+        assert client.state == {(2, 1): 7, (3, 1): 99}
+        assert updates[-1] == {(3, 1): 99}
 
     def test_invalid_json_is_ignored(self):
         updates: list = []
@@ -143,3 +144,14 @@ class TestRobustness:
         client.stop()
         assert events == ["disconnect", "loop_stop"]
         assert client._client is None
+
+
+class TestDeltaUpdates:
+    def test_callback_receives_only_this_message_properties(self):
+        """Re-sending old values would overwrite newer ones set via HA or HTTP."""
+        updates: list = []
+        client = make_client(updates)
+        client._on_message(None, None, FakeMsg({"params": [{"siid": 23, "piid": 1, "value": 0}]}))
+        client._on_message(None, None, FakeMsg({"params": [{"siid": 3, "piid": 1, "value": 90}]}))
+        assert updates == [{(23, 1): 0}, {(3, 1): 90}]
+        assert client.state == {(23, 1): 0, (3, 1): 90}

@@ -51,6 +51,14 @@ _STATE_CLASSES = {
 }
 
 
+
+def _int_or(value: Any, default: int) -> int:
+    """int(value), or default when the device sent None, text or garbage."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DreameWetDryConfigEntry,
@@ -126,7 +134,7 @@ def _setup_h15_sensors(
     async_add_entities([DreameH15MappingChangesSensor(coordinator),
                         *(DreameWetDryConsumableSensor(coordinator, meta, percentage=percentage)
                           for meta in CONSUMABLE_SENSORS
-                          if meta["key"] != "back_brush" or coordinator.props.get((7, 7), -1) >= 0
+                          if meta["key"] != "back_brush" or _int_or(coordinator.props.get((7, 7)), -1) >= 0
                           for percentage in (False, True))])
 
     _LOGGER.info(
@@ -488,7 +496,8 @@ class DreameWetDrySensor(
             return None
         if self._is_timestamp:
             try:
-                return datetime.fromtimestamp(int(raw), tz=UTC)
+                # 0 means "never" (e.g. no clean yet), not 1970-01-01.
+                return datetime.fromtimestamp(int(raw), tz=UTC) if int(raw) > 0 else None
             except (ValueError, TypeError, OSError):
                 return None
         if self._options:

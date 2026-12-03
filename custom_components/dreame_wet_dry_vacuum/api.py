@@ -233,11 +233,14 @@ class DreameAPI:
             async with session.post(
                 url, headers=headers, data=data, timeout=self._request_timeout
             ) as resp:
-                if resp.status == 429:
-                    raise DreameAPIError("Dreame cloud rate-limited automatic discovery")
                 if resp.status != 200:
                     text = await resp.text()
-                    raise DreameAuthError(f"Login failed ({resp.status}): {text[:200]}")
+                    # Only an explicit rejection means bad credentials. A cloud
+                    # outage (5xx), rate limit (429) or anything else is
+                    # temporary and must not trigger re-authentication.
+                    if resp.status in (400, 401, 403):
+                        raise DreameAuthError(f"Login failed ({resp.status}): {text[:200]}")
+                    raise DreameAPIError(f"Login temporarily failed ({resp.status}): {text[:200]}")
                 result = await resp.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise DreameAPIError(f"Login request failed: {err}") from err
@@ -253,7 +256,9 @@ class DreameAPI:
         # hint alone does not prove that device discovery has succeeded.
         response_region = str(result.get("region") or "").lower()
         response_domain = str(result.get("domain") or "").strip().lower()
-        if self._requested_region == "auto":
+        # Once discovery has settled on a backend, a re-login (token expiry,
+        # 401) must keep it: the hint can differ from where the device is.
+        if self._requested_region == "auto" and not self._region_discovery_done:
             if response_region in REGION_URLS:
                 self._set_region(response_region)
             elif response_domain:

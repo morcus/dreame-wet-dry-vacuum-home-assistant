@@ -141,6 +141,9 @@ class DreameMqttClient:
                 changed[key] = item.get("value")
         if changed:
             try:
-                self._on_update(dict(self.state))
+                # Only the properties in this message: re-sending everything
+                # ever received would overwrite newer values set through HA
+                # or the HTTP poll with stale MQTT ones.
+                self._on_update(changed)
             except Exception:
                 _LOGGER.exception("Error in MQTT update callback")

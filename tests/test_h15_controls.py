@@ -77,6 +77,8 @@ def component(monkeypatch):
         "homeassistant.helpers.storage": {"Store": _FakeStore},
         "homeassistant.helpers.device_registry": {"DeviceInfo": dict},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": Generic},
+        "homeassistant.util": {},
+        "homeassistant.util.dt": {"get_default_time_zone": lambda: __import__("datetime").UTC},
         "homeassistant.helpers.update_coordinator": {
             "CoordinatorEntity": Entity, "DataUpdateCoordinator": Coordinator, "UpdateFailed": HAError,
         },
@@ -905,3 +907,37 @@ def test_rejected_h14_write_is_reported_to_the_user(component, outcome):
     entity = entity_module.DreameWetDryEntity(coordinator, (23, 1), {"key": "power_wheel"})
     with pytest.raises(component["error"]):
         asyncio.run(entity._set(1))
+
+
+@pytest.mark.parametrize(("raw", "expected_none"), [(0, True), ("0", True), (1764770000, False)])
+def test_h14_timestamp_zero_means_never(component, raw, expected_none):
+    coordinator = make_coordinator(component, "dreame.hold.w2306e")
+    coordinator.data = {"1.47": raw}
+    sensor = component["sensor"].DreameWetDrySensor(coordinator, (1, 47))
+    assert (sensor.native_value is None) is expected_none
+
+
+@pytest.mark.parametrize("value", [None, "-1", "x", -1, "3"])
+def test_int_or_tolerates_device_garbage(component, value):
+    expected = {"3": 3, -1: -1}.get(value, -1)
+    assert component["sensor"]._int_or(value, -1) == expected
+
+
+def test_background_tasks_are_tied_to_the_config_entry(component):
+    """Tasks started through the entry are cancelled by HA when it unloads/reloads."""
+    coordinator = make_coordinator(component)
+    started = []
+
+    class Entry:
+        def async_create_background_task(self, hass, coro, name):
+            started.append(name)
+            coro.close()
+
+    coordinator.config_entry = Entry()
+    coordinator.hass = types.SimpleNamespace()
+
+    async def work():
+        return None
+
+    coordinator._start_background(work(), "dreame_test")
+    assert started == ["dreame_test"]

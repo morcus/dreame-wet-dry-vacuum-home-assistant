@@ -14,6 +14,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
@@ -168,6 +169,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_scheduled_poll(self, _now: datetime) -> None:
         await self.async_refresh()
+
+    def _start_background(self, coro, name: str):
+        """Start a task tied to the config entry, so a reload or unload cancels
+        it instead of leaving it running against the old coordinator."""
+        entry = getattr(self, "config_entry", None)
+        if entry is not None and hasattr(entry, "async_create_background_task"):
+            return entry.async_create_background_task(self.hass, coro, name)
+        return self.hass.async_create_background_task(coro, name)
 
     async def async_shutdown(self) -> None:
         self.stopping = True
@@ -368,7 +377,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if last is not None and now - last < gap:
             return
         self._h15_awake_at = now
-        self._h15_awake_task = self.hass.async_create_background_task(
+        self._h15_awake_task = self._start_background(
             self._async_h15_awake_refresh(), "dreame_h15_awake_refresh"
         )
 
@@ -525,17 +534,15 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._h15_extras_task and not self._h15_extras_task.done():
             return
         self._h15_extras_at = now
-        self._h15_extras_task = self.hass.async_create_background_task(
+        self._h15_extras_task = self._start_background(
             self._async_refresh_h15_extras(), "dreame_h15_extras"
         )
 
     async def _async_refresh_h15_extras(self) -> None:
-        tz_name = str(self.hass.config.time_zone or "UTC")
-        try:
-            from zoneinfo import ZoneInfo
-            tz = ZoneInfo(tz_name)
-        except Exception:  # noqa: BLE001
-            tz = UTC
+        # Home Assistant's own, already loaded time zone: building a ZoneInfo
+        # here would read tzdata from disk inside the event loop.
+        tz_name = str(self.hass.config.time_zone or "UTC")  # sent to the statistics API
+        tz = dt_util.get_default_time_zone()
         now = datetime.now(tz)
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         begin = today - timedelta(days=29)
@@ -739,7 +746,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # budget and get cancelled, so run it in the background instead.
             task = getattr(self, "_h15_discovery_task", None)
             if task is None or task.done():
-                self._h15_discovery_task = self.hass.async_create_background_task(
+                self._h15_discovery_task = self._start_background(
                     self._async_background_h15_discovery(), "dreame_h15_discovery"
                 )
             return

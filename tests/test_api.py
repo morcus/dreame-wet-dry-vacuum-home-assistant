@@ -437,6 +437,45 @@ def test_empty_login_region_does_not_suppress_auto_discovery(hint):
     assert len(lists) == 3  # Confirmed server is reused.
 
 
+
+@pytest.mark.parametrize("hint", [{"region": "eu"}, {"domain": "https://eu.iot.dreame.tech"}])
+def test_relogin_after_token_expiry_keeps_the_discovered_backend(hint):
+    """After ~2 h the token expires (401); the re-login hint must not move the
+    client back to a backend where the device is not."""
+    state = {"expired": False}
+
+    def handler(url, kwargs):
+        if "oauth/token" in url:
+            return FakeResponse(200, {**TOKEN_OK, **hint})
+        if state["expired"]:
+            state["expired"] = False
+            return FakeResponse(401, {})
+        rows = [{"did": "saved", "model": "dreame.hold.w2306e"}] if url.startswith("https://i2.") else []
+        return FakeResponse(200, {"data": {"page": {"records": rows}}})
+
+    session = FakeSession(handler)
+    api = DreameAPI("u", "p", region="auto", country="IL", session=session)
+    assert run(api.get_devices())[0]["did"] == "saved"
+    assert api.region == "i2"
+    state["expired"] = True
+    assert run(api.get_devices())[0]["did"] == "saved"
+    assert api.region == "i2"
+    assert sum("oauth/token" in url for url in session.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(400, DreameAuthError), (401, DreameAuthError), (403, DreameAuthError),
+     (429, DreameAPIError), (500, DreameAPIError), (502, DreameAPIError), (503, DreameAPIError)],
+)
+def test_only_explicit_login_rejections_require_reauthentication(status, error):
+    """A Dreame outage must not ask the user to re-enter their password."""
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(lambda url, kw: FakeResponse(status, {"error": "x"})))
+    with pytest.raises(DreameAPIError) as raised:
+        run(api.login())
+    assert type(raised.value) is error
+
+
 class TestCommands:
     """The cloud may answer a command with "data": null (seen live on an H14 Pro
     when setting 23.1: the device applied the value, but HA raised AttributeError)."""
