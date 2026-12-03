@@ -131,7 +131,7 @@ Task duration fields 1.56/1.57 are seconds used by the app's remaining-time calc
 
 ## Diagnostic workflow
 
-Refresh mapping before and after a single change. Export `metadata_share.json` (current manifest version) for source profile, raw properties and exact differences. No cloud credentials are needed for unit tests; the user performs device and full Home Assistant validation before considering the implementation ready for release.
+Refresh mapping before and after a single change; the exact differences are written to the Home Assistant log. (The app-metadata export tool used to build this mapping is not shipped in the integration.) No cloud credentials are needed for unit tests; the user performs device and full Home Assistant validation before considering the implementation ready for release.
 
 
 ## Mode dropdown audit (work in progress)
