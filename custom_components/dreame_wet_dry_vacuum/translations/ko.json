@@ -3,11 +3,12 @@
     "step": {
       "user": {
         "title": "드리미 습건식 청소기",
-        "description": "Dreamehome 앱 계정 정보로 지원되는 드리미 습건식 청소기를 Home Assistant에 연결합니다.",
+        "description": "Dreamehome 계정 정보로 연결합니다. 국가는 Home Assistant에서 자동으로 가져오며, 시스템에 설정되어 있지 않은 경우에만 선택하세요. 클라우드 서버 자동 검색을 권장합니다.",
         "data": {
           "username": "이메일",
           "password": "비밀번호",
-          "region": "지역"
+          "region": "클라우드 서버",
+          "country": "국가"
         }
       },
       "device": {
@@ -56,7 +57,11 @@
         "name": "앞쪽 롤러 브러시 — 남은 시간(시간)"
       },
       "detergent_fav": {
-        "name": "세제 투입 모드"
+        "name": "세제 투입 모드",
+        "state": {
+          "smart": "스마트 투입",
+          "powerful": "강력한 얼룩 제거"
+        }
       },
       "dustbag_left": {
         "name": "먼지 봉투 — 남은 시간(분)"
@@ -132,6 +137,15 @@
       },
       "work_mode": {
         "name": "작동 모드"
+      },
+      "consumable_front_brush_percent": {
+        "name": "롤러 브러시 잔여량"
+      },
+      "consumable_back_brush_percent": {
+        "name": "뒤쪽 브러시 잔여량"
+      },
+      "consumable_filter_percent": {
+        "name": "필터 잔여량"
       }
     },
     "binary_sensor": {
@@ -198,11 +212,19 @@
       },
       "volume": {
         "name": "음성 안내 음량"
+      },
+      "h15_volume": {
+        "name": "음성 음량 (0: 무음, 1: 낮음, 2: 높음)"
       }
     },
     "select": {
       "power_wheel": {
-        "name": "바퀴 구동력"
+        "name": "바퀴 구동력",
+        "state": {
+          "light": "가볍게",
+          "balanced": "균형",
+          "strong": "강하게"
+        }
       }
     },
     "button": {
