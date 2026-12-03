@@ -10,6 +10,7 @@ add or fix a model.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -41,6 +42,10 @@ TO_REDACT = frozenset(
         "phone",
         # device identity and location
         "did",
+        # cloud record id of the device ("productId" and the like are kept)
+        "id",
+        # free-form JSON text from the device record; it holds the MAC
+        "property",
         "device_id",
         "deviceId",
         "device_name",
@@ -67,8 +72,18 @@ TO_REDACT = frozenset(
 )
 
 
+# A MAC address anywhere inside a text value, e.g. in a JSON string.
+_MAC_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
+
+
 def redact(data: Any) -> Any:
-    """Return a copy of data with every sensitive key's value replaced."""
+    """Return a copy of data with every sensitive key's value replaced.
+
+    Keys are matched by name; MAC addresses are also removed from inside any
+    text value, since some fields embed device details as JSON strings.
+    """
+    if isinstance(data, str):
+        return _MAC_RE.sub(REDACTED, data)
     if isinstance(data, Mapping):
         return {
             key: REDACTED if str(key).lower() in TO_REDACT else redact(value)

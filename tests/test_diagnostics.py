@@ -20,6 +20,9 @@ SECRETS = (
     "eu.iot.dreame.tech:13267",
     "192.168.1.50",
     "HomeWifi",
+    "9876543210123",
+    "11:22:33:44:55:66",
+    "0A-1B-2C-3D-4E-5F",
 )
 
 
@@ -52,8 +55,12 @@ def _coordinator(model="dreame.hold.w2306e", is_h15=False, mqtt=None, profile=No
             "mac": "AA:BB:CC:DD:EE:FF",
         },
         device_info_raw={
+            "id": "9876543210123",
             "did": "1234567890",
             "model": model,
+            # Real H14 Pro records carry the MAC inside a JSON string.
+            "property": '{"mac":"11:22:33:44:55:66"}',
+            "remark": "seen as 0A-1B-2C-3D-4E-5F",
             "ver": "4.3.9_0303",
             "mac": "AA:BB:CC:DD:EE:FF",
             "sn": "SN-SECRET-001",
@@ -143,3 +150,17 @@ def test_redact_is_case_insensitive_and_recursive() -> None:
     }
     # The input is not modified.
     assert data["Token"] == "x"
+
+
+def test_mac_inside_text_is_removed_but_other_values_stay() -> None:
+    diag = build_diagnostics(_coordinator(), ENTRY_DATA)
+    device = diag["device"]
+    assert device["id"] == REDACTED
+    assert device["property"] == REDACTED
+    assert device["remark"] == f"seen as {REDACTED}"
+    # Firmware versions, model ids and timestamps are not mistaken for MACs.
+    assert device["ver"] == "4.3.9_0303"
+    assert device["model"] == "dreame.hold.w2306e"
+    assert redact("1786901195") == "1786901195"
+    assert redact("1.5.6_1047") == "1.5.6_1047"
+    assert redact("2024-10-12 13:09:42") == "2024-10-12 13:09:42"
