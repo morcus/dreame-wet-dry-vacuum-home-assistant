@@ -36,6 +36,30 @@
       "reauth_successful": "重新验证身份成功。"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "设备配置文件",
+        "description": "选择此洗地机启用的功能。自动模式将使用追觅上报的型号。在其他型号上强制使用 H14 Pro 或 H15 Pro Heat 可能会发送未经验证的命令。通用（只读）仅显示电池、状态、在线和充电信息。",
+        "data": {
+          "profile": "配置文件"
+        },
+        "data_description": {
+          "profile": "保持“自动”以匹配追觅上报的型号，或手动选择一个配置文件覆盖。"
+        }
+      }
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "auto": "自动（推荐）",
+        "h14_pro": "H14 Pro",
+        "h15_pro_heat": "H15 Pro Heat",
+        "generic": "通用（只读）"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "back_brush_left": {

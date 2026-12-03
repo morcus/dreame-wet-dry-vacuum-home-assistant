@@ -36,6 +36,30 @@
       "reauth_successful": "Re-authentication was successful."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Device profile",
+        "description": "Choose which features this vacuum gets. Automatic uses the model reported by Dreame. Forcing H14 Pro or H15 Pro Heat on another model may send commands that were never checked on it. Generic (read-only) only shows battery, state, online and charging.",
+        "data": {
+          "profile": "Profile"
+        },
+        "data_description": {
+          "profile": "Leave on Automatic to match the model reported by Dreame, or pick a profile to override it."
+        }
+      }
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "auto": "Automatic (recommended)",
+        "h14_pro": "H14 Pro",
+        "h15_pro_heat": "H15 Pro Heat",
+        "generic": "Generic (read-only)"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "back_brush_left": {

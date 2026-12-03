@@ -36,6 +36,30 @@
       "reauth_successful": "La ré-authentification a réussi."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Profil de l'appareil",
+        "description": "Choisissez les fonctions de cet aspirateur. Automatique utilise le modèle annoncé par Dreame. Forcer H14 Pro ou H15 Pro Heat sur un autre modèle peut envoyer des commandes jamais vérifiées sur lui. Générique (lecture seule) n'affiche que la batterie, l'état, la connexion et la charge.",
+        "data": {
+          "profile": "Profil"
+        },
+        "data_description": {
+          "profile": "Laissez sur Automatique pour utiliser le modèle annoncé par Dreame, ou choisissez un profil pour le forcer."
+        }
+      }
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "auto": "Automatique (recommandé)",
+        "h14_pro": "H14 Pro",
+        "h15_pro_heat": "H15 Pro Heat",
+        "generic": "Générique (lecture seule)"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "back_brush_left": {

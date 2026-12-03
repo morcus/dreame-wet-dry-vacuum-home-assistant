@@ -40,6 +40,13 @@ async def async_setup_entry(
                             *(DreameWetDryMappedAlert(coordinator, meta) for meta in H15_ALERT_BINARY_SENSORS if meta["key"] in H15_PRIMARY_ALERT_KEYS)])
         return
 
+    if coordinator.is_generic:
+        async_add_entities([
+            DreameWetDryOnlineSensor(coordinator),
+            DreameWetDryChargingSensor(coordinator),
+        ])
+        return
+
     entities = [
         DreameWetDryOnlineSensor(coordinator),
         DreameWetDryChargingSensor(coordinator),

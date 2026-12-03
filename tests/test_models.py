@@ -1,0 +1,446 @@
+"""Tests for per-model profiles, generic read-only mode, migration, and options."""
+import asyncio
+import importlib
+import logging
+import sys
+import types
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+
+
+def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
+    registry = types.SimpleNamespace(
+        async_update_entity=lambda *a, **k: None,
+        async_remove=lambda *a: None,
+    )
+    adapter = types.ModuleType("homeassistant.helpers.entity_registry")
+    adapter.async_get = lambda hass: registry
+    adapter.async_entries_for_config_entry = lambda reg, entry_id: []
+    adapter.RegistryEntryDisabler = types.SimpleNamespace(INTEGRATION="integration")
+    monkeypatch.setitem(sys.modules, adapter.__name__, adapter)
+    monkeypatch.setattr(
+        sys.modules["homeassistant.helpers"], "entity_registry", adapter, raising=False
+    )
+    client = types.ModuleType("homeassistant.helpers.aiohttp_client")
+    client.async_get_clientsession = lambda hass: None
+    monkeypatch.setitem(sys.modules, client.__name__, client)
+
+    source = Path(component["coordinator"].__file__).with_name("__init__.py")
+    spec = importlib.util.spec_from_file_location(
+        f"custom_components.dreame_wet_dry_vacuum.{module_name}",
+        source,
+        submodule_search_locations=None,
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# ---------------------------------------------------------------------------
+# Profile resolution & metadata
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_key"),
+    [
+        ("dreame.hold.w2306e", "h14_pro"),
+        ("DREAME.HOLD.W2306E", "h14_pro"),
+        ("dreame.hold.w2449e", "h15_pro_heat"),
+        ("dreame.hold.w2449g", "h15_pro_heat"),
+        ("DREAME.HOLD.W2449E", "h15_pro_heat"),
+        ("DREAME.HOLD.W2449G", "h15_pro_heat"),
+        ("dreame.hold.w9999x", "generic"),
+        ("", "generic"),
+        (None, "generic"),
+    ],
+)
+def test_get_profile_resolves_models(component, model, expected_key):
+    models = component["models"]
+    assert models.get_profile(model).key == expected_key
+
+
+@pytest.mark.parametrize("override", ["h14_pro", "h15_pro_heat", "generic"])
+def test_get_profile_override_wins_over_model(component, override):
+    models = component["models"]
+    assert models.get_profile("dreame.hold.w2306e", override=override).key == override
+    assert models.get_profile("dreame.hold.w9999x", override=override).key == override
+
+
+@pytest.mark.parametrize("override", [None, "auto", "unknown_profile", ""])
+def test_get_profile_ignores_auto_none_or_unknown_override(component, override):
+    models = component["models"]
+    assert models.get_profile("dreame.hold.w2306e", override=override) == models.H14_PRO
+    assert (
+        models.get_profile("dreame.hold.w2449e", override=override)
+        == models.H15_PRO_HEAT
+    )
+    assert models.get_profile("dreame.hold.w9999x", override=override) == models.GENERIC
+
+
+def test_profile_flags_and_platforms(component):
+    models = component["models"]
+    platform = sys.modules["homeassistant.const"].Platform
+
+    assert models.GENERIC.tested is False
+    assert models.GENERIC.writable is False
+    assert models.GENERIC.platforms == (platform.SENSOR, platform.BINARY_SENSOR)
+
+    assert models.H14_PRO.tested is True
+    assert models.H14_PRO.writable is True
+    assert platform.UPDATE not in models.H14_PRO.platforms
+    assert set(models.H14_PRO.platforms) == {
+        platform.SENSOR,
+        platform.BINARY_SENSOR,
+        platform.SWITCH,
+        platform.NUMBER,
+        platform.SELECT,
+        platform.BUTTON,
+    }
+
+    assert models.H15_PRO_HEAT.tested is True
+    assert models.H15_PRO_HEAT.writable is True
+    assert platform.UPDATE in models.H15_PRO_HEAT.platforms
+
+
+# ---------------------------------------------------------------------------
+# Coordinator behaviour (generic vs H14)
+# ---------------------------------------------------------------------------
+
+
+def _make_poll_coordinator(component, model, profile):
+    api = types.SimpleNamespace(
+        get_device_snapshot=AsyncMock(return_value={"online": True, "battery": 75}),
+        get_status_props=AsyncMock(return_value={"2.1": 4, "3.1": 75}),
+        read_properties=AsyncMock(return_value={(1, 3): 1}),
+        set_property=AsyncMock(return_value=True),
+        set_h15_properties=AsyncMock(return_value=True),
+        get_properties=AsyncMock(return_value=[]),
+        access_token="tok",
+    )
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(),
+        object(),
+        api,
+        "test-device",
+        {"did": "test-device", "model": model},
+        profile,
+    )
+    coordinator._initial_record_used = True
+    return coordinator, api
+
+
+def test_generic_coordinator_poll_skips_direct_reads_and_blocks_writes(component):
+    models = component["models"]
+    coordinator, api = _make_poll_coordinator(
+        component, "dreame.hold.w9999x", models.GENERIC
+    )
+    assert coordinator.is_generic is True
+    assert coordinator.is_h15_pro_heat is False
+
+    data = asyncio.run(coordinator._async_update_data())
+    api.get_status_props.assert_awaited_once()
+    api.read_properties.assert_not_awaited()
+    assert data["2.1"] == 4
+    assert data["3.1"] == 75
+    assert data["status_group"] == "charging"
+
+    with pytest.raises(component["error"], match="read-only"):
+        asyncio.run(coordinator.async_set_prop(1, 3, 1))
+    with pytest.raises(component["error"], match="read-only"):
+        asyncio.run(coordinator.async_set_h15_setting((1, 8), 2))
+    with pytest.raises(component["error"], match="read-only"):
+        asyncio.run(coordinator.async_set_h15_schedule_day(1, True))
+    with pytest.raises(component["error"], match="read-only"):
+        asyncio.run(coordinator.async_send_h15_command("start_self_clean"))
+
+    api.set_property.assert_not_awaited()
+    api.set_h15_properties.assert_not_awaited()
+    api.get_properties.assert_not_awaited()
+
+
+def test_h14_coordinator_poll_still_calls_read_properties(component):
+    models = component["models"]
+    coordinator, api = _make_poll_coordinator(
+        component, "dreame.hold.w2306e", models.H14_PRO
+    )
+    assert coordinator.is_generic is False
+    assert coordinator.is_h15_pro_heat is False
+
+    data = asyncio.run(coordinator._async_update_data())
+    api.get_status_props.assert_awaited_once()
+    api.read_properties.assert_awaited_once()
+    assert data["1.3"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Generic platforms
+# ---------------------------------------------------------------------------
+
+
+def test_generic_platforms_expose_only_status_battery_online_and_charging(component):
+    models = component["models"]
+    coordinator, _ = _make_poll_coordinator(
+        component, "dreame.hold.w9999x", models.GENERIC
+    )
+    coordinator.props.update({(2, 1): 4, (3, 1): 88, (1, 54): 10, (6, 7): 2000})
+    coordinator.data = coordinator._build_data()
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, entry, sensors.extend))
+    assert [s._key for s in sensors] == [(2, 1), (3, 1)]
+    assert all(isinstance(s, component["sensor"].DreameWetDrySensor) for s in sensors)
+
+    # Late MQTT properties outside (2, 1) / (3, 1) must not add entities.
+    coordinator.new_prop_callback({(1, 54), (4, 1), (6, 7)})
+    assert len(sensors) == 2
+
+    binaries = []
+    asyncio.run(
+        component["binary_sensor"].async_setup_entry(None, entry, binaries.extend)
+    )
+    assert [b._key for b in binaries] == ["online", "charging"]
+
+    # Defense-in-depth guards on writable platforms create no entities.
+    for platform in ("switch", "number", "select", "button"):
+        entities = []
+        asyncio.run(
+            component[platform].async_setup_entry(None, entry, entities.extend)
+        )
+        assert entities == [], platform
+
+
+# ---------------------------------------------------------------------------
+# Upgrade migration, warnings, reload listener, unload
+# ---------------------------------------------------------------------------
+
+
+def _run_setup(component, monkeypatch, *, model, data, options, module_name):
+    module = _load_init_module(component, monkeypatch, module_name=module_name)
+
+    api = types.SimpleNamespace(
+        login=AsyncMock(),
+        get_devices=AsyncMock(return_value=[{"did": "test-device", "model": model}]),
+        get_device_record=AsyncMock(),
+    )
+    monkeypatch.setattr(module, "DreameAPI", lambda **kwargs: api)
+
+    created = []
+    real_cls = module.DreameWetDryCoordinator
+
+    def fake_coordinator(hass, entry, api_obj, device_id, device_info, profile):
+        coord = real_cls(hass, entry, api_obj, device_id, device_info, profile)
+        coord.async_config_entry_first_refresh = AsyncMock()
+        coord.start_polling = lambda: None
+        coord.stop_polling = lambda: None
+        coord.start_mqtt = lambda: None
+        created.append(coord)
+        return coord
+
+    monkeypatch.setattr(module, "DreameWetDryCoordinator", fake_coordinator)
+
+    async def executor(func, *args):
+        return func(*args)
+
+    update_listeners = []
+    reload_calls = []
+
+    def update_entry(entry_obj, *, data=None, options=None):
+        if data is not None:
+            entry_obj.data = data
+        if options is not None:
+            entry_obj.options = options
+        reload_calls.extend(update_listeners)
+
+    entry = types.SimpleNamespace(
+        entry_id="entry-1",
+        data={
+            "username": "user",
+            "password": "pw",
+            "country": "DE",
+            "region": "eu",
+            "device_id": "test-device",
+            "_vacuum_entity_removed": 1,
+            **data,
+        },
+        options=dict(options),
+        async_on_unload=lambda unsub: None,
+        add_update_listener=lambda fn: update_listeners.append(fn) or (lambda: None),
+    )
+
+    forward_mock = AsyncMock()
+    unload_mock = AsyncMock(return_value=True)
+    reload_mock = AsyncMock()
+    hass = types.SimpleNamespace(
+        config=types.SimpleNamespace(country="DE"),
+        async_add_executor_job=executor,
+        bus=types.SimpleNamespace(async_listen_once=lambda *a: None),
+        config_entries=types.SimpleNamespace(
+            async_update_entry=update_entry,
+            async_forward_entry_setups=forward_mock,
+            async_unload_platforms=unload_mock,
+            async_reload=reload_mock,
+        ),
+    )
+
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    return module, hass, entry, created[0], forward_mock, unload_mock, update_listeners, reload_calls
+
+
+def test_migration_unknown_legacy_entry_keeps_h14_pro(component, monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        _, _, entry, coord, forward_mock, _, listeners, reload_calls = _run_setup(
+            component,
+            monkeypatch,
+            model="dreame.hold.w9999x",
+            data={},
+            options={},
+            module_name="mig_unknown_legacy",
+        )
+    assert entry.data["_profile_schema"] == 1
+    assert entry.options["profile"] == "h14_pro"
+    assert coord.profile == component["models"].H14_PRO
+    forward_mock.assert_awaited_once_with(entry, component["models"].H14_PRO.platforms)
+    assert reload_calls == []  # migration happened before update listener
+    assert len(listeners) == 1
+    assert "keeps the H14 Pro profile" in caplog.text
+
+
+def test_migration_known_legacy_entry_adds_no_profile_option(component, monkeypatch):
+    _, _, entry, coord, _, _, _, _ = _run_setup(
+        component,
+        monkeypatch,
+        model="dreame.hold.w2306e",
+        data={},
+        options={},
+        module_name="mig_known_legacy",
+    )
+    assert entry.data["_profile_schema"] == 1
+    assert "profile" not in entry.options
+    assert coord.profile == component["models"].H14_PRO
+
+
+def test_new_entry_with_schema_flag_and_unknown_model_uses_generic(
+    component, monkeypatch, caplog
+):
+    with caplog.at_level(logging.WARNING):
+        _, _, entry, coord, forward_mock, _, _, _ = _run_setup(
+            component,
+            monkeypatch,
+            model="dreame.hold.w9999x",
+            data={"_profile_schema": 1},
+            options={},
+            module_name="mig_new_generic",
+        )
+    assert "profile" not in entry.options
+    assert coord.profile == component["models"].GENERIC
+    forward_mock.assert_awaited_once_with(entry, component["models"].GENERIC.platforms)
+    assert "not supported yet" in caplog.text
+
+
+def test_migration_never_overwrites_existing_profile_option(component, monkeypatch):
+    _, _, entry, coord, _, _, _, _ = _run_setup(
+        component,
+        monkeypatch,
+        model="dreame.hold.w9999x",
+        data={},
+        options={"profile": "generic"},
+        module_name="mig_existing_opt",
+    )
+    assert entry.data["_profile_schema"] == 1
+    assert entry.options["profile"] == "generic"
+    assert coord.profile == component["models"].GENERIC
+
+
+@pytest.mark.parametrize(
+    ("model", "options", "expected_key"),
+    [
+        ("dreame.hold.w9999x", {}, "generic"),
+        ("dreame.hold.w2306e", {}, "h14_pro"),
+        ("dreame.hold.w2449e", {}, "h15_pro_heat"),
+    ],
+)
+def test_unload_uses_profile_platforms_and_listener_reloads(
+    component, monkeypatch, model, options, expected_key
+):
+    module, hass, entry, coord, _, unload_mock, listeners, _ = _run_setup(
+        component,
+        monkeypatch,
+        model=model,
+        data={
+            "_profile_schema": 1,
+            "_h15_entity_schema": 2,
+            "_h15_controls_schema": 2,
+            "_h15_layout_schema": 2,
+        },
+        options=options,
+        module_name=f"unload_{expected_key}",
+    )
+    expected_profile = component["models"].PROFILES_BY_KEY[expected_key]
+    assert coord.profile == expected_profile
+
+    asyncio.run(listeners[0](hass, entry))
+    hass.config_entries.async_reload.assert_awaited_once_with(entry.entry_id)
+
+    assert asyncio.run(module.async_unload_entry(hass, entry)) is True
+    unload_mock.assert_awaited_once_with(entry, expected_profile.platforms)
+    assert coord.stopping is True
+
+
+# ---------------------------------------------------------------------------
+# Config flow & options flow
+# ---------------------------------------------------------------------------
+
+
+def test_config_flow_marks_new_entry_with_profile_schema(config_flow_module):
+    flow = config_flow_module.DreameWetDryConfigFlow()
+    flow.hass = types.SimpleNamespace(config=types.SimpleNamespace(country="FR"))
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = lambda: None
+    flow._async_abort_entries_match = lambda data: None
+    api = types.SimpleNamespace(
+        login=AsyncMock(),
+        get_devices=AsyncMock(
+            return_value=[{"did": "dev-42", "model": "dreame.hold.w9999x"}]
+        ),
+    )
+    flow._api = lambda *args: api
+
+    result = asyncio.run(
+        flow.async_step_user(
+            {"username": "u@example.com", "password": "pw", "region": "auto"}
+        )
+    )
+    assert result["data"]["_profile_schema"] == 1
+
+
+def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
+    entry = types.SimpleNamespace(options={})
+    options_flow = config_flow_module.DreameWetDryConfigFlow.async_get_options_flow(
+        entry
+    )
+    assert isinstance(options_flow, config_flow_module.DreameWetDryOptionsFlow)
+    options_flow.config_entry = entry
+
+    form = asyncio.run(options_flow.async_step_init())
+    assert form["step_id"] == "init"
+    schema = form["data_schema"].schema
+    profile_key = next(iter(schema))
+    assert str(profile_key) == "profile"
+    assert profile_key.default() == "auto"
+
+    selector = schema[profile_key]
+    assert selector.config.options == ["auto", "h14_pro", "h15_pro_heat", "generic"]
+    assert selector.config.translation_key == "profile"
+
+    # Existing option is reflected as default.
+    entry.options = {"profile": "h14_pro"}
+    form_with_opt = asyncio.run(options_flow.async_step_init())
+    assert next(iter(form_with_opt["data_schema"].schema)).default() == "h14_pro"
+
+    # Submitting a choice persists it.
+    saved = asyncio.run(options_flow.async_step_init({"profile": "h15_pro_heat"}))
+    assert saved["data"] == {"profile": "h15_pro_heat"}

@@ -23,6 +23,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
+    if not coordinator.profile.writable:
+        return
     if coordinator.is_h15_pro_heat:
         async_add_entities(DreameH15Select(coordinator, key) for key in H15_SELECT_SETTINGS if key in H15_PRIMARY_SELECT_KEYS)
         return

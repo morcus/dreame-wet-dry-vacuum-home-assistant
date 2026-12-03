@@ -36,6 +36,30 @@
       "reauth_successful": "재인증에 성공했습니다."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "기기 프로필",
+        "description": "이 청소기에 적용할 기능을 선택합니다. 자동은 드리미에서 보고한 모델을 사용합니다. 다른 모델에 H14 Pro 또는 H15 Pro Heat를 강제 적용하면 검증되지 않은 명령이 전송될 수 있습니다. 일반(읽기 전용)은 배터리, 상태, 온라인 여부 및 충전 상태만 표시합니다.",
+        "data": {
+          "profile": "프로필"
+        },
+        "data_description": {
+          "profile": "드리미에서 보고한 모델에 맞추려면 자동으로 두고, 직접 지정하려면 프로필을 선택하세요."
+        }
+      }
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "auto": "자동 (권장)",
+        "h14_pro": "H14 Pro",
+        "h15_pro_heat": "H15 Pro Heat",
+        "generic": "일반 (읽기 전용)"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "back_brush_left": {

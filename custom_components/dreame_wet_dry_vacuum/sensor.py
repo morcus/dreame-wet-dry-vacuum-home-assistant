@@ -61,6 +61,9 @@ def _int_or(value: Any, default: int) -> int:
         return default
 
 
+_GENERIC_SENSOR_KEYS: frozenset[tuple[int, int]] = frozenset({(2, 1), (3, 1)})
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DreameWetDryConfigEntry,
@@ -71,6 +74,25 @@ async def async_setup_entry(
 
     if coordinator.is_h15_pro_heat:
         _setup_h15_sensors(coordinator, async_add_entities)
+        return
+
+    if coordinator.is_generic:
+        added_generic: set[tuple[int, int]] = set()
+        allowed = _GENERIC_SENSOR_KEYS & set(KNOWN_MQTT_PROPS)
+
+        @callback
+        def _add_generic(keys: set[tuple[int, int]]) -> None:
+            entities = []
+            for key in sorted(keys):
+                if key in added_generic or key not in allowed:
+                    continue
+                added_generic.add(key)
+                entities.append(DreameWetDrySensor(coordinator, key))
+            if entities:
+                async_add_entities(entities)
+
+        coordinator.new_prop_callback = _add_generic
+        _add_generic(set(allowed))
         return
 
     added: set[tuple[int, int]] = set()

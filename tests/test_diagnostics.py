@@ -23,10 +23,20 @@ SECRETS = (
 )
 
 
-def _coordinator(model="dreame.hold.w2306e", is_h15=False, mqtt=None):
+def _coordinator(model="dreame.hold.w2306e", is_h15=False, mqtt=None, profile=None):
+    if profile is None:
+        if is_h15:
+            profile = types.SimpleNamespace(
+                key="h15_pro_heat", name="H15 Pro Heat", tested=True, writable=True
+            )
+        else:
+            profile = types.SimpleNamespace(
+                key="h14_pro", name="H14 Pro", tested=True, writable=True
+            )
     return types.SimpleNamespace(
         model=model,
         is_h15_pro_heat=is_h15,
+        profile=profile,
         api=types.SimpleNamespace(region="eu"),
         cloud_available=True,
         last_update_success=True,
@@ -78,6 +88,14 @@ def test_no_identifier_or_secret_leaks() -> None:
 def test_model_state_and_props_are_kept() -> None:
     diag = build_diagnostics(_coordinator(), ENTRY_DATA)
     assert diag["model"] == "dreame.hold.w2306e"
+    assert diag["h15_pro_heat_profile"] is False
+    assert diag["profile"] == {
+        "key": "h14_pro",
+        "name": "H14 Pro",
+        "tested": True,
+        "writable": True,
+        "override": None,
+    }
     assert diag["entry"]["data"]["device_model"] == "dreame.hold.w2306e"
     assert diag["entry"]["data"]["region"] == "eu"
     assert diag["entry"]["title"] == REDACTED
@@ -87,6 +105,21 @@ def test_model_state_and_props_are_kept() -> None:
     assert diag["device"]["deviceInfo"]["feature"] == "video"
     assert diag["mqtt_connected"] is False
     assert "h15" not in diag
+
+
+def test_profile_override_and_generic_in_diagnostics() -> None:
+    generic = types.SimpleNamespace(
+        key="generic", name="Generic (read-only)", tested=False, writable=False
+    )
+    coordinator = _coordinator(model="dreame.hold.w9999", profile=generic)
+    diag = build_diagnostics(coordinator, ENTRY_DATA, {"profile": "generic"})
+    assert diag["profile"] == {
+        "key": "generic",
+        "name": "Generic (read-only)",
+        "tested": False,
+        "writable": False,
+        "override": "generic",
+    }
 
 
 def test_h15_section_and_mqtt_state() -> None:

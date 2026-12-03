@@ -4,20 +4,36 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import CountrySelector
+from homeassistant.helpers.selector import (
+    CountrySelector,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
     CONF_COUNTRY,
     CONF_DEVICE_ID,
+    CONF_PROFILE,
     CONF_REGION,
     DOMAIN,
     LEGACY_COUNTRY,
+    PROFILE_SCHEMA_KEY,
     REGIONS,
 )
+from .models import PROFILE_AUTO, PROFILES_BY_KEY
+
+_PROFILE_OPTIONS = [PROFILE_AUTO, *PROFILES_BY_KEY]
 
 
 def _user_schema(default_country: str | None) -> vol.Schema:
@@ -145,6 +161,7 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_DEVICE_ID: device_id,
                 "device_model": device.get("model", ""),
                 "device_name": name,
+                PROFILE_SCHEMA_KEY: 1,
             },
         )
 
@@ -186,4 +203,42 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=STEP_REAUTH_SCHEMA,
             description_placeholders={"username": entry.data[CONF_USERNAME]},
             errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,
+    ) -> DreameWetDryOptionsFlow:
+        """Return the options flow handler."""
+        return DreameWetDryOptionsFlow()
+
+
+class DreameWetDryOptionsFlow(OptionsFlow):
+    """Handle options for an existing Dreame wet & dry vacuum entry."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Let the user choose or override the device profile."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        current = self.config_entry.options.get(CONF_PROFILE, PROFILE_AUTO)
+        if current not in _PROFILE_OPTIONS:
+            current = PROFILE_AUTO
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PROFILE, default=current): SelectSelector(
+                        SelectSelectorConfig(
+                            options=_PROFILE_OPTIONS,
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key="profile",
+                        )
+                    )
+                }
+            ),
         )

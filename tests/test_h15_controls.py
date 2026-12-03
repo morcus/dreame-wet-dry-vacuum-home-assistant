@@ -8,98 +8,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 
-@pytest.fixture
-def component(monkeypatch):
-    class HAError(Exception):
-        pass
-
-    class Generic:
-        def __class_getitem__(cls, item):
-            return cls
-
-    class Entity(Generic):
-        def __init__(self, coordinator):
-            self.coordinator = coordinator
-
-        @property
-        def available(self):
-            return self.coordinator.last_update_success
-
-    class Coordinator(Generic):
-        def __init__(self, hass, *args, **kwargs):
-            self.hass = hass
-            self.last_update_success = True
-            self.data = {}
-
-        def async_set_updated_data(self, data):
-            self.data = data
-
-    class PlatformEntity:
-        pass
-
-    class _FakeStore:
-        """Settings cache stub: nothing stored, saves are dropped."""
-        def __init__(self, *args, **kwargs):
-            pass
-        async def async_load(self):
-            return None
-        def async_delay_save(self, *args, **kwargs):
-            pass
-
-    adapters = {
-        "homeassistant": {}, "homeassistant.components": {},
-        "homeassistant.helpers": {},
-        "homeassistant.components.persistent_notification": {"async_create": lambda *args, **kw: None},
-        "homeassistant.components.button": {"ButtonEntity": PlatformEntity},
-        "homeassistant.components.binary_sensor": {"BinarySensorEntity": PlatformEntity, "BinarySensorDeviceClass": types.SimpleNamespace(RUNNING="running", CONNECTIVITY="connectivity", PROBLEM="problem", BATTERY_CHARGING="battery_charging")},
-        "homeassistant.components.select": {"SelectEntity": PlatformEntity},
-        "homeassistant.components.switch": {"SwitchEntity": PlatformEntity},
-        "homeassistant.components.update": {"UpdateEntity": PlatformEntity},
-        "homeassistant.components.number": {
-            "NumberEntity": PlatformEntity, "NumberMode": types.SimpleNamespace(SLIDER="slider"),
-        },
-        "homeassistant.components.sensor": {
-            "SensorEntity": PlatformEntity,
-            "SensorDeviceClass": types.SimpleNamespace(BATTERY="battery", DURATION="duration", TIMESTAMP="timestamp"),
-            "SensorStateClass": types.SimpleNamespace(MEASUREMENT="measurement", TOTAL_INCREASING="total_increasing"),
-        },
-        "homeassistant.config_entries": {"ConfigEntry": Generic},
-        "homeassistant.const": {
-            "EntityCategory": types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic"),
-            "CONF_PASSWORD": "password", "CONF_USERNAME": "username",
-            "EVENT_HOMEASSISTANT_STOP": "homeassistant_stop",
-            "Platform": types.SimpleNamespace(SENSOR="sensor", BINARY_SENSOR="binary_sensor", SWITCH="switch", NUMBER="number", SELECT="select", BUTTON="button", UPDATE="update"),
-        },
-        "homeassistant.core": {"HomeAssistant": Generic, "callback": lambda f: f},
-        "homeassistant.exceptions": {
-            "ConfigEntryAuthFailed": HAError, "HomeAssistantError": HAError, "ConfigEntryNotReady": HAError,
-        },
-        "homeassistant.helpers.event": {"async_track_time_interval": lambda *args: None},
-        "homeassistant.helpers.storage": {"Store": _FakeStore},
-        "homeassistant.helpers.device_registry": {"DeviceInfo": dict},
-        "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": Generic},
-        "homeassistant.util": {},
-        "homeassistant.util.dt": {"get_default_time_zone": lambda: __import__("datetime").UTC},
-        "homeassistant.helpers.update_coordinator": {
-            "CoordinatorEntity": Entity, "DataUpdateCoordinator": Coordinator, "UpdateFailed": HAError,
-        },
-    }
-    for name, attrs in adapters.items():
-        module = types.ModuleType(name)
-        module.__dict__.update(attrs)
-        monkeypatch.setitem(sys.modules, name, module)
-    package = "custom_components.dreame_wet_dry_vacuum"
-    monkeypatch.setattr(sys.modules[package], "DreameWetDryConfigEntry", Generic, raising=False)
-    imported = ["coordinator", "entity", "select", "switch", "number", "sensor", "button", "binary_sensor", "update"]
-    for name in imported:
-        monkeypatch.delitem(sys.modules, f"{package}.{name}", raising=False)
-    modules = {name: importlib.import_module(f"{package}.{name}") for name in imported}
-    modules["error"] = HAError
-    yield modules
-    for name in imported:
-        sys.modules.pop(f"{package}.{name}", None)
-
-
 @pytest.mark.parametrize("model,expected,layout_schema", [("dreame.hold.w2449e", ["sensor.old_setting", "sensor.raw_data"], 1), ("dreame.hold.w2449e", ["sensor.old_setting", "sensor.raw_data"], 0), ("dreame.hold.w2306e", [], 0)])
 @pytest.mark.parametrize("discovery", ["list", "direct", "unresolved"])
 def test_upgrade_only_disables_superseded_h15_setting_sensors(component, monkeypatch, model, expected, layout_schema, discovery):
@@ -139,7 +47,7 @@ def test_upgrade_only_disables_superseded_h15_setting_sensors(component, monkeyp
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert "vacuum" not in module.PLATFORMS
+    assert all("vacuum" not in p.platforms for p in component["models"].PROFILES_BY_KEY.values())
     api = types.SimpleNamespace(
         login=AsyncMock(), get_devices=AsyncMock(return_value=[{"did": "test-device", "model": model}] if discovery == "list" else []),
         get_device_record=AsyncMock(return_value={"did": "test-device", "model": model}),
@@ -153,21 +61,28 @@ def test_upgrade_only_disables_superseded_h15_setting_sensors(component, monkeyp
     entry = types.SimpleNamespace(entry_id="test-entry", data={
         "username": "user", "password": "pw", "country": "IL", "region": "auto",
         "device_id": "test-device", "_h15_entity_schema": 2, "_h15_layout_schema": layout_schema,
-    })
+    }, options={})
 
     async def executor(func, *args):
         return func(*args)
+
+    def update_entry(entry, *, data=None, options=None):
+        if data is not None:
+            entry.data = data
+        if options is not None:
+            entry.options = options
 
     hass = types.SimpleNamespace(
         config=types.SimpleNamespace(country="IL"), async_add_executor_job=executor,
         bus=types.SimpleNamespace(async_listen_once=lambda event, callback: stop_listeners.append((event, callback))),
         config_entries=types.SimpleNamespace(
-            async_update_entry=lambda entry, data: setattr(entry, "data", data),
+            async_update_entry=update_entry,
             async_forward_entry_setups=AsyncMock(),
         ),
     )
     stop_listeners = []
     entry.async_on_unload = lambda unsub: None
+    entry.add_update_listener = lambda fn: None
     if discovery == "unresolved":
         from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
         api.get_device_record.side_effect = DreameAPIError("Device unavailable")
@@ -511,37 +426,6 @@ def test_h15_native_device_cards_and_h14_presentation(component):
         assert getattr(entity, "_attr_entity_category", None) == expected
 
 
-@pytest.fixture
-def config_flow_module(component, monkeypatch):
-    class Flow:
-        def __init_subclass__(cls, **kwargs):
-            pass
-
-        def async_show_form(self, **kwargs):
-            return kwargs
-
-        def async_create_entry(self, **kwargs):
-            return kwargs
-
-    class Country:
-        def __call__(self, value):
-            return value
-
-    entries = sys.modules["homeassistant.config_entries"]
-    monkeypatch.setattr(entries, "ConfigFlow", Flow, raising=False)
-    monkeypatch.setattr(entries, "ConfigFlowResult", dict, raising=False)
-    selectors = types.ModuleType("homeassistant.helpers.selector")
-    selectors.CountrySelector = Country
-    monkeypatch.setitem(sys.modules, selectors.__name__, selectors)
-    client = types.ModuleType("homeassistant.helpers.aiohttp_client")
-    client.async_get_clientsession = lambda hass: None
-    monkeypatch.setitem(sys.modules, client.__name__, client)
-    name = "custom_components.dreame_wet_dry_vacuum.config_flow"
-    monkeypatch.delitem(sys.modules, name, raising=False)
-    yield importlib.import_module(name)
-    sys.modules.pop(name, None)
-
-
 @pytest.mark.parametrize("system_country,manual", [("IL", False), ("il", False), (None, True), ("", True)])
 def test_country_field_only_needed_without_system_country(config_flow_module, system_country, manual):
     flow = config_flow_module.DreameWetDryConfigFlow()
@@ -811,22 +695,29 @@ def test_legacy_entry_keeps_de_login_country_and_region(component, monkeypatch, 
     monkeypatch.setattr(module, "DreameWetDryCoordinator", lambda *args: coordinator)
     entry = types.SimpleNamespace(entry_id="legacy-entry", data={
         "username": "user", "password": "pw", "device_id": "test-device", **stored,
-    })
+    }, options={})
 
     async def executor(func, *args):
         return func(*args)
+
+    def update_entry(entry, *, data=None, options=None):
+        if data is not None:
+            entry.data = data
+        if options is not None:
+            entry.options = options
 
     hass = types.SimpleNamespace(
         # The Home Assistant country must not replace the historical "DE" login.
         config=types.SimpleNamespace(country="FR"), async_add_executor_job=executor,
         bus=types.SimpleNamespace(async_listen_once=lambda event, callback: stop_listeners.append((event, callback))),
         config_entries=types.SimpleNamespace(
-            async_update_entry=lambda entry, data: setattr(entry, "data", data),
+            async_update_entry=update_entry,
             async_forward_entry_setups=AsyncMock(),
         ),
     )
     stop_listeners = []
     entry.async_on_unload = lambda unsub: None
+    entry.add_update_listener = lambda fn: None
     assert asyncio.run(module.async_setup_entry(hass, entry))
     assert api_kwargs["country"] == "DE"
     assert api_kwargs["region"] == expected_region
@@ -1139,17 +1030,25 @@ def test_setup_platform_failure_leaks_nothing_and_mqtt_failure_falls_back_to_pol
     async def executor(func, *args):
         return func(*args)
 
+    def update_entry(entry, *, data=None, options=None):
+        if data is not None:
+            entry.data = data
+        if options is not None:
+            entry.options = options
+
     entry = types.SimpleNamespace(
         entry_id="e1",
         data={"username": "u", "password": "p", "country": "DE", "region": "eu", "device_id": "test-device", "_vacuum_entity_removed": 1},
+        options={},
         async_on_unload=lambda unsub: None,
+        add_update_listener=lambda fn: None,
     )
     hass = types.SimpleNamespace(
         config=types.SimpleNamespace(country="DE"),
         async_add_executor_job=executor,
         bus=types.SimpleNamespace(async_listen_once=lambda *a: None),
         config_entries=types.SimpleNamespace(
-            async_update_entry=lambda entry, data: setattr(entry, "data", data),
+            async_update_entry=update_entry,
             async_forward_entry_setups=AsyncMock(side_effect=RuntimeError("platform boom")),
         ),
     )

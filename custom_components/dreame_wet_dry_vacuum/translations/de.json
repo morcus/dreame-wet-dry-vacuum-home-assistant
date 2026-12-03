@@ -36,6 +36,30 @@
       "reauth_successful": "Die erneute Anmeldung war erfolgreich."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Geräteprofil",
+        "description": "Wähle aus, welche Funktionen dieser Sauger erhält. Automatisch verwendet das von Dreame gemeldete Modell. Das Erzwingen von H14 Pro oder H15 Pro Heat für ein anderes Modell kann Befehle senden, die darauf nie geprüft wurden. Generisch (schreibgeschützt) zeigt nur Akku, Status, Verbindung und Ladevorgang an.",
+        "data": {
+          "profile": "Profil"
+        },
+        "data_description": {
+          "profile": "Auf Automatisch belassen, um das von Dreame gemeldete Modell zu verwenden, oder ein Profil zum Überschreiben wählen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "profile": {
+      "options": {
+        "auto": "Automatisch (empfohlen)",
+        "h14_pro": "H14 Pro",
+        "h15_pro_heat": "H15 Pro Heat",
+        "generic": "Generisch (schreibgeschützt)"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "back_brush_left": {

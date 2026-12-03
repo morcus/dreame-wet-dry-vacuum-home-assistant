@@ -1,0 +1,86 @@
+"""Per-model profiles: which features a Dreame wet & dry model gets.
+
+Idea adapted from the rickylabs fork
+(https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.const import Platform
+
+from .const import H14_PRO_MODEL, H15_PRO_HEAT_MODELS
+
+PROFILE_AUTO = "auto"
+
+
+@dataclass(frozen=True)
+class ModelProfile:
+    """Feature profile assigned to a Dreame wet & dry vacuum model."""
+
+    key: str
+    name: str
+    tested: bool
+    writable: bool
+    platforms: tuple[Platform, ...]
+
+
+H14_PRO = ModelProfile(
+    key="h14_pro",
+    name="H14 Pro",
+    tested=True,
+    writable=True,
+    platforms=(
+        Platform.SENSOR,
+        Platform.BINARY_SENSOR,
+        Platform.SWITCH,
+        Platform.NUMBER,
+        Platform.SELECT,
+        Platform.BUTTON,
+    ),
+)
+
+H15_PRO_HEAT = ModelProfile(
+    key="h15_pro_heat",
+    name="H15 Pro Heat",
+    tested=True,
+    writable=True,
+    platforms=(
+        Platform.SENSOR,
+        Platform.BINARY_SENSOR,
+        Platform.SWITCH,
+        Platform.NUMBER,
+        Platform.SELECT,
+        Platform.BUTTON,
+        Platform.UPDATE,
+    ),
+)
+
+GENERIC = ModelProfile(
+    key="generic",
+    name="Generic (read-only)",
+    tested=False,
+    writable=False,
+    platforms=(
+        Platform.SENSOR,
+        Platform.BINARY_SENSOR,
+    ),
+)
+
+PROFILES_BY_KEY: dict[str, ModelProfile] = {
+    profile.key: profile for profile in (H14_PRO, H15_PRO_HEAT, GENERIC)
+}
+
+MODEL_PROFILES: dict[str, ModelProfile] = {
+    H14_PRO_MODEL: H14_PRO,
+    **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
+}
+
+
+def get_profile(model: str | None, override: str | None = None) -> ModelProfile:
+    """Resolve the profile for a Dreame model, honoring an explicit override."""
+    if override and override in PROFILES_BY_KEY:
+        return PROFILES_BY_KEY[override]
+    if model:
+        return MODEL_PROFILES.get(model.lower(), GENERIC)
+    return GENERIC

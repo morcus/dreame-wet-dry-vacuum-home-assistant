@@ -60,6 +60,22 @@ The H15 Pro Heat uses a different property layout from the H14. The integration 
 
 The last known app settings are cached, so they survive Home Assistant restarts until the device reports them again. Mapping sources and confidence are documented in [H15_MAPPING.md](H15_MAPPING.md).
 
+---
+
+## Supported models
+
+| Model | Dreame model ID | Support level |
+|---|---|---|
+| **H14 Pro** | `dreame.hold.w2306e` | Full (tested) |
+| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
+| **Other models** | Any other `dreame.hold.*` | Read-only (battery, state, online, charging) |
+
+Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum. To help add support for your model, download its diagnostics (see [Troubleshooting](#troubleshooting)) and attach them to a GitHub issue.
+
+You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time.
+
+---
+
 ## Requirements
 
 - Home Assistant **2025.1.0** or newer

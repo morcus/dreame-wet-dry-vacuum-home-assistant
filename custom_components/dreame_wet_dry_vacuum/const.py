@@ -294,6 +294,8 @@ CONF_COUNTRY = "country"
 # Country every login used before country support (kept for existing entries)
 LEGACY_COUNTRY = "DE"
 CONF_DEVICE_ID = "device_id"
+CONF_PROFILE = "profile"
+PROFILE_SCHEMA_KEY = "_profile_schema"
 
 REGIONS = {
     "auto": "Automatic",
@@ -311,6 +313,7 @@ REGIONS = {
 
 
 # Model-specific definitions; legacy H14 tables above are unchanged.
+H14_PRO_MODEL = "dreame.hold.w2306e"
 H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
 # Some H15 Pro Heat units report w2449g, with the same state table as w2449e
 # (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).

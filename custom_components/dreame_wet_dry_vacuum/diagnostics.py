@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from .const import CONF_PROFILE
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
@@ -77,14 +79,27 @@ def redact(data: Any) -> Any:
     return data
 
 
-def build_diagnostics(coordinator: Any, entry_data: Mapping[str, Any]) -> dict[str, Any]:
+def build_diagnostics(
+    coordinator: Any,
+    entry_data: Mapping[str, Any],
+    entry_options: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Collect what is useful to support a model, without identifiers."""
     mqtt = getattr(coordinator, "mqtt", None)
     is_h15 = bool(getattr(coordinator, "is_h15_pro_heat", False))
+    profile = getattr(coordinator, "profile", None)
+    override = (entry_options or {}).get(CONF_PROFILE)
     result: dict[str, Any] = {
         "entry": {"title": REDACTED, "data": redact(dict(entry_data))},
         "model": coordinator.model,
         "h15_pro_heat_profile": is_h15,
+        "profile": {
+            "key": getattr(profile, "key", None),
+            "name": getattr(profile, "name", None),
+            "tested": getattr(profile, "tested", None),
+            "writable": getattr(profile, "writable", None),
+            "override": override,
+        },
         "region": getattr(coordinator.api, "region", None),
         "cloud_available": getattr(coordinator, "cloud_available", None),
         "last_update_success": getattr(coordinator, "last_update_success", None),
@@ -110,4 +125,4 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DreameWetDryConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    return build_diagnostics(entry.runtime_data, entry.data)
+    return build_diagnostics(entry.runtime_data, entry.data, entry.options)

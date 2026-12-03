@@ -34,9 +34,9 @@ from .const import (
     build_h15_command_plan,
     build_h15_write_plan,
     build_schedule_day_plan,
-    is_h15_pro_heat,
 )
 from .dreame_mqtt import DreameMqttClient
+from .models import ModelProfile, get_profile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,6 +95,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         api: DreameAPI,
         device_id: str,
         device_info: dict[str, Any],
+        profile: ModelProfile | None = None,
     ) -> None:
         super().__init__(
             hass,
@@ -118,7 +119,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._unsub_poll: Callable[[], None] | None = None
 
         self._model = str(device_info.get("model") or "")
-        self._is_h15 = is_h15_pro_heat(self._model)
+        self.profile = profile if profile is not None else get_profile(self._model)
+        self._is_h15 = self.profile.key == "h15_pro_heat"
         self._h15_discovery_done = False
         self._h15_poll_keys: list[str] = []
 
@@ -146,6 +148,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_h15_pro_heat(self) -> bool:
         """Return whether this coordinator is for the H15 Pro Heat profile."""
         return self._is_h15
+
+    @property
+    def is_generic(self) -> bool:
+        """Return whether this coordinator uses the read-only generic profile."""
+        return self.profile.key == "generic"
 
     @property
     def h15_last_changes(self) -> dict[str, dict[str, Any]]:
@@ -220,6 +227,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_prop(self, siid: int, piid: int, value: Any) -> bool:
         """Write a property, then optimistically update state on success."""
+        if not self.profile.writable:
+            raise HomeAssistantError("This model is read-only in this integration")
         ok = await self.api.set_property(self.device_id, siid, piid, value)
         if ok:
             self.props[(siid, piid)] = value
@@ -234,6 +243,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, key: tuple[int, int], value: int, *, arm_bit: int | None = None
     ) -> None:
         """Write an H15 setting batch without using legacy H14 mappings."""
+        if not self.profile.writable:
+            raise HomeAssistantError("This model is read-only in this integration")
         if not self._is_h15:
             raise ValueError("H15 controls cannot write to this device model")
         async with self._h15_write_lock:
@@ -283,6 +294,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.new_prop_callback(new_keys)
 
     async def async_set_h15_schedule_day(self, day: int, enabled: bool) -> None:
+        if not self.profile.writable:
+            raise HomeAssistantError("This model is read-only in this integration")
         if not self._is_h15:
             raise ValueError("H15 schedules cannot write to this model")
         async with self._h15_write_lock:
@@ -295,6 +308,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_send_h15_command(self, command: str) -> None:
         """Send an app command and then read device state, never fake a reset."""
+        if not self.profile.writable:
+            raise HomeAssistantError("This model is read-only in this integration")
         if not self._is_h15 or command not in H15_BUTTON_COMMANDS:
             raise ValueError("Unsupported command for this model")
         meta = H15_BUTTON_COMMANDS[command]
@@ -832,8 +847,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.props[pair] = value
                 # Settings are not in the cloud cache: ask the device itself.
                 # Skipped while the cloud says it is offline (it would only
-                # time out); unanswered keys keep their last known value.
-                if self.snapshot.get("online") is not False:
+                # time out) and never sent for the read-only generic profile;
+                # unanswered keys keep their last known value.
+                if not self.is_generic and self.snapshot.get("online") is not False:
                     live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
                     self.props.update(live)
         except DreameAuthError as err:

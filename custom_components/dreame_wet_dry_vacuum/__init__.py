@@ -8,7 +8,6 @@ from homeassistant.const import (
     CONF_PASSWORD,
     CONF_USERNAME,
     EVENT_HOMEASSISTANT_STOP,
-    Platform,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
@@ -19,6 +18,7 @@ from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
     CONF_COUNTRY,
     CONF_DEVICE_ID,
+    CONF_PROFILE,
     CONF_REGION,
     H15_ALERT_BINARY_SENSORS,
     H15_CONTROL_KEYS,
@@ -26,9 +26,11 @@ from .const import (
     H15_PRIMARY_SELECT_KEYS,
     H15_SELECT_SETTINGS,
     LEGACY_COUNTRY,
+    PROFILE_SCHEMA_KEY,
     h15_sensor_is_optional,
 )
 from .coordinator import DreameWetDryCoordinator
+from .models import H14_PRO, MODEL_PROFILES, get_profile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,16 +38,6 @@ _H15_ENTITY_SCHEMA_KEY = "_h15_entity_schema"
 _H15_ENTITY_SCHEMA_VERSION = 2
 _H15_CONTROLS_SCHEMA_KEY = "_h15_controls_schema"
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
-
-PLATFORMS = [
-    Platform.SENSOR,
-    Platform.BINARY_SENSOR,
-    Platform.SWITCH,
-    Platform.NUMBER,
-    Platform.SELECT,
-    Platform.BUTTON,
-    Platform.UPDATE,
-]
 
 type DreameWetDryConfigEntry = ConfigEntry[DreameWetDryCoordinator]
 
@@ -98,7 +90,43 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         except DreameAPIError as err:
             raise ConfigEntryNotReady(f"Cannot resolve saved Dreame device: {err}") from err
 
-    coordinator = DreameWetDryCoordinator(hass, entry, api, device_id, device_info)
+    model = device_info.get("model") or entry.data.get("device_model")
+    # Entries created before model profiles existed treated unknown models as
+    # H14 Pro. Keep that profile on upgrade so existing users do not lose
+    # working controls; new installs start in read-only generic mode.
+    if not entry.data.get(PROFILE_SCHEMA_KEY):
+        new_data = {**entry.data, PROFILE_SCHEMA_KEY: 1}
+        if (
+            str(model or "").lower() not in MODEL_PROFILES
+            and CONF_PROFILE not in entry.options
+        ):
+            hass.config_entries.async_update_entry(
+                entry,
+                data=new_data,
+                options={**entry.options, CONF_PROFILE: H14_PRO.key},
+            )
+            _LOGGER.info(
+                "Dreame model %s keeps the H14 Pro profile it had before; "
+                "change it in the integration options",
+                model or "unknown",
+            )
+        else:
+            hass.config_entries.async_update_entry(entry, data=new_data)
+
+    profile = get_profile(model, entry.options.get(CONF_PROFILE))
+    if not profile.tested:
+        _LOGGER.warning(
+            "Dreame model %s is not supported yet; it is loaded read-only "
+            "(profile %s). Download the diagnostics of this entry and attach "
+            "them to a GitHub issue to get it supported: "
+            "https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant/issues",
+            model or "unknown",
+            profile.key,
+        )
+
+    coordinator = DreameWetDryCoordinator(
+        hass, entry, api, device_id, device_info, profile
+    )
 
     # Raises ConfigEntryNotReady / ConfigEntryAuthFailed on failure
     await coordinator.async_config_entry_first_refresh()
@@ -208,7 +236,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         hass.config_entries.async_update_entry(entry, data={**entry.data, "_h15_layout_schema": 2})
 
     entry.runtime_data = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, profile.platforms)
 
     coordinator.start_polling()
     # Start the real-time MQTT feed after platforms are ready so a failed
@@ -232,15 +260,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_on_ha_stop)
     )
+    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
 
     return True
 
 
+async def _async_reload_entry(
+    hass: HomeAssistant, entry: DreameWetDryConfigEntry
+) -> None:
+    """Reload the config entry when its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry) -> bool:
     """Unload a config entry."""
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator = entry.runtime_data
+    unloaded = await hass.config_entries.async_unload_platforms(
+        entry, coordinator.profile.platforms
+    )
     if unloaded:
-        coordinator = entry.runtime_data
         coordinator.stopping = True
         coordinator.stop_polling()
         if coordinator.mqtt:
