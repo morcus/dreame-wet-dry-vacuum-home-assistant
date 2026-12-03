@@ -1,0 +1,66 @@
+name: New model support
+description: Request support for an unlisted Dreame wet & dry vacuum model
+title: "[Model]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum.
+        Attach a redacted diagnostics file and the matching Dreamehome app values below so we can build a dedicated profile.
+
+  - type: input
+    id: model_name
+    attributes:
+      label: Vacuum model name
+      description: Commercial name of your vacuum (and Dreame model ID if you already know it).
+      placeholder: e.g. Dreame H15 Mix (dreame.hold.w2506)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Integration version
+      placeholder: e.g. 0.6.0
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: prep
+    attributes:
+      label: Before downloading diagnostics
+      description: Optional, but helps capture model-specific properties pushed over MQTT.
+      options:
+        - label: I woke the vacuum, ran a short cycle, or changed a setting in the Dreamehome app before downloading diagnostics.
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: |
+        In Home Assistant, open **Settings → Devices & services → Dreame Wet & Dry Vacuum → ⋮ → Download diagnostics** and drag-and-drop the JSON file below (email, password, device ID, name and network details are automatically redacted).
+      placeholder: Drag and drop your config_entry-dreame_wet_dry_vacuum-*.json file here
+    validations:
+      required: true
+
+  - type: textarea
+    id: app_values
+    attributes:
+      label: Matching values in the Dreamehome app
+      description: |
+        Paste screenshots or note what the Dreamehome app showed when you downloaded diagnostics (current state/mode, battery %, brush/filter remaining, active toggles/modes/levels, any active alert). This helps match raw property numbers to real meanings.
+      placeholder: |
+        - Status: Charging (battery 100%)
+        - Front brush: 92%, Filter: 85%
+        - Active settings: ...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: testing
+    attributes:
+      label: Testing write controls
+      description: Read-only sensors can usually be built from diagnostics alone; write controls (switches, selects, buttons) need live verification.
+      options:
+        - label: I am willing to test a beta / branch on my device to verify controls and settings.

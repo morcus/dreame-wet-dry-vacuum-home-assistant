@@ -77,7 +77,7 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only (battery, state, online, charging) |
 
-Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum. To help add support for your model, download its diagnostics (see [Troubleshooting](#troubleshooting)) and attach them to a GitHub issue.
+Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum. To help add support for your model, open a **New model support** GitHub issue with your diagnostics export (see [Troubleshooting](#troubleshooting)) and the matching values shown in the Dreamehome app. Adding write controls (switches, selects, buttons) also requires a quick test on a real device.
 
 You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time. After a profile change, entities the new profile does not provide stay listed as unavailable; you can delete them from the entity list.
 
@@ -213,7 +213,10 @@ The integration version lives in `custom_components/dreame_wet_dry_vacuum/manife
 - **`invalid_auth`** — wrong email/password, or wrong region. Make sure you can sign in to the Dreamehome app with the same credentials.
 - **`cannot_connect`** — Home Assistant cannot reach the Dreame cloud; check connectivity and the selected region.
 - **`no_devices`** — the account has no compatible device. Confirm the vacuum is added to that Dreame account.
-- **Unsupported model or wrong values** — open *Settings → Devices & services → Dreame Wet & Dry Vacuum*, choose **Download diagnostics** in the ⋮ menu of your vacuum's entry and attach the file to a GitHub issue. Your email, password, device id, name and network details are removed from it; the model and property values are kept, since they are what is needed to add or fix a model.
+- **Unsupported model or wrong values** — open *Settings → Devices & services → Dreame Wet & Dry Vacuum*, choose **Download diagnostics** in the ⋮ menu of your vacuum's entry and attach the file to a GitHub issue. Your email, password, device id, name and network details are removed from it; the model and property values are kept, since they are what is needed to add or fix a model. For best results on a new model:
+  - Download the diagnostics **after** a bit of activity (waking the vacuum, running a short cycle, or changing a setting in the Dreamehome app) so the MQTT feed has pushed model-specific properties.
+  - Include screenshots or note what the **Dreamehome app** displays at the same time (current status/mode, consumable levels, active settings) so raw property numbers can be matched to real values.
+  - Note that read-only sensors can usually be built from diagnostics alone, while adding write controls (switches, selects, buttons) requires testing on an actual device to verify values and behaviour.
 - Enable debug logging to investigate:
 
   ```yaml
