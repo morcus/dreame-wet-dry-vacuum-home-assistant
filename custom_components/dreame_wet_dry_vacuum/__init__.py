@@ -39,6 +39,7 @@ _H15_ENTITY_SCHEMA_VERSION = 2
 _H15_CONTROLS_SCHEMA_KEY = "_h15_controls_schema"
 _H14_LAYOUT_SCHEMA_KEY = "_h14_layout_schema"
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
+_H15_MAPPING_BUTTON_REMOVED_KEY = "_h15_mapping_button_removed"
 
 _H14_REMOVED_SENSORS: tuple[str, ...] = (
     "4.5",
@@ -262,6 +263,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
             if optional and entity_entry.disabled_by is None:
                 registry.async_update_entity(entity_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
         hass.config_entries.async_update_entry(entry, data={**entry.data, "_h15_layout_schema": 2})
+
+    # The "Refresh mapping snapshot" button was a helper used while mapping
+    # the H15 properties; it is no longer created. Remove the old entity once.
+    if coordinator.is_h15_pro_heat and not entry.data.get(_H15_MAPPING_BUTTON_REMOVED_KEY):
+        registry = er.async_get(hass)
+        button_unique_id = f"{coordinator.device_id}_h15_refresh_mapping"
+        for entity_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
+            if entity_entry.domain == "button" and entity_entry.unique_id == button_unique_id:
+                registry.async_remove(entity_entry.entity_id)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, _H15_MAPPING_BUTTON_REMOVED_KEY: 1}
+        )
 
     # One-time H14 Pro cleanup: remove unsupported/replaced entities and
     # disable redundant diagnostics by default while preserving any entity

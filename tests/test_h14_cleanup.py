@@ -476,6 +476,44 @@ def test_h14_layout_migration_removes_ghosts_disables_diagnostics_and_is_idempot
     assert by_id["sensor.dis_1.49"].disabled_by is None
 
 
+def test_h15_mapping_button_is_removed_once(component, monkeypatch):
+    entries = [
+        types.SimpleNamespace(entity_id="button.refresh_mapping_snapshot", domain="button", unique_id="dev1_h15_refresh_mapping", disabled_by=None),
+        types.SimpleNamespace(entity_id="button.self_clean", domain="button", unique_id="dev1_h15_command_self_clean", disabled_by=None),
+        types.SimpleNamespace(entity_id="sensor.mapping_changes", domain="sensor", unique_id="dev1_h15_mapping_changes", disabled_by="integration"),
+    ]
+    module, hass, entry, removed, disabled = _run_h14_migration_setup(
+        component,
+        monkeypatch,
+        model="dreame.hold.w2449e",
+        entries=entries,
+        entry_data={"_h15_entity_schema": 2, "_h15_controls_schema": 2, "_h15_layout_schema": 2},
+        module_name="h15_mapping_button",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == ["button.refresh_mapping_snapshot"]
+    assert disabled == []
+    assert entry.data["_h15_mapping_button_removed"] == 1
+    assert {e.entity_id for e in entries} == {"button.self_clean", "sensor.mapping_changes"}
+
+    removed.clear()
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []
+
+
+def test_h14_entry_skips_h15_mapping_button_cleanup(component, monkeypatch):
+    module, hass, entry, removed, disabled = _run_h14_migration_setup(
+        component,
+        monkeypatch,
+        model="dreame.hold.w2306e",
+        entries=[],
+        entry_data={"_h14_layout_schema": 1},
+        module_name="h14_no_mapping_button",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert "_h15_mapping_button_removed" not in entry.data
+
+
 @pytest.mark.parametrize(
     ("model", "extra_data"),
     [

@@ -25,12 +25,9 @@ async def async_setup_entry(
         return
 
     if coordinator.is_h15_pro_heat:
-        # App commands and read-only mapping tools share the existing platform.
         async_add_entities(
-            [
-                *(DreameWetDryCommandButton(coordinator, command, meta) for command, meta in H15_BUTTON_COMMANDS.items()),
-                DreameH15RefreshMappingButton(coordinator),
-            ]
+            DreameWetDryCommandButton(coordinator, command, meta)
+            for command, meta in H15_BUTTON_COMMANDS.items()
         )
         return
 
@@ -38,29 +35,6 @@ async def async_setup_entry(
         DreameWetDryButton(coordinator, key, meta)
         for key, meta in KNOWN_BUTTON_PROPS.items()
     )
-
-
-class DreameH15RefreshMappingButton(
-    CoordinatorEntity[DreameWetDryCoordinator],
-    ButtonEntity,
-):
-    """Refresh the H15 raw-property mapping snapshot."""
-
-    _attr_has_entity_name = True
-    _attr_name = "Refresh mapping snapshot"
-    _attr_icon = "mdi:compare-horizontal"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.device_id}_h15_refresh_mapping"
-        self._attr_device_info = build_device_info(coordinator)
-
-    async def async_press(self) -> None:
-        try:
-            await self.coordinator.async_refresh_h15_mapping()
-        except (ValueError, DreameAPIError) as err:
-            raise HomeAssistantError(str(err)) from err
 
 
 class DreameWetDryButton(DreameWetDryEntity, ButtonEntity):

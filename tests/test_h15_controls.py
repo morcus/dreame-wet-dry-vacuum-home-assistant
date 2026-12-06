@@ -835,7 +835,7 @@ def test_background_tasks_are_tied_to_the_config_entry(component):
     assert started == ["dreame_test"]
 
 
-def test_schedule_day_switch_and_refresh_button_surface_errors_as_ha_error(component):
+def test_schedule_day_switch_surfaces_errors_as_ha_error(component):
     from custom_components.dreame_wet_dry_vacuum.api import DreameAPIError
 
     coordinator = make_coordinator(component)
@@ -844,10 +844,15 @@ def test_schedule_day_switch_and_refresh_button_surface_errors_as_ha_error(compo
     with pytest.raises(component["error"]):
         asyncio.run(day_switch.async_turn_on())
 
-    coordinator.async_refresh_h15_mapping = AsyncMock(side_effect=DreameAPIError("timeout"))
-    refresh_btn = component["button"].DreameH15RefreshMappingButton(coordinator)
-    with pytest.raises(component["error"]):
-        asyncio.run(refresh_btn.async_press())
+
+def test_h15_buttons_do_not_include_mapping_refresh(component):
+    coordinator = make_coordinator(component)
+    added = []
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    asyncio.run(component["button"].async_setup_entry(None, entry, added.extend))
+    assert added
+    assert not hasattr(component["button"], "DreameH15RefreshMappingButton")
+    assert all("refresh_mapping" not in entity._attr_unique_id for entity in added)
 
 
 def test_concurrent_mapping_refresh_is_rejected(component):
