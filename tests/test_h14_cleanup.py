@@ -502,7 +502,7 @@ def test_h15_mapping_button_is_removed_once(component, monkeypatch):
 
 
 def test_h14_entry_skips_h15_mapping_button_cleanup(component, monkeypatch):
-    module, hass, entry, removed, disabled = _run_h14_migration_setup(
+    module, hass, entry, _removed, _disabled = _run_h14_migration_setup(
         component,
         monkeypatch,
         model="dreame.hold.w2306e",
