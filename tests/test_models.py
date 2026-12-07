@@ -48,6 +48,8 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
     [
         ("dreame.hold.w2306e", "h14_pro"),
         ("DREAME.HOLD.W2306E", "h14_pro"),
+        ("dreame.hold.w2318b", "h14_dual"),
+        ("DREAME.HOLD.W2318B", "h14_dual"),
         ("dreame.hold.w2449e", "h15_pro_heat"),
         ("dreame.hold.w2449g", "h15_pro_heat"),
         ("DREAME.HOLD.W2449E", "h15_pro_heat"),
@@ -62,7 +64,7 @@ def test_get_profile_resolves_models(component, model, expected_key):
     assert models.get_profile(model).key == expected_key
 
 
-@pytest.mark.parametrize("override", ["h14_pro", "h15_pro_heat", "generic"])
+@pytest.mark.parametrize("override", ["h14_pro", "h14_dual", "h15_pro_heat", "generic"])
 def test_get_profile_override_wins_over_model(component, override):
     models = component["models"]
     assert models.get_profile("dreame.hold.w2306e", override=override).key == override
@@ -100,6 +102,10 @@ def test_profile_flags_and_platforms(component):
         platform.BUTTON,
         platform.TIME,
     }
+
+    assert models.H14_DUAL.tested is True
+    assert models.H14_DUAL.writable is True
+    assert models.H14_DUAL.platforms == models.H14_PRO.platforms
 
     assert models.H15_PRO_HEAT.tested is True
     assert models.H15_PRO_HEAT.writable is True
@@ -218,6 +224,92 @@ def test_generic_platforms_expose_only_status_battery_online_and_charging(compon
             component[platform].async_setup_entry(None, entry, entities.extend)
         )
         assert entities == [], platform
+
+
+# ---------------------------------------------------------------------------
+# H14 Dual (dreame.hold.w2318b)
+# ---------------------------------------------------------------------------
+
+# Properties reported by a real H14 Dual (fw 2.1.8_1022) in a diagnostics export.
+_H14_DUAL_PROPS = {
+    (1, 7): 1, (1, 10): 2, (1, 28): 25, (1, 29): 0, (1, 30): 36,
+    (1, 47): 1796642506, (1, 49): 1, (1, 53): 10, (1, 54): 2, (1, 56): 3600,
+    (1, 64): 414, (1, 67): 2, (1, 68): 99, (1, 69): 299, (2, 1): 25, (3, 1): 79,
+    (4, 3): 0, (6, 7): 3589, (7, 7): 3589, (16, 1): 2, (16, 2): 2, (17, 8): 0,
+    (19, 3): 3592,
+}
+
+
+def test_h14_dual_gets_h14_entities_and_back_roller(component):
+    models = component["models"]
+    const = importlib.import_module("custom_components.dreame_wet_dry_vacuum.const")
+    coordinator, _ = _make_poll_coordinator(
+        component, "dreame.hold.w2318b", models.H14_DUAL
+    )
+    coordinator.props.update(_H14_DUAL_PROPS)
+    coordinator.data = coordinator._build_data()
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, entry, sensors.extend))
+    prop_keys = {s._key for s in sensors if hasattr(s, "_key")}
+    assert prop_keys == set(const.KNOWN_MQTT_PROPS)
+    # Every reported read-only H14 property has a sensor.
+    reported = {k for k in _H14_DUAL_PROPS if k in const.KNOWN_MQTT_PROPS}
+    assert reported <= prop_keys
+    consumables = [
+        s for s in sensors
+        if isinstance(s, component["sensor"].DreameWetDryConsumableSensor)
+    ]
+    assert {c._attr_translation_key for c in consumables} == {
+        "consumable_front_brush",
+        "consumable_back_brush",
+        "consumable_filter",
+    }
+
+    binaries = []
+    asyncio.run(
+        component["binary_sensor"].async_setup_entry(None, entry, binaries.extend)
+    )
+    assert len(binaries) == 2 + len(const.KNOWN_BINARY_PROPS) + len(
+        const.ALERT_BINARY_SENSORS
+    )
+
+    for platform in ("switch", "number", "select", "button", "time"):
+        entities = []
+        asyncio.run(
+            component[platform].async_setup_entry(None, entry, entities.extend)
+        )
+        assert entities, platform
+
+
+def test_h14_dual_poll_reads_settings_from_device(component):
+    models = component["models"]
+    coordinator, api = _make_poll_coordinator(
+        component, "dreame.hold.w2318b", models.H14_DUAL
+    )
+    assert coordinator.is_generic is False
+    assert coordinator.is_h15_pro_heat is False
+
+    asyncio.run(coordinator._async_update_data())
+    api.get_status_props.assert_awaited_once()
+    assert len(coordinator.background) == 1
+    asyncio.run(coordinator.background.pop())
+    api.read_properties.assert_awaited_once()
+
+
+def test_h14_pro_still_skips_back_roller(component):
+    models = component["models"]
+    coordinator, _ = _make_poll_coordinator(
+        component, "dreame.hold.w2306e", models.H14_PRO
+    )
+    coordinator.props.update(_H14_DUAL_PROPS)
+    coordinator.data = coordinator._build_data()
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, entry, sensors.extend))
+    keys = {getattr(s, "_attr_translation_key", None) for s in sensors}
+    assert "consumable_back_brush" not in keys
 
 
 # ---------------------------------------------------------------------------
@@ -447,7 +539,7 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
     assert profile_key.default() == "auto"
 
     selector = schema[profile_key]
-    assert selector.config.options == ["auto", "h14_pro", "h15_pro_heat", "generic"]
+    assert selector.config.options == ["auto", "h14_pro", "h14_dual", "h15_pro_heat", "generic"]
     assert selector.config.translation_key == "profile"
 
     # Existing option is reflected as default.

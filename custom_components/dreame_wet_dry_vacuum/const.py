@@ -154,6 +154,7 @@ CONSUMABLE_SENSORS: list[dict] = [
      "full_life_min": 3600, "icon": "mdi:air-filter"},
 ]
 
+# Applies to the H14 Pro only: the H14 Dual has a real second roller (7.7).
 H14_SKIPPED_CONSUMABLES: frozenset[str] = frozenset({"back_brush"})
 
 # Query the optional maximum-life keys as well. If the device exposes them,
@@ -380,6 +381,9 @@ REGIONS = {
 
 # Model-specific definitions; legacy H14 tables above are unchanged.
 H14_PRO_MODEL = "dreame.hold.w2306e"
+# H14 Dual: same property layout as the H14 Pro (checked against a live
+# diagnostics export) plus a second roller brush reported as 7.7.
+H14_DUAL_MODEL = "dreame.hold.w2318b"
 H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
 # Some H15 Pro Heat units report w2449g, with the same state table as w2449e
 # (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).

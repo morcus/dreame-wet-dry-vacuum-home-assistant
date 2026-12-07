@@ -112,10 +112,13 @@ async def async_setup_entry(
     coordinator.new_prop_callback = _add_new
     _add_new(set(KNOWN_MQTT_PROPS))
 
+    skipped = (
+        H14_SKIPPED_CONSUMABLES if coordinator.profile.key == "h14_pro" else frozenset()
+    )
     async_add_entities(
         DreameWetDryConsumableSensor(coordinator, meta)
         for meta in CONSUMABLE_SENSORS
-        if meta["key"] not in H14_SKIPPED_CONSUMABLES
+        if meta["key"] not in skipped
     )
 
 
