@@ -298,6 +298,10 @@ def test_h14_dual_poll_reads_settings_from_device(component):
     api.read_properties.assert_awaited_once()
 
 
+def test_poll_keys_include_back_roller_remaining_life(component):
+    assert "7.7" in component["coordinator"]._POLL_KEYS
+
+
 def test_h14_pro_still_skips_back_roller(component):
     models = component["models"]
     coordinator, _ = _make_poll_coordinator(

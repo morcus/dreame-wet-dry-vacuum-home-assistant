@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
     CONSUMABLE_MAX_KEYS,
+    CONSUMABLE_SENSORS,
     DOMAIN,
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
@@ -57,6 +58,9 @@ _POLL_KEYS: list[str] = sorted(
         - MQTT_ONLY_KEYS
     }
     | set(CONSUMABLE_MAX_KEYS)
+    # Remaining life of every consumable (7.7 is not a sensor property on the
+    # H14 Pro, but the H14 Dual's back roller brush needs it).
+    | {meta["left"] for meta in CONSUMABLE_SENSORS}
 )
 
 # Expanded H15 discovery.
