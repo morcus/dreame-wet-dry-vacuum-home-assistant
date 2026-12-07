@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from homeassistant.const import Platform
 
-from .const import H14_PRO_MODEL, H15_PRO_HEAT_MODELS
+from .const import H14_DUAL_MODEL, H14_PRO_MODEL, H15_PRO_HEAT_MODELS
 
 PROFILE_AUTO = "auto"
 
@@ -41,6 +41,16 @@ H14_PRO = ModelProfile(
     ),
 )
 
+# H14 Dual (dreame.hold.w2318b): reports the H14 Pro properties plus a second
+# roller brush (7.7), so it uses the H14 Pro sensors and controls.
+H14_DUAL = ModelProfile(
+    key="h14_dual",
+    name="H14 Dual",
+    tested=True,
+    writable=True,
+    platforms=H14_PRO.platforms,
+)
+
 H15_PRO_HEAT = ModelProfile(
     key="h15_pro_heat",
     name="H15 Pro Heat",
@@ -69,11 +79,12 @@ GENERIC = ModelProfile(
 )
 
 PROFILES_BY_KEY: dict[str, ModelProfile] = {
-    profile.key: profile for profile in (H14_PRO, H15_PRO_HEAT, GENERIC)
+    profile.key: profile for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, GENERIC)
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     H14_PRO_MODEL: H14_PRO,
+    H14_DUAL_MODEL: H14_DUAL,
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
 }
 

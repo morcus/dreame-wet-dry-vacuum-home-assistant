@@ -18,6 +18,7 @@
       "options": {
         "auto": "אוטומטי (מומלץ)",
         "h14_pro": "H14 Pro",
+        "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
         "generic": "כללי (קריאה בלבד)"
       }

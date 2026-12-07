@@ -74,6 +74,7 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 | Model | Dreame model ID | Support level |
 |---|---|---|
 | **H14 Pro** | `dreame.hold.w2306e` | Full (tested) |
+| **H14 Dual** | `dreame.hold.w2318b` | Full (H14 Pro features plus back roller brush) |
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only (battery, state, online, charging) |
 

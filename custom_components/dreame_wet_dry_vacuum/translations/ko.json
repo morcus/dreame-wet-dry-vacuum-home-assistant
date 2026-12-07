@@ -55,6 +55,7 @@
       "options": {
         "auto": "자동 (권장)",
         "h14_pro": "H14 Pro",
+        "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
         "generic": "일반 (읽기 전용)"
       }
