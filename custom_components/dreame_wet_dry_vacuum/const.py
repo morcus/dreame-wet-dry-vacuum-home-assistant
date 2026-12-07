@@ -145,9 +145,9 @@ KNOWN_MQTT_PROPS: dict[tuple[int, int], dict] = {
 CONSUMABLE_SENSORS: list[dict] = [
     {"key": "front_brush", "name": "Front roller brush", "left": "6.7", "max": "6.6",
      "full_life_min": 3600, "icon": "mdi:rotate-right"},
-    # Rear brush: H15 Pro Heat only (created when the device reports 7.7). The
-    # H14 Pro has a single roller (isDoubleBrush: false), where 7.x only
-    # mirrors 6.x, so the H14 sensor setup skips it (H14_SKIPPED_CONSUMABLES).
+    # Rear brush: H15 Pro Heat and H14 Dual (second roller reported as 7.7).
+    # The H14 Pro has a single roller (isDoubleBrush: false), where 7.x only
+    # mirrors 6.x, so its sensor setup skips it (H14_SKIPPED_CONSUMABLES).
     {"key": "back_brush", "name": "Back roller brush", "left": "7.7", "max": "7.6",
      "full_life_min": 3600, "icon": "mdi:rotate-right"},
     {"key": "filter", "name": "Filter", "left": "19.3", "max": "19.2",
