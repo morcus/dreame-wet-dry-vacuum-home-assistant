@@ -2,7 +2,7 @@
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 
-A custom [Home Assistant](https://www.home-assistant.io/) integration for **Dreame wet & dry stick vacuums**, developed and tested against the **Dreame H14 Pro** (`dreame.hold.w2306e`), with support for the **Dreame H15 Pro Heat** (`dreame.hold.w2449e` and `dreame.hold.w2449g`).
+A custom [Home Assistant](https://www.home-assistant.io/) integration for **Dreame wet & dry stick vacuums**, developed and tested against the **Dreame H14 Pro** (`dreame.hold.w2306e`), with support for the **Dreame H14 Dual** (`dreame.hold.w2318b`) and the **Dreame H15 Pro Heat** (`dreame.hold.w2449e` and `dreame.hold.w2449g`). See [Supported models](#supported-models).
 
 It connects to the Dreame cloud, authenticates with your Dreame account, and exposes the device's status, statistics, consumables, alerts and settings as Home Assistant entities. Live state updates are delivered through the cloud **MQTT push** feed, with a periodic web poll as a fallback.
 
@@ -12,15 +12,19 @@ It connects to the Dreame cloud, authenticates with your Dreame account, and exp
 
 ## Features
 
-This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` entity**. Instead the integration exposes the device through standard entity platforms:
+This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` entity**. Instead the integration exposes the device through standard entity platforms. The lists below are for the **H14 Pro** and **H14 Dual**; the H15 Pro Heat has its own set, described [further down](#h15-pro-heat).
 
 ### Sensors
 - **State** — current activity (mopping, drying, self-cleaning, charging, …)
 - **Battery** level (%)
 - **Washing / drying progress** levels (real-time, MQTT only)
 - **Totals & history** — total run time, total clean count, last clean time and duration, history start, last self-clean / drying cycle durations (diagnostic)
-- **Consumables** — front roller brush and filter: hours remaining, with % and minutes as attributes
+- **Consumables** — front roller brush and filter (plus the back roller brush on the H14 Dual): hours remaining, with % and minutes as attributes
 - **Detergent dosing mode** (diagnostic)
+- **Warnings** and **error codes** (raw values, diagnostic)
+
+### Binary sensors
+- Online, charging
 
 ### Binary sensors (alerts)
 - Clean-water tank empty
@@ -51,7 +55,13 @@ This is a *wet & dry stick* vacuum (not a robot), so there is **no `vacuum` enti
 >
 > On upgrade, existing H14 Pro installations automatically have unsupported ghost entities removed and redundant diagnostic sensors disabled by default (they can be re-enabled at any time from the entity list).
 
-Entity names are translated (English, French, German, Russian, Korean, Simplified Chinese, Hindi, Tamil, and partially Hebrew) and follow your Home Assistant UI language. The Russian, Korean, Chinese, Hindi and Tamil translations are new: corrections from native speakers are welcome.
+Entity names are translated (English, French, German, Russian, Korean, Simplified Chinese, Hindi, Tamil, and partially Hebrew) and follow your Home Assistant UI language. Corrections from native speakers are welcome, especially for the Russian, Korean, Chinese, Hindi and Tamil translations.
+
+---
+
+### H14 Dual
+
+The H14 Dual reports the same properties as the H14 Pro, so it gets every H14 Pro entity listed above. It also has a second roller brush, shown as the **Back roller brush** consumable. Its readings and controls were checked against the Dreamehome app on a real device; the tank alerts have not been seen on this model yet.
 
 ---
 
@@ -74,13 +84,13 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 | Model | Dreame model ID | Support level |
 |---|---|---|
 | **H14 Pro** | `dreame.hold.w2306e` | Full (tested) |
-| **H14 Dual** | `dreame.hold.w2318b` | Full (H14 Pro features plus back roller brush) |
+| **H14 Dual** | `dreame.hold.w2318b` | Full (community-tested; H14 Pro features plus back roller brush) |
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only (battery, state, online, charging) |
 
 Unlisted models start in **Generic (read-only)** mode so the integration never sends unchecked commands to an unknown vacuum. To help add support for your model, open a **New model support** GitHub issue with your diagnostics export (see [Troubleshooting](#troubleshooting)) and the matching values shown in the Dreamehome app. Adding write controls (switches, selects, buttons) also requires a quick test on a real device.
 
-You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time. After a profile change, entities the new profile does not provide stay listed as unavailable; you can delete them from the entity list.
+You can override the detected profile from the integration's **Configure → Device profile** option (for instance to test a closely related model). Existing installations of an unlisted model upgraded from an earlier version automatically keep the **H14 Pro** profile they had before; you can switch them back to **Automatic** or **Generic (read-only)** in the options at any time. This applies to an **H14 Dual** installed before version 0.5.0: set its profile back to **Automatic** to get the H14 Dual profile and its back roller brush. After a profile change, entities the new profile does not provide stay listed as unavailable; you can delete them from the entity list.
 
 ---
 
@@ -141,12 +151,12 @@ For reference, here is the checklist HACS uses to validate a custom **integratio
 | `hacs.json` in repository root | ✅ | `name`, `content_in_root: false`, `render_readme`, `homeassistant` |
 | `README.md` in repository root | ✅ | this file (`render_readme: true`) |
 | `LICENSE` in repository root | ✅ | The Unlicense (public domain) |
-| CI validation (HACS Action + hassfest) | ✅ | `.github/workflows/validate.yml` |
+| CI validation (HACS Action + hassfest) | ✅ | `.github/workflows/validate.yml`, which also runs Ruff and the unit tests |
 | Brand assets (`brand/icon.png`) | ✅ | local **placeholder** icon — see note below |
 | Repository is **public** on GitHub | ✅ | set to *Public* |
 | GitHub repository **description** is set | ✅ | set in the repo's *About* section |
 | GitHub repository **topics** | ✅ | `home-assistant`, `hacs`, `dreame`, `vacuum`, … |
-| At least one **release / tag** | ✅ | [`v0.1.0`](https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant/releases/tag/v0.1.0) |
+| At least one **release / tag** | ✅ | see the [latest release](https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant/releases/latest) |
 
 > **Brand icon note:** `custom_components/dreame_wet_dry_vacuum/brand/icon.png` is a neutral, generated **placeholder** (a generic water-drop glyph) so the HACS *brands* check passes. It is **not** the Dreame logo. Replace it with a logo you have the rights to use, or — the recommended route — register the integration in the [home-assistant/brands](https://github.com/home-assistant/brands) repository, which both Home Assistant and HACS pick up automatically.
 
@@ -154,38 +164,18 @@ For reference, here is the checklist HACS uses to validate a custom **integratio
 
 To make the integration installable without adding it as a custom repository, submit it to the [HACS default repositories](https://hacs.xyz/docs/publish/include):
 
-1. Ensure all ✅/⬜ items above are satisfied (public repo, description, topics, a release, and a passing structure).
-2. Run the [HACS Action](https://github.com/hacs/action) and the [hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) checks in CI (recommended — see below).
+1. Ensure all items above are satisfied (public repo, description, topics, a release, and a passing structure).
+2. Make sure the [HACS Action](https://github.com/hacs/action) and [hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest/) checks pass in CI (already set up, see below).
 3. Open a PR against [`hacs/default`](https://github.com/hacs/default) adding your repository.
 
-### Recommended: validation workflows
+### Validation workflow
 
-Add GitHub Actions so HACS and Home Assistant structure are validated on every push. Create `.github/workflows/validate.yml`:
+`.github/workflows/validate.yml` runs on every push and pull request, daily, and on demand:
 
-```yaml
-name: Validate
-
-on:
-  push:
-  pull_request:
-  schedule:
-    - cron: "0 0 * * *"
-
-jobs:
-  hacs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hacs/action@main
-        with:
-          category: integration
-
-  hassfest:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: home-assistant/actions/hassfest@master
-```
+- **HACS** — the HACS Action (`category: integration`);
+- **hassfest** — Home Assistant's manifest and structure checks;
+- **Ruff** — linting, with a pinned Ruff version (new releases enable new rules, so it is bumped deliberately);
+- **Unit tests** — `pytest` on Python 3.12 and 3.13.
 
 ---
 
@@ -194,12 +184,12 @@ jobs:
 Unit tests (no Home Assistant install required) and linting:
 
 ```bash
-pip install pytest ruff aiohttp pycryptodome "paho-mqtt>=2.0"
+pip install pytest aiohttp pycryptodome voluptuous "paho-mqtt>=2.0" "ruff==0.17.6"
 pytest
-ruff check custom_components tests
+ruff check .
 ```
 
-Both run in CI on every push, alongside the HACS and hassfest validations.
+Use Python 3.12 or newer (CI runs 3.12 and 3.13). Use the Ruff version pinned in `.github/workflows/validate.yml`, since other versions report different rules. Both checks run in CI on every push, alongside the HACS and hassfest validations.
 
 ---
 
