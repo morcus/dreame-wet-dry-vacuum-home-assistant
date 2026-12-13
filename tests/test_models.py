@@ -50,6 +50,8 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
         ("DREAME.HOLD.W2306E", "h14_pro"),
         ("dreame.hold.w2318b", "h14_dual"),
         ("DREAME.HOLD.W2318B", "h14_dual"),
+        ("dreame.hold.w2318e", "h14_dual"),
+        ("DREAME.HOLD.W2318E", "h14_dual"),
         ("dreame.hold.w2449e", "h15_pro_heat"),
         ("dreame.hold.w2449g", "h15_pro_heat"),
         ("DREAME.HOLD.W2449E", "h15_pro_heat"),
@@ -321,13 +323,28 @@ def test_h14_pro_still_skips_back_roller(component):
 # ---------------------------------------------------------------------------
 
 
-def _run_setup(component, monkeypatch, *, model, data, options, module_name):
+def _run_setup(
+    component,
+    monkeypatch,
+    *,
+    model,
+    data,
+    options,
+    module_name,
+    bind_domain=None,
+):
     module = _load_init_module(component, monkeypatch, module_name=module_name)
 
+    record = {"did": "test-device", "model": model}
+    if bind_domain is not None:
+        record["bindDomain"] = bind_domain
+    bind_domains_seen = []
     api = types.SimpleNamespace(
         login=AsyncMock(),
-        get_devices=AsyncMock(return_value=[{"did": "test-device", "model": model}]),
+        get_devices=AsyncMock(return_value=[record]),
         get_device_record=AsyncMock(),
+        set_bind_domain=bind_domains_seen.append,
+        bind_domains_seen=bind_domains_seen,
     )
     monkeypatch.setattr(module, "DreameAPI", lambda **kwargs: api)
 
@@ -410,6 +427,19 @@ def test_migration_unknown_legacy_entry_keeps_h14_pro(component, monkeypatch, ca
     assert reload_calls == []  # migration happened before update listener
     assert len(listeners) == 1
     assert "keeps the H14 Pro profile" in caplog.text
+
+
+def test_setup_entry_configures_api_bind_domain(component, monkeypatch):
+    _, _, _, coord, _, _, _, _ = _run_setup(
+        component,
+        monkeypatch,
+        model="dreame.hold.w2306e",
+        data={"_profile_schema": 1},
+        options={},
+        module_name="setup_bind_domain",
+        bind_domain="20001.mt.eu.iot.dreame.tech:19974",
+    )
+    assert coord.api.bind_domains_seen == ["20001.mt.eu.iot.dreame.tech:19974"]
 
 
 def test_migration_known_legacy_entry_adds_no_profile_option(component, monkeypatch):

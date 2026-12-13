@@ -117,6 +117,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         except DreameAPIError as err:
             raise ConfigEntryNotReady(f"Cannot resolve saved Dreame device: {err}") from err
 
+    if bind_domain := device_info.get("bindDomain") or device_info.get("bind_domain"):
+        api.set_bind_domain(bind_domain)
+
     model = device_info.get("model") or entry.data.get("device_model")
     # Entries created before model profiles existed treated unknown models as
     # H14 Pro. Keep that profile on upgrade so existing users do not lose

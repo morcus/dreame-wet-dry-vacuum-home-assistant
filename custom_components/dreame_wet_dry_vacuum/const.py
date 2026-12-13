@@ -372,7 +372,7 @@ REGIONS = {
     "us": "United States",
     "ru": "Russia",
     "tw": "Taiwan",
-    "sg": "Singapore / Southeast Asia",
+    "sg": "Singapore / Southeast Asia / Australia",
     "in": "India",
     "i2": "International",
     "kr": "South Korea",
@@ -381,9 +381,11 @@ REGIONS = {
 
 # Model-specific definitions; legacy H14 tables above are unchanged.
 H14_PRO_MODEL = "dreame.hold.w2306e"
-# H14 Dual: same property layout as the H14 Pro (checked against a live
-# diagnostics export) plus a second roller brush reported as 7.7.
+# H14 Dual: same property layout as the H14 Pro (checked against live exports
+# on w2318b and w2318e) plus a second roller brush reported as 7.7.
 H14_DUAL_MODEL = "dreame.hold.w2318b"
+H14_DUAL_MODEL_ALT = "dreame.hold.w2318e"
+H14_DUAL_MODELS = frozenset({H14_DUAL_MODEL, H14_DUAL_MODEL_ALT})
 H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
 # Some H15 Pro Heat units report w2449g, with the same state table as w2449e
 # (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).

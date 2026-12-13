@@ -265,7 +265,7 @@ class TestAuthedRequests:
             {"did": "did", "siid": 16, "piid": 2, "value": 2},
         ]]
         assert run(api.set_property("did", 23, 1, 1))
-        assert calls[-1] == [{"siid": 23, "piid": 1, "value": 1}]
+        assert calls[-1] == [{"did": "did", "siid": 23, "piid": 1, "value": 1}]
 
     def test_get_properties_normalizes_server_string_values_and_ids(self):
         def handler(url, kw):
@@ -703,3 +703,114 @@ def test_read_properties_batches_by_ten_and_retries_timeouts(monkeypatch):
     assert (1, 9) not in values  # property error code
     assert (1, 12) not in values  # no value
     assert len(values) == 13
+
+
+@pytest.mark.parametrize(
+    ("region", "hostname"),
+    [
+        ("auto", "sg.iot.dreame.tech"),
+        ("sg", "sg.iot.dreame.tech"),
+        ("eu", "eu.iot.dreame.tech"),
+    ],
+)
+def test_australian_login_preserves_country_on_selected_backend(region, hostname):
+    def handler(url, kw):
+        assert_secure_origin(url, hostname)
+        assert kw["data"]["country"] == "AU"
+        backend = "sg" if region == "auto" else region
+        assert kw["headers"]["dreame-rlc"] == _compute_rlc(backend, "AU")
+        return FakeResponse(200, TOKEN_OK)
+
+    session = FakeSession(handler)
+    api = DreameAPI("user", "pw", region=region, country="au", session=session)
+    run(api.login())
+    assert api.country == "AU"
+    assert api.access_token == "token-1"
+    assert len(session.calls) == 1
+
+
+def test_australian_auto_login_rejection_does_not_try_other_servers():
+    session = FakeSession(
+        lambda url, kw: FakeResponse(401, {"error": "unauthorized"})
+    )
+    api = DreameAPI("user", "pw", region="auto", country="AU", session=session)
+    with pytest.raises(DreameAuthError):
+        run(api.get_devices())
+    assert len(session.calls) == 1
+    assert_secure_origin(session.calls[0], "sg.iot.dreame.tech")
+
+
+def test_australian_auto_discovery_follows_login_region_hint():
+    def handler(url, kw):
+        if "oauth/token" in url:
+            assert_secure_origin(url, "sg.iot.dreame.tech")
+            return FakeResponse(200, {**TOKEN_OK, "region": "eu"})
+        assert_secure_origin(url, "eu.iot.dreame.tech")
+        assert kw["headers"]["dreame-rlc"] == _compute_rlc("eu", "AU")
+        return FakeResponse(200, {"data": {"page": {"records": [{"did": "1"}]}}})
+
+    api = DreameAPI("user", "pw", region="auto", country="AU", session=FakeSession(handler))
+    assert run(api.get_devices()) == [{"did": "1"}]
+    assert api.region == "eu"
+
+
+def test_bind_domain_sets_command_prefix_and_routes_all_rpcs():
+    command_urls = []
+
+    def handler(url, kw):
+        if "oauth/token" in url:
+            return FakeResponse(200, TOKEN_OK)
+        command_urls.append(url)
+        method = kw["json"]["data"]["method"]
+        if method == "action":
+            return FakeResponse(200, {"code": 0, "data": {"code": 0}})
+        return FakeResponse(
+            200,
+            {
+                "code": 0,
+                "data": {
+                    "code": 0,
+                    "result": [{"siid": 1, "piid": 3, "code": 0, "value": 1}],
+                },
+            },
+        )
+
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+    assert api.iot_prefix == "10000"
+    api.set_bind_domain("20001.mt.eu.iot.dreame.tech:19974")
+    assert api.iot_prefix == "20001"
+    # Invalid or non-numeric labels must not overwrite a valid prefix.
+    for bad in (None, "", "eu.iot.dreame.tech:13267", "mqtt.example", "../evil", "20002/x"):
+        api.set_bind_domain(bad)
+        assert api.iot_prefix == "20001"
+
+    assert run(api.get_properties("did", [{"siid": 1, "piid": 3}]))
+    assert run(api.set_property("did", 1, 3, 1))
+    assert run(api.set_h15_properties("did", {(1, 3): 1}))
+    assert run(api.call_action("did", 1, 1))
+    assert len(command_urls) == 4
+    assert all("/dreame-iot-com-20001/device/sendCommand" in u for u in command_urls)
+
+
+def test_get_device_record_updates_bind_domain_prefix():
+    record = {
+        "did": "saved",
+        "model": "dreame.hold.w2306e",
+        "bindDomain": "20001.mt.eu.iot.dreame.tech:19974",
+    }
+
+    def handler(url, kw):
+        if "oauth/token" in url:
+            return FakeResponse(200, TOKEN_OK)
+        if url.endswith("/device/info"):
+            return FakeResponse(200, {"code": 0, "success": True, "data": record})
+        return FakeResponse(200, {"data": {"page": {"records": []}}})
+
+    api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+    assert api.iot_prefix == "10000"
+    assert run(api.get_device_record("saved", [record])) == record
+    assert api.iot_prefix == "20001"
+
+    api_direct = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+    assert run(api_direct.get_device_record("saved", [])) == record
+    assert api_direct.iot_prefix == "20001"

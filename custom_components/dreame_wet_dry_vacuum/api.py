@@ -45,6 +45,9 @@ REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 # Safe bootstrap choices for automatic discovery. The account country is an ISO
 # country code and is deliberately separate from the Dreame cloud backend.
 COUNTRY_BOOTSTRAP_REGION = {
+    # Australian accounts are typically hosted on the Singapore backend;
+    # keep country=AU in the login payload and follow any Dreame region hint.
+    "AU": "sg",
     "CN": "cn",
     "US": "us",
     "RU": "ru",
@@ -147,6 +150,33 @@ class DreameAPI:
         self._rlc = _compute_rlc(self._region, self._country)
         self._region_discovery_done = region != "auto"
         self._login_lock = asyncio.Lock()
+        # Overridden from the device bindDomain once known (see set_bind_domain).
+        self._iot_prefix: str = DREAME_IOT_PREFIX
+
+    @property
+    def iot_prefix(self) -> str:
+        """Shard prefix used in /dreame-iot-com-{prefix}/device/sendCommand."""
+        return self._iot_prefix
+
+    def set_bind_domain(self, bind_domain: str | None) -> None:
+        """Route device commands to the shard the device is bound to.
+
+        The command endpoint is /dreame-iot-com-{prefix}/device/sendCommand where
+        {prefix} is the numeric first label of the device's bindDomain (e.g.
+        "20001.mt.eu.iot.dreame.tech:19974" -> "20001"), as done by the app and
+        Tasshack/dreame-vacuum. Ignore missing or non-numeric labels so we never
+        build a broken command path.
+        """
+        if not isinstance(bind_domain, str):
+            return
+        prefix = bind_domain.strip().split(":", 1)[0].split(".", 1)[0]
+        if prefix.isascii() and prefix.isdigit():
+            self._iot_prefix = prefix
+
+    def _send_command_url(self) -> str:
+        return self._base_url + ENDPOINTS["send_command"].format(
+            prefix=self._iot_prefix
+        )
 
     @property
     def region(self) -> str:
@@ -500,6 +530,9 @@ class DreameAPI:
             {},
         )
         if record.get("model"):
+            self.set_bind_domain(
+                record.get("bindDomain") or record.get("bind_domain")
+            )
             return record
         response = await self.get_device_info_full(device_id)
         data = response.get("data")
@@ -514,6 +547,7 @@ class DreameAPI:
                 "Saved Dreame device could not be resolved by list or device/info; "
                 "check account access and cloud region"
             )
+        self.set_bind_domain(data.get("bindDomain") or data.get("bind_domain"))
         return data
 
     @staticmethod
@@ -626,7 +660,7 @@ class DreameAPI:
         self, device_id: str, props: list[dict[str, int]]
     ) -> dict[str, Any]:
         """Send one get_properties RPC and return the raw cloud answer."""
-        url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
+        url = self._send_command_url()
 
         did = str(device_id)
         req_id = _random_request_id()
@@ -677,7 +711,7 @@ class DreameAPI:
         self, device_id: str, siid: int, piid: int, value: Any
     ) -> bool:
         """Set a single device property."""
-        url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
+        url = self._send_command_url()
 
         did = str(device_id)
         req_id = _random_request_id()
@@ -688,7 +722,7 @@ class DreameAPI:
                 "did": did,
                 "id": req_id,
                 "method": "set_properties",
-                "params": [{"siid": siid, "piid": piid, "value": value}],
+                "params": [{"did": did, "siid": siid, "piid": piid, "value": value}],
                 "from": "100000",
             },
         }
@@ -742,7 +776,7 @@ class DreameAPI:
             for (siid, piid), value in properties.items()
         ]
         result = await self._authed_post(
-            self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX),
+            self._send_command_url(),
             {
                 "did": did, "id": req_id,
                 "data": {
@@ -800,7 +834,7 @@ class DreameAPI:
         self, device_id: str, siid: int, aiid: int, params: list | None = None
     ) -> bool:
         """Call a device action."""
-        url = self._base_url + ENDPOINTS["send_command"].format(prefix=DREAME_IOT_PREFIX)
+        url = self._send_command_url()
 
         did = str(device_id)
         req_id = _random_request_id()

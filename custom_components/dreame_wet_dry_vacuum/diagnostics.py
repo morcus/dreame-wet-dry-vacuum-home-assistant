@@ -116,6 +116,7 @@ def build_diagnostics(
             "override": override,
         },
         "region": getattr(coordinator.api, "region", None),
+        "iot_prefix": getattr(coordinator.api, "iot_prefix", None),
         "cloud_available": getattr(coordinator, "cloud_available", None),
         "last_update_success": getattr(coordinator, "last_update_success", None),
         "mqtt_connected": bool(mqtt and getattr(mqtt, "connected", False)),

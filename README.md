@@ -14,7 +14,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 | Model | Dreame model ID | Support |
 |---|---|---|
 | **H14 Pro** | `dreame.hold.w2306e` | Full (tested) |
-| **H14 Dual** | `dreame.hold.w2318b` | Full (community-tested) |
+| **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
 

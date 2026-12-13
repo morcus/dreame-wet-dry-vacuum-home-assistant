@@ -40,7 +40,7 @@ def _coordinator(model="dreame.hold.w2306e", is_h15=False, mqtt=None, profile=No
         model=model,
         is_h15_pro_heat=is_h15,
         profile=profile,
-        api=types.SimpleNamespace(region="eu"),
+        api=types.SimpleNamespace(region="eu", iot_prefix="20001"),
         cloud_available=True,
         last_update_success=True,
         mqtt=mqtt,
@@ -111,6 +111,7 @@ def test_model_state_and_props_are_kept() -> None:
     assert diag["snapshot"]["firmware"] == "4.3.9_0303"
     assert diag["device"]["deviceInfo"]["feature"] == "video"
     assert diag["mqtt_connected"] is False
+    assert diag["iot_prefix"] == "20001"
     assert "h15" not in diag
 
 
