@@ -156,6 +156,12 @@ class DreameMqttClient:
             self.state[key] = value
             changed[key] = value
         if changed:
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                # Property numbers and values only (no ids): helps map new models.
+                _LOGGER.debug(
+                    "MQTT props %s",
+                    {f"{siid}.{piid}": val for (siid, piid), val in changed.items()},
+                )
             try:
                 # Only the properties in this message: re-sending everything
                 # ever received would overwrite newer values set through HA

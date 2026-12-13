@@ -1,5 +1,6 @@
 """Tests for the MQTT client message handling and token refresh (no network)."""
 import json
+import logging
 
 from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import DreameMqttClient
 
@@ -193,3 +194,18 @@ class TestDeltaUpdates:
         client.stop()
         assert client.connected is False
         assert client._client is None
+
+    def test_on_message_debug_logs_only_property_numbers_and_values(self, caplog):
+        client = make_client([])
+        with caplog.at_level(
+            logging.DEBUG,
+            logger="custom_components.dreame_wet_dry_vacuum.dreame_mqtt",
+        ):
+            client._on_message(
+                None,
+                None,
+                FakeMsg({"params": [{"siid": 2, "piid": 1, "value": 4}]}),
+            )
+        assert "MQTT props {'2.1': 4}" in caplog.text
+        for secret in ("UID1", "token-1", "-12345678"):
+            assert secret not in caplog.text
