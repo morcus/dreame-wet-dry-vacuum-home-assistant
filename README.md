@@ -170,4 +170,4 @@ This project is provided "as is", without warranty of any kind. It uses an unoff
 
 ## License
 
-Released into the **public domain** under [The Unlicense](LICENSE).
+Licensed under the [MIT License](LICENSE).
