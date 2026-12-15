@@ -103,6 +103,9 @@ def build_diagnostics(
     mqtt = getattr(coordinator, "mqtt", None)
     is_h15 = bool(getattr(coordinator, "is_h15_pro_heat", False))
     profile = getattr(coordinator, "profile", None)
+    is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False)) or (
+        getattr(profile, "key", None) == "t16_pro_heat"
+    )
     override = (entry_options or {}).get(CONF_PROFILE)
     result: dict[str, Any] = {
         "entry": {"title": REDACTED, "data": redact(dict(entry_data))},
@@ -121,7 +124,9 @@ def build_diagnostics(
         "last_update_success": getattr(coordinator, "last_update_success", None),
         "mqtt_connected": bool(mqtt and getattr(mqtt, "connected", False)),
         "props": {
-            f"{siid}.{piid}": value
+            f"{siid}.{piid}": (
+                REDACTED if (siid, piid) == (1, 5) else redact(value)
+            )
             for (siid, piid), value in sorted(coordinator.props.items())
         },
         "snapshot": redact(dict(coordinator.snapshot)),
@@ -133,6 +138,16 @@ def build_diagnostics(
                 f"{siid}.{piid}" for siid, piid in coordinator.h15_app_defaults
             ),
             "firmware": redact(dict(coordinator.h15_firmware or {})),
+        }
+    if is_t16:
+        result["t16"] = {
+            "app_default_props": sorted(
+                f"{siid}.{piid}"
+                for siid, piid in getattr(coordinator, "h15_app_defaults", ())
+            ),
+            "firmware": redact(
+                dict(getattr(coordinator, "h15_firmware", None) or {})
+            ),
         }
     return result
 

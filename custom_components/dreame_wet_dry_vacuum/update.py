@@ -20,7 +20,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: DreameWetDryCoordinator = entry.runtime_data
-    if coordinator.is_h15_pro_heat:
+    if coordinator.is_pro_heat:
         async_add_entities([DreameH15FirmwareUpdate(coordinator)])
 
 

@@ -22,8 +22,15 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_h15_pro_heat:
-        async_add_entities(DreameH15Number(coordinator, key) for key in H15_NUMBER_SETTINGS)
+    if coordinator.is_pro_heat:
+        async_add_entities(
+            DreameH15Number(coordinator, key)
+            for key in H15_NUMBER_SETTINGS
+            if not (
+                coordinator.is_t16_pro_heat
+                and (key == (1, 76) or coordinator.props.get(key) in (-1, "-1"))
+            )
+        )
         return
 
     async_add_entities(
@@ -75,7 +82,7 @@ class DreameH15Number(DreameH15Setting, NumberEntity):
         super().__init__(coordinator, key)
         minimum, maximum, step = H15_NUMBER_SETTINGS[key]
         if key == (1, 14):
-            self._attr_name = None
+            del self._attr_name
             self._attr_translation_key = "h15_volume"
         self._scale = 60 if key == (1, 76) else 30
         self._attr_native_min_value = minimum / self._scale
@@ -87,7 +94,12 @@ class DreameH15Number(DreameH15Setting, NumberEntity):
     def native_value(self) -> float | None:
         value = self._raw
         minimum, maximum, step = H15_NUMBER_SETTINGS[self._key]
-        return value / self._scale if value is not None and minimum <= value <= maximum and value % step == 0 else None
+        valid = (
+            value is not None
+            and minimum <= value <= maximum
+            and value % step == 0
+        )
+        return value / self._scale if valid else None
 
     async def async_set_native_value(self, value: float) -> None:
         if not math.isfinite(value) or value != int(value):

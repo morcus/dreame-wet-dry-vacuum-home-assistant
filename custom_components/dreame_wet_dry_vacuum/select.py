@@ -12,6 +12,8 @@ from .const import (
     H15_SELECT_SETTINGS,
     H15_SELECT_VALUE_ALIASES,
     KNOWN_SELECT_PROPS,
+    T16_PRIMARY_SELECT_KEYS,
+    T16_SELECT_SETTINGS,
     decode_schedule,
 )
 from .entity import DreameH15Setting, DreameWetDryEntity
@@ -25,8 +27,26 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_h15_pro_heat:
-        async_add_entities(DreameH15Select(coordinator, key) for key in H15_SELECT_SETTINGS if key in H15_PRIMARY_SELECT_KEYS)
+    if coordinator.is_pro_heat:
+        select_table = (
+            T16_SELECT_SETTINGS
+            if coordinator.is_t16_pro_heat
+            else H15_SELECT_SETTINGS
+        )
+        primary_keys = (
+            T16_PRIMARY_SELECT_KEYS
+            if coordinator.is_t16_pro_heat
+            else H15_PRIMARY_SELECT_KEYS
+        )
+        async_add_entities(
+            DreameH15Select(coordinator, key)
+            for key in select_table
+            if key in primary_keys
+            and not (
+                coordinator.is_t16_pro_heat
+                and coordinator.props.get(key) in (-1, "-1")
+            )
+        )
         return
 
     async_add_entities(
@@ -71,7 +91,12 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
 
     def __init__(self, coordinator, key) -> None:
         super().__init__(coordinator, key)
-        self._options = H15_SELECT_SETTINGS[key]
+        table = (
+            T16_SELECT_SETTINGS
+            if getattr(coordinator, "is_t16_pro_heat", False)
+            else H15_SELECT_SETTINGS
+        )
+        self._options = table[key]
         self._attr_options = list(self._options.values())
 
     @property
@@ -102,7 +127,7 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
         return options
 
     async def async_select_option(self, option: str) -> None:
-        if option == "Custom weekdays" and self.current_option == option:
+        if option == "Custom weekdays" and self.current_option == "Custom weekdays":
             return
         for raw, label in self._options.items():
             if option == label:

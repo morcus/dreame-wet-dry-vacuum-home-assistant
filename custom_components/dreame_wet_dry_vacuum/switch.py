@@ -1,23 +1,31 @@
 """Switch platform for Dreame wet & dry vacuum (writable boolean properties)."""
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
 from .const import (
     H15_ARM_MODES,
+    H15_DRY_STATES,
     H15_SCHEDULE_DAYS,
     H15_SWITCH_SETTINGS,
+    H15_WASH_PAUSED_STATES,
+    H15_WASH_STATES,
     KNOWN_SWITCH_PROPS,
+    T16_SWITCH_SETTINGS,
     decode_schedule,
 )
-from .entity import DreameH15Setting, DreameWetDryEntity
+from .coordinator import DreameWetDryCoordinator
+from .entity import DreameH15Setting, DreameWetDryEntity, build_device_info
 
 
 async def async_setup_entry(
@@ -28,11 +36,47 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_h15_pro_heat:
+    if coordinator.is_pro_heat:
+        switch_settings = (
+            T16_SWITCH_SETTINGS
+            if coordinator.is_t16_pro_heat
+            else H15_SWITCH_SETTINGS
+        )
+
+        def _supported(key: tuple[int, int]) -> bool:
+            return not (
+                coordinator.is_t16_pro_heat
+                and coordinator.props.get(key) in (-1, "-1")
+            )
+
         async_add_entities([
-            *(DreameH15Switch(coordinator, key) for key in H15_SWITCH_SETTINGS),
-            *(DreameH15Switch(coordinator, (24, 1), arm_bit=bit) for bit in H15_ARM_MODES),
-            *(DreameWetDryScheduleDaySwitch(coordinator, day) for day in H15_SCHEDULE_DAYS),
+            *(
+                (
+                    DreameT16TaskSwitch(
+                        coordinator, "self_clean", "Self-cleaning", "mdi:water-sync"
+                    ),
+                    DreameT16TaskSwitch(
+                        coordinator, "drying", "Drying", "mdi:hair-dryer"
+                    ),
+                )
+                if coordinator.is_t16_pro_heat
+                else ()
+            ),
+            *(
+                DreameH15Switch(coordinator, key)
+                for key in switch_settings
+                if _supported(key)
+            ),
+            *(
+                DreameH15Switch(coordinator, (24, 1), arm_bit=bit)
+                for bit in H15_ARM_MODES
+                if not coordinator.is_t16_pro_heat
+            ),
+            *(
+                DreameWetDryScheduleDaySwitch(coordinator, day)
+                for day in H15_SCHEDULE_DAYS
+                if _supported((1, 77))
+            ),
         ])
         return
 
@@ -74,22 +118,26 @@ class DreameH15Switch(DreameH15Setting, SwitchEntity):
     """A boolean setting or one inverted lifting-arm mode bit."""
 
     @property
+    def _switch_table(self) -> dict[tuple[int, int], tuple[int, int]]:
+        if getattr(self.coordinator, "is_t16_pro_heat", False):
+            return T16_SWITCH_SETTINGS
+        return H15_SWITCH_SETTINGS
+
+    @property
     def is_on(self) -> bool | None:
         value = self._raw
         if value is None:
             return None
         if self._arm_bit is not None:
             return value <= 31 and not bool(value & (1 << self._arm_bit))
-        on, off = H15_SWITCH_SETTINGS[self._key]
+        on, off = self._switch_table[self._key]
         return True if value == on else False if value == off else None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._write(1 if self._arm_bit is not None else H15_SWITCH_SETTINGS[self._key][0])
+        await self._write(1 if self._arm_bit is not None else self._switch_table[self._key][0])
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._write(0 if self._arm_bit is not None else H15_SWITCH_SETTINGS[self._key][1])
-
-
+        await self._write(0 if self._arm_bit is not None else self._switch_table[self._key][1])
 
 
 class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
@@ -123,3 +171,119 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set_day(False)
+
+
+class DreameT16TaskSwitch(
+    CoordinatorEntity[DreameWetDryCoordinator], SwitchEntity
+):
+    """Operational switch for T16 self-cleaning or drying (on while active or paused)."""
+
+    _attr_has_entity_name = True
+    _OPTIMISTIC_WINDOW_S = 8.0
+
+    def __init__(
+        self,
+        coordinator: DreameWetDryCoordinator,
+        task: str,
+        name: str,
+        icon: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._task = task
+        self._attr_name = name
+        self._attr_icon = icon
+        slug = "self_cleaning" if task == "self_clean" else "drying"
+        self._attr_unique_id = f"{coordinator.device_id}_t16_{slug}"
+        self._attr_device_info = build_device_info(coordinator)
+        self._optimistic: tuple[bool, float, int | None] | None = None
+        self._optimistic_timer: asyncio.TimerHandle | None = None
+
+    def _work_state(self) -> int | None:
+        raw = self.coordinator.data.get("1.28")
+        if isinstance(raw, bool):
+            return None
+        try:
+            value = int(raw)
+            return value if value >= 0 and value == float(raw) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def _cancel_optimistic(self) -> None:
+        if self._optimistic_timer is not None:
+            self._optimistic_timer.cancel()
+            self._optimistic_timer = None
+        self._optimistic = None
+
+    def _expire_optimistic(self) -> None:
+        self._optimistic_timer = None
+        if self._optimistic is not None:
+            self._optimistic = None
+            if getattr(self, "hass", None) is not None and hasattr(
+                self, "async_write_ha_state"
+            ):
+                self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._cancel_optimistic()
+        if hasattr(super(), "async_will_remove_from_hass"):
+            await super().async_will_remove_from_hass()
+
+    @property
+    def _paused_states(self) -> set[int]:
+        return H15_WASH_PAUSED_STATES if self._task == "self_clean" else {12}
+
+    @property
+    def _running_states(self) -> set[int]:
+        return (
+            H15_WASH_STATES | H15_WASH_PAUSED_STATES
+            if self._task == "self_clean"
+            else H15_DRY_STATES
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        state = self._work_state()
+        if state is None:
+            return None
+        if self._optimistic is not None:
+            target, expires_at, base_state = self._optimistic
+            if time.monotonic() < expires_at and state == base_state:
+                return target
+            self._cancel_optimistic()
+        return state in self._running_states
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self._work_state()
+        return {
+            "work_state_raw": state,
+            "paused": state in self._paused_states if state is not None else False,
+        }
+
+    async def _set_task(self, enabled: bool) -> None:
+        pre_state = self._work_state()
+        try:
+            sent = await self.coordinator.async_set_t16_task(self._task, enabled)
+        except (ValueError, DreameAPIError) as err:
+            raise HomeAssistantError(str(err)) from err
+        self._cancel_optimistic()
+        post_state = self._work_state()
+        if sent is not None and post_state == pre_state:
+            self._optimistic = (
+                enabled,
+                time.monotonic() + self._OPTIMISTIC_WINDOW_S,
+                post_state,
+            )
+            self._optimistic_timer = asyncio.get_running_loop().call_later(
+                self._OPTIMISTIC_WINDOW_S, self._expire_optimistic
+            )
+            if getattr(self, "hass", None) is not None and hasattr(
+                self, "async_write_ha_state"
+            ):
+                self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set_task(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set_task(False)

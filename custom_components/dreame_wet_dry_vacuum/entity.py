@@ -114,9 +114,15 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
     def available(self) -> bool:
         if not super().available:
             return False
+        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        raw_val = self.coordinator.data.get(f"{self._key[0]}.{self._key[1]}")
+        if is_t16 and raw_val in (-1, "-1"):
+            return False
         if self._arm_bit is not None:
             return self._raw is not None and self._raw <= 31
         if self._key in {(16, 7), (16, 8), (16, 1), (16, 2)}:
+            if is_t16:
+                return True
             if self.coordinator.data.get("16.6") not in (1, "1"):
                 return False
             if self._key in {(16, 1), (16, 2)} and self.coordinator.data.get("16.7") not in (4, "4"):
@@ -127,11 +133,16 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        write_source = (
+            "Dreamehome T16 Pro Heat app"
+            if getattr(self.coordinator, "is_t16_pro_heat", False)
+            else "Dreamehome H15 app"
+        )
         return {
             "property": f"{self._key[0]}.{self._key[1]}",
             "raw_value": self._raw,
             "mapping_status": H15_PROPERTY_META[self._key]["confidence"],
-            "write_source": "Dreamehome H15 app",
+            "write_source": write_source,
             **({"value_source": "app default (device has not reported it)"}
                if self._key in getattr(self.coordinator, "h15_app_defaults", ()) else {}),
         }

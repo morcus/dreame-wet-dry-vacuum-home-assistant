@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "Profil de l'appareil",
-        "description": "Choisissez les fonctions de cet aspirateur. Automatique utilise le modèle annoncé par Dreame. Forcer H14 Pro ou H15 Pro Heat sur un autre modèle peut envoyer des commandes jamais vérifiées sur lui. Générique (lecture seule) n'affiche que la batterie, l'état, la connexion et la charge.",
+        "description": "Choisissez les fonctions de cet aspirateur. Automatique utilise le modèle annoncé par Dreame. Forcer H14 Pro, H15 Pro Heat ou T16 Pro Heat sur un autre modèle peut envoyer des commandes jamais vérifiées sur lui. Générique (lecture seule) n'affiche que la batterie, l'état, la connexion et la charge.",
         "data": {
           "profile": "Profil"
         },
@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "t16_pro_heat": "T16 Pro Heat",
         "generic": "Générique (lecture seule)"
       }
     }

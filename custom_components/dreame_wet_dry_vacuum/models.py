@@ -9,7 +9,12 @@ from dataclasses import dataclass
 
 from homeassistant.const import Platform
 
-from .const import H14_DUAL_MODELS, H14_PRO_MODEL, H15_PRO_HEAT_MODELS
+from .const import (
+    H14_DUAL_MODELS,
+    H14_PRO_MODEL,
+    H15_PRO_HEAT_MODELS,
+    T16_PRO_HEAT_MODEL,
+)
 
 PROFILE_AUTO = "auto"
 
@@ -67,6 +72,17 @@ H15_PRO_HEAT = ModelProfile(
     ),
 )
 
+# T16 Pro Heat (dreame.hold.w2625l): verified against the Dreamehome app on EU
+# hardware (custom cleaning modes, 4-level detergent dosing, 95 °C wash & dry
+# base, native schedule time picker, CleanLog history).
+T16_PRO_HEAT = ModelProfile(
+    key="t16_pro_heat",
+    name="T16 Pro Heat",
+    tested=True,
+    writable=True,
+    platforms=(*H15_PRO_HEAT.platforms, Platform.TIME),
+)
+
 GENERIC = ModelProfile(
     key="generic",
     name="Generic (read-only)",
@@ -79,13 +95,15 @@ GENERIC = ModelProfile(
 )
 
 PROFILES_BY_KEY: dict[str, ModelProfile] = {
-    profile.key: profile for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, GENERIC)
+    profile.key: profile
+    for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, T16_PRO_HEAT, GENERIC)
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     H14_PRO_MODEL: H14_PRO,
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
+    T16_PRO_HEAT_MODEL: T16_PRO_HEAT,
 }
 
 
@@ -93,6 +111,5 @@ def get_profile(model: str | None, override: str | None = None) -> ModelProfile:
     """Resolve the profile for a Dreame model, honoring an explicit override."""
     if override and override in PROFILES_BY_KEY:
         return PROFILES_BY_KEY[override]
-    if model:
-        return MODEL_PROFILES.get(model.lower(), GENERIC)
-    return GENERIC
+    normalized = (model or "").strip().lower()
+    return MODEL_PROFILES.get(normalized, GENERIC)

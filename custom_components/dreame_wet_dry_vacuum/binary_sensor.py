@@ -34,10 +34,24 @@ async def async_setup_entry(
 ) -> None:
     coordinator: DreameWetDryCoordinator = entry.runtime_data
 
-    if coordinator.is_h15_pro_heat:
-        # Use the H15 app warning table; keep legacy H14 masks separate.
-        async_add_entities([DreameWetDryOnlineSensor(coordinator), DreameWetDryChargingSensor(coordinator),
-                            *(DreameWetDryMappedAlert(coordinator, meta) for meta in H15_ALERT_BINARY_SENSORS if meta["key"] in H15_PRIMARY_ALERT_KEYS)])
+    if coordinator.is_pro_heat:
+        # Use the Pro Heat app warning table; keep legacy H14 masks separate.
+        # On T16 Pro Heat, merge 4.1 bit 0 + 4.2 bit 23 into a single
+        # "Clean water tank empty" entity instead of creating a _2 duplicate.
+        alert_keys = (
+            H15_PRIMARY_ALERT_KEYS - {"h15_error_23_1"}
+            if coordinator.is_t16_pro_heat
+            else H15_PRIMARY_ALERT_KEYS
+        )
+        async_add_entities([
+            DreameWetDryOnlineSensor(coordinator),
+            DreameWetDryChargingSensor(coordinator),
+            *(
+                DreameWetDryMappedAlert(coordinator, meta)
+                for meta in H15_ALERT_BINARY_SENSORS
+                if meta["key"] in alert_keys
+            ),
+        ])
         return
 
     if coordinator.is_generic:
@@ -162,7 +176,7 @@ class DreameWetDryChargingSensor(_BaseBinary):
 
     @property
     def is_on(self) -> bool | None:
-        if self.coordinator.is_h15_pro_heat:
+        if self.coordinator.is_pro_heat:
             state = self.coordinator.data.get("1.28")
             try:
                 return int(state) in {4, 15} if state is not None else None
@@ -186,18 +200,44 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
         self._attr_name = meta["name"]
         self._attr_device_info = build_device_info(coordinator)
 
-    @property
-    def is_on(self) -> bool | None:
-        raw = self.coordinator.data.get(self._meta["data_key"])
+    def _check_field(
+        self, data_key: str, shift: int, mask: int, values: tuple[int, ...]
+    ) -> bool | None:
+        raw = self.coordinator.data.get(data_key)
         try:
             value = int(raw)
             if isinstance(raw, bool) or value < 0 or value != float(raw):
                 return None
         except (TypeError, ValueError, OverflowError):
             return None
-        return ((value >> self._meta["shift"]) & self._meta["field_mask"]) in self._meta["field_values"]
+        return ((value >> shift) & mask) in values
+
+    @property
+    def is_on(self) -> bool | None:
+        primary = self._check_field(
+            self._meta["data_key"],
+            self._meta["shift"],
+            self._meta["field_mask"],
+            self._meta["field_values"],
+        )
+        if (
+            getattr(self.coordinator, "is_t16_pro_heat", False)
+            and self._meta["key"] == "h15_warn_0_1"
+        ):
+            fault = self._check_field("4.2", 23, 1, (1,))
+            if primary is True or fault is True:
+                return True
+            if primary is False or fault is False:
+                return False
+            return None
+        return primary
 
     @property
     def extra_state_attributes(self) -> dict:
+        source = (
+            "Dreamehome T16 Pro Heat warning table"
+            if getattr(self.coordinator, "is_t16_pro_heat", False)
+            else "Dreamehome H15 warning table"
+        )
         return {"property": self._meta["data_key"], "raw_value": self.coordinator.data.get(self._meta["data_key"]),
-                "mapping_status": self._meta.get("confidence", "plugin"), "mapping_source": "Dreamehome H15 warning table"}
+                "mapping_status": self._meta.get("confidence", "plugin"), "mapping_source": source}

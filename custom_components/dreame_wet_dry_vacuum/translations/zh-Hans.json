@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "设备配置文件",
-        "description": "选择此洗地机启用的功能。自动模式将使用追觅上报的型号。在其他型号上强制使用 H14 Pro 或 H15 Pro Heat 可能会发送未经验证的命令。通用（只读）仅显示电池、状态、在线和充电信息。",
+        "description": "选择此洗地机启用的功能。自动模式将使用追觅上报的型号。在其他型号上强制使用 H14 Pro、H15 Pro Heat 或 T16 Pro Heat 可能会发送未经验证的命令。通用（只读）仅显示电池、状态、在线和充电信息。",
         "data": {
           "profile": "配置文件"
         },
@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "t16_pro_heat": "T16 Pro Heat",
         "generic": "通用（只读）"
       }
     }
