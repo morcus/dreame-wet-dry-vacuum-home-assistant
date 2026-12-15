@@ -40,7 +40,6 @@ class DreameH15ScheduleTime(DreameH15Setting, TimeEntity):
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, (1, 76))
-        self._attr_name = "Scheduled time"
         self._attr_icon = "mdi:clock-time-four-outline"
 
     @property

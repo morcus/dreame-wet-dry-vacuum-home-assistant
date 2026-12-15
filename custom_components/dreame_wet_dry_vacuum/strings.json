@@ -148,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "Filter remaining"
+      },
+      "t16_work_state": {
+        "name": "Work state",
+        "state": {
+          "mopping": "Mop in progress",
+          "offline": "Offline",
+          "standby": "Standby",
+          "charging": "Charging",
+          "self_cleaning": "Self-cleaning in progress",
+          "drying": "Drying in progress",
+          "sleeping": "Sleeping",
+          "vacuuming": "Vacuuming",
+          "adding_water": "Adding clean water",
+          "mopping_paused": "Floor washing paused",
+          "self_cleaning_paused": "Self-cleaning paused",
+          "drying_paused": "Drying paused",
+          "ota_updating": "OTA update in progress",
+          "voice_upgrading": "Voice package upgrading",
+          "charging_complete": "Charging complete",
+          "vacuuming_paused": "Vacuuming paused",
+          "smart_drying": "Smart drying in progress",
+          "moisture_protection": "Smart moisture protection in progress",
+          "smart_rewash": "Smart re-wash in progress",
+          "hot_self_cleaning": "Hot wash self-cleaning in progress",
+          "steam_self_cleaning": "Self-cleaning with steam in progress",
+          "other": "Unknown"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "Dirty water tank status",
+        "state": {
+          "normal": "Normal",
+          "full": "Full",
+          "other": "Unknown"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "Self-cleaning progress"
+      },
+      "t16_self_dry_progress": {
+        "name": "Self-drying progress"
+      },
+      "t16_back_brush_left": {
+        "name": "Back roller brush — minutes left"
+      },
+      "t16_clean_time_today": {
+        "name": "Cleaning time today"
+      },
+      "t16_clean_time_week": {
+        "name": "Cleaning time (7 days)"
+      },
+      "t16_clean_time_month": {
+        "name": "Cleaning time (30 days)"
+      },
+      "t16_clean_sessions_week": {
+        "name": "Cleaning sessions (7 days)"
+      },
+      "t16_mapping_changes": {
+        "name": "Mapping changes"
       }
     },
     "binary_sensor": {
@@ -177,6 +236,18 @@
       },
       "online": {
         "name": "Online"
+      },
+      "t16_brush_worn": {
+        "name": "Roller brush worn"
+      },
+      "t16_filter_worn": {
+        "name": "Filter worn"
+      },
+      "t16_detergent_replace": {
+        "name": "Detergent replacement reminder"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "Dirty water tank blocked"
       }
     },
     "switch": {
@@ -200,6 +271,33 @@
       },
       "elec_water": {
         "name": "Electrolysis (custom mode)"
+      },
+      "t16_self_cleaning": {
+        "name": "Self-cleaning"
+      },
+      "t16_drying": {
+        "name": "Drying"
+      },
+      "t16_schedule_day_0": {
+        "name": "Wash and dry schedule — Sunday"
+      },
+      "t16_schedule_day_1": {
+        "name": "Wash and dry schedule — Monday"
+      },
+      "t16_schedule_day_2": {
+        "name": "Wash and dry schedule — Tuesday"
+      },
+      "t16_schedule_day_3": {
+        "name": "Wash and dry schedule — Wednesday"
+      },
+      "t16_schedule_day_4": {
+        "name": "Wash and dry schedule — Thursday"
+      },
+      "t16_schedule_day_5": {
+        "name": "Wash and dry schedule — Friday"
+      },
+      "t16_schedule_day_6": {
+        "name": "Wash and dry schedule — Saturday"
       }
     },
     "number": {
@@ -239,6 +337,68 @@
           "deep": "Deep",
           "smart": "Smart"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "Cleaning mode",
+        "state": {
+          "eco": "Eco mode",
+          "wood_floor": "Wood floor care mode",
+          "personalized": "Personalized mode"
+        }
+      },
+      "t16_suction": {
+        "name": "Suction setting",
+        "state": {
+          "gentle": "Gentle",
+          "standard": "Standard",
+          "strong": "Strong"
+        }
+      },
+      "t16_water_level": {
+        "name": "Water level",
+        "state": {
+          "standard": "Standard",
+          "high": "High"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "Drying mode",
+        "state": {
+          "high_speed": "High-speed drying",
+          "super_speed": "Super-speed drying"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "Detergent ratio",
+        "state": {
+          "intelligent": "Intelligent",
+          "high": "High concentration",
+          "normal": "Normal",
+          "gentle": "Gentle concentration"
+        }
+      },
+      "t16_schedule": {
+        "name": "Wash and dry schedule",
+        "state": {
+          "off": "Off",
+          "once": "Once",
+          "whole_week": "Every day",
+          "weekday": "Weekdays",
+          "weekends": "Weekends",
+          "custom_weekdays": "Custom weekdays"
+        }
+      },
+      "t16_voice_language": {
+        "name": "Voice prompt language",
+        "state": {
+          "english": "English",
+          "german": "German",
+          "french": "French",
+          "italian": "Italian",
+          "spanish": "Spanish",
+          "dutch": "Dutch",
+          "portuguese": "Portuguese"
+        }
       }
     },
     "button": {
@@ -247,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "Start self-drying"
+      },
+      "t16_resume_self_clean": {
+        "name": "Resume self-cleaning"
+      },
+      "t16_reset_front_brush": {
+        "name": "Reset roller brush life"
+      },
+      "t16_reset_back_brush": {
+        "name": "Reset rear brush life"
+      },
+      "t16_reset_filter": {
+        "name": "Reset filter life"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "Scheduled drying time"
+      },
+      "t16_schedule_time": {
+        "name": "Scheduled time"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "Firmware"
       }
     }
   }

@@ -10,7 +10,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
-from .const import H15_BUTTON_COMMANDS, KNOWN_BUTTON_PROPS, build_h15_command_plan
+from .const import (
+    H15_BUTTON_COMMANDS,
+    KNOWN_BUTTON_PROPS,
+    T16_BUTTON_TRANSLATION_KEYS,
+    build_h15_command_plan,
+)
 from .coordinator import DreameWetDryCoordinator
 from .entity import DreameWetDryEntity, build_device_info
 
@@ -68,7 +73,13 @@ class DreameWetDryCommandButton(CoordinatorEntity[DreameWetDryCoordinator], Butt
     def __init__(self, coordinator, command: str, meta: dict) -> None:
         super().__init__(coordinator)
         self._command = command
-        self._attr_name = meta["name"]
+        if (
+            getattr(coordinator, "is_t16_pro_heat", False)
+            and command in T16_BUTTON_TRANSLATION_KEYS
+        ):
+            self._attr_translation_key = T16_BUTTON_TRANSLATION_KEYS[command]
+        else:
+            self._attr_name = meta["name"]
         self._attr_icon = meta["icon"]
         self._attr_unique_id = f"{coordinator.device_id}_h15_command_{command}"
         self._attr_device_info = build_device_info(coordinator)

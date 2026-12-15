@@ -16,6 +16,7 @@ from .const import (
     H15_PROPERTY_META,
     MANUFACTURER,
     MODEL,
+    T16_SETTING_TRANSLATION_KEYS,
     h15_setting_name,
 )
 from .coordinator import DreameWetDryCoordinator
@@ -92,10 +93,18 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
         self._arm_bit = arm_bit
         suffix = f"_bit_{arm_bit}" if arm_bit is not None else ""
         self._attr_unique_id = f"{coordinator.device_id}_h15_setting_{key[0]}_{key[1]}{suffix}"
-        self._attr_name = (
-            f"Lifting arm — {H15_ARM_MODES[arm_bit]}"
-            if arm_bit is not None else h15_setting_name(key)
-        )
+        if (
+            getattr(coordinator, "is_t16_pro_heat", False)
+            and arm_bit is None
+            and key in T16_SETTING_TRANSLATION_KEYS
+        ):
+            self._attr_translation_key = T16_SETTING_TRANSLATION_KEYS[key]
+        else:
+            self._attr_name = (
+                f"Lifting arm — {H15_ARM_MODES[arm_bit]}"
+                if arm_bit is not None
+                else h15_setting_name(key)
+            )
         self._attr_icon = H15_PROPERTY_META[key].get("icon")
         self._attr_device_info = build_device_info(coordinator)
 

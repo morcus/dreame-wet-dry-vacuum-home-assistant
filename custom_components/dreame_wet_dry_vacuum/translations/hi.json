@@ -148,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "फ़िल्टर — शेष"
+      },
+      "t16_work_state": {
+        "name": "कार्य स्थिति",
+        "state": {
+          "mopping": "पोछा सफ़ाई जारी है",
+          "offline": "ऑफ़लाइन",
+          "standby": "स्टैंडबाय",
+          "charging": "चार्ज हो रहा है",
+          "self_cleaning": "स्व-सफ़ाई जारी है",
+          "drying": "सुखाना जारी है",
+          "sleeping": "स्लीप मोड",
+          "vacuuming": "वैक्यूम हो रहा है",
+          "adding_water": "साफ़ पानी भरा जा रहा है",
+          "mopping_paused": "फ़र्श धुलाई रुकी हुई है",
+          "self_cleaning_paused": "स्व-सफ़ाई रुकी हुई है",
+          "drying_paused": "सुखाना रुका हुआ है",
+          "ota_updating": "OTA अपडेट जारी है",
+          "voice_upgrading": "वॉइस पैकेज अपडेट हो रहा है",
+          "charging_complete": "चार्जिंग पूर्ण",
+          "vacuuming_paused": "वैक्यूम रुका हुआ है",
+          "smart_drying": "स्मार्ट सुखाना जारी है",
+          "moisture_protection": "स्मार्ट नमी सुरक्षा सक्रिय है",
+          "smart_rewash": "स्मार्ट पुनः धुलाई जारी है",
+          "hot_self_cleaning": "गर्म पानी से स्व-सफ़ाई जारी है",
+          "steam_self_cleaning": "भाप से स्व-सफ़ाई जारी है",
+          "other": "अज्ञात"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "गंदे पानी की टंकी की स्थिति",
+        "state": {
+          "normal": "सामान्य",
+          "full": "भरी हुई",
+          "other": "अज्ञात"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "स्व-सफ़ाई प्रगति"
+      },
+      "t16_self_dry_progress": {
+        "name": "सुखाने की प्रगति"
+      },
+      "t16_back_brush_left": {
+        "name": "पिछला रोलर ब्रश — शेष मिनट"
+      },
+      "t16_clean_time_today": {
+        "name": "आज का सफ़ाई समय"
+      },
+      "t16_clean_time_week": {
+        "name": "सफ़ाई समय (7 दिन)"
+      },
+      "t16_clean_time_month": {
+        "name": "सफ़ाई समय (30 दिन)"
+      },
+      "t16_clean_sessions_week": {
+        "name": "सफ़ाई सत्र (7 दिन)"
+      },
+      "t16_mapping_changes": {
+        "name": "मैपिंग परिवर्तन"
       }
     },
     "binary_sensor": {
@@ -177,6 +236,18 @@
       },
       "online": {
         "name": "ऑनलाइन"
+      },
+      "t16_brush_worn": {
+        "name": "रोलर ब्रश घिस गया है"
+      },
+      "t16_filter_worn": {
+        "name": "फ़िल्टर घिस गया है"
+      },
+      "t16_detergent_replace": {
+        "name": "डिटर्जेंट बदलने का अनुस्मारक"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "गंदे पानी की टंकी अवरुद्ध है"
       }
     },
     "switch": {
@@ -200,6 +271,33 @@
       },
       "elec_water": {
         "name": "इलेक्ट्रोलिसिस (कस्टम मोड)"
+      },
+      "t16_self_cleaning": {
+        "name": "स्व-सफ़ाई"
+      },
+      "t16_drying": {
+        "name": "सुखाना"
+      },
+      "t16_schedule_day_0": {
+        "name": "धुलाई और सुखाने का शेड्यूल — रविवार"
+      },
+      "t16_schedule_day_1": {
+        "name": "धुलाई और सुखाने का शेड्यूल — सोमवार"
+      },
+      "t16_schedule_day_2": {
+        "name": "धुलाई और सुखाने का शेड्यूल — मंगलवार"
+      },
+      "t16_schedule_day_3": {
+        "name": "धुलाई और सुखाने का शेड्यूल — बुधवार"
+      },
+      "t16_schedule_day_4": {
+        "name": "धुलाई और सुखाने का शेड्यूल — गुरुवार"
+      },
+      "t16_schedule_day_5": {
+        "name": "धुलाई और सुखाने का शेड्यूल — शुक्रवार"
+      },
+      "t16_schedule_day_6": {
+        "name": "धुलाई और सुखाने का शेड्यूल — शनिवार"
       }
     },
     "number": {
@@ -239,6 +337,68 @@
           "deep": "गहन",
           "smart": "स्मार्ट"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "सफ़ाई मोड",
+        "state": {
+          "eco": "इको मोड",
+          "wood_floor": "लकड़ी के फ़र्श देखभाल मोड",
+          "personalized": "व्यक्तिगत मोड"
+        }
+      },
+      "t16_suction": {
+        "name": "सक्शन स्तर",
+        "state": {
+          "gentle": "हल्का",
+          "standard": "मानक",
+          "strong": "मज़बूत"
+        }
+      },
+      "t16_water_level": {
+        "name": "पानी का स्तर",
+        "state": {
+          "standard": "मानक",
+          "high": "अधिक"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "सुखाने का मोड",
+        "state": {
+          "high_speed": "तेज़ सुखाना",
+          "super_speed": "अति-तेज़ सुखाना"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "डिटर्जेंट अनुपात",
+        "state": {
+          "intelligent": "स्मार्ट",
+          "high": "उच्च सांद्रता",
+          "normal": "सामान्य",
+          "gentle": "हल्की सांद्रता"
+        }
+      },
+      "t16_schedule": {
+        "name": "धुलाई और सुखाने का शेड्यूल",
+        "state": {
+          "off": "बंद",
+          "once": "एक बार",
+          "whole_week": "हर दिन",
+          "weekday": "कार्यदिवस",
+          "weekends": "सप्ताहांत",
+          "custom_weekdays": "चयनित दिन"
+        }
+      },
+      "t16_voice_language": {
+        "name": "आवाज़ संकेत की भाषा",
+        "state": {
+          "english": "अंग्रेज़ी",
+          "german": "जर्मन",
+          "french": "फ़्रेंच",
+          "italian": "इतालवी",
+          "spanish": "स्पेनिश",
+          "dutch": "डच",
+          "portuguese": "पुर्तगाली"
+        }
       }
     },
     "button": {
@@ -247,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "स्व-सुखाना शुरू करें"
+      },
+      "t16_resume_self_clean": {
+        "name": "स्व-सफ़ाई फिर से शुरू करें"
+      },
+      "t16_reset_front_brush": {
+        "name": "रोलर ब्रश जीवन रीसेट करें"
+      },
+      "t16_reset_back_brush": {
+        "name": "पिछले ब्रश का जीवन रीसेट करें"
+      },
+      "t16_reset_filter": {
+        "name": "फ़िल्टर जीवन रीसेट करें"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "निर्धारित सुखाने का समय"
+      },
+      "t16_schedule_time": {
+        "name": "निर्धारित समय"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "फ़र्मवेयर"
       }
     }
   }

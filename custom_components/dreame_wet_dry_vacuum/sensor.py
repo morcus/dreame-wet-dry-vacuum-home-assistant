@@ -30,6 +30,11 @@ from .const import (
     KNOWN_MQTT_PROPS,
     T16_CLEANING_MODE_MAP,
     T16_DETERGENT_MODE_MAP,
+    T16_DIRTY_TANK_STATUS_KEYS,
+    T16_DIRTY_TANK_STATUS_OPTIONS,
+    T16_SENSOR_TRANSLATION_KEYS,
+    T16_WORK_STATE_KEYS,
+    T16_WORK_STATE_OPTIONS,
     WARN_DECODE,
     decode_field_alerts,
     decode_h15_alerts,
@@ -191,7 +196,10 @@ class DreameH15CleanTimeSensor(CoordinatorEntity[DreameWetDryCoordinator], Senso
     def __init__(self, coordinator: DreameWetDryCoordinator, period: str) -> None:
         super().__init__(coordinator)
         self._period = period
-        self._attr_name = _CLEAN_PERIOD_NAMES[period]
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = f"t16_clean_time_{period}"
+        else:
+            self._attr_name = _CLEAN_PERIOD_NAMES[period]
         self._attr_unique_id = f"{coordinator.device_id}_h15_clean_time_{period}"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -223,12 +231,15 @@ class DreameH15CleanSessionsSensor(CoordinatorEntity[DreameWetDryCoordinator], S
     """Number of floor-cleaning sessions in the last 7 days."""
 
     _attr_has_entity_name = True
-    _attr_name = "Cleaning sessions (7 days)"
     _attr_icon = "mdi:counter"
     _attr_native_unit_of_measurement = "sessions"
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "t16_clean_sessions_week"
+        else:
+            self._attr_name = "Cleaning sessions (7 days)"
         self._attr_unique_id = f"{coordinator.device_id}_h15_clean_sessions_week"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -252,12 +263,15 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
     """Start time of the most recent floor-cleaning session."""
 
     _attr_has_entity_name = True
-    _attr_name = "Last cleaning"
     _attr_icon = "mdi:history"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "last_clean_time"
+        else:
+            self._attr_name = "Last cleaning"
         self._attr_unique_id = f"{coordinator.device_id}_h15_last_session"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -291,13 +305,16 @@ class DreameH15MappingChangesSensor(
 
     _attr_has_entity_name = True
     _attr_entity_registry_enabled_default = False
-    _attr_name = "Mapping changes"
     _attr_icon = "mdi:compare"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "t16_mapping_changes"
+        else:
+            self._attr_name = "Mapping changes"
         self._attr_unique_id = f"{coordinator.device_id}_h15_mapping_changes"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -343,7 +360,17 @@ class DreameH15PropertySensor(
         self._attr_unique_id = (
             f"{coordinator.device_id}_h15_property_{key[0]}_{key[1]}"
         )
-        self._attr_name = self._meta.get("name", f"Raw {self._data_key}")
+        is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False))
+        if is_t16 and key in T16_SENSOR_TRANSLATION_KEYS:
+            self._attr_translation_key = T16_SENSOR_TRANSLATION_KEYS[key]
+            if key == (1, 28):
+                self._attr_device_class = SensorDeviceClass.ENUM
+                self._attr_options = list(T16_WORK_STATE_OPTIONS)
+            elif key == (4, 6):
+                self._attr_device_class = SensorDeviceClass.ENUM
+                self._attr_options = list(T16_DIRTY_TANK_STATUS_OPTIONS)
+        else:
+            self._attr_name = self._meta.get("name", f"Raw {self._data_key}")
         self._attr_icon = self._meta.get("icon", "mdi:code-tags")
         self._attr_device_info = build_device_info(coordinator)
 
@@ -402,6 +429,17 @@ class DreameH15PropertySensor(
                 return f"Unknown ({raw})"
 
         is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        if is_t16 and self._key in {(1, 28), (4, 6)}:
+            try:
+                numeric = int(raw)
+            except (TypeError, ValueError):
+                return "other"
+            enum_map = (
+                T16_WORK_STATE_KEYS
+                if self._key == (1, 28)
+                else T16_DIRTY_TANK_STATUS_KEYS
+            )
+            return enum_map.get(numeric, "other")
         value_map = (
             T16_DETERGENT_MODE_MAP
             if is_t16 and self._key == (1, 67)

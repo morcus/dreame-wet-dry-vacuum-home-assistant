@@ -13,6 +13,7 @@ from .const import (
     H15_SELECT_VALUE_ALIASES,
     KNOWN_SELECT_PROPS,
     T16_PRIMARY_SELECT_KEYS,
+    T16_SELECT_OPTIONS,
     T16_SELECT_SETTINGS,
     decode_schedule,
 )
@@ -91,12 +92,16 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
 
     def __init__(self, coordinator, key) -> None:
         super().__init__(coordinator, key)
-        table = (
-            T16_SELECT_SETTINGS
-            if getattr(coordinator, "is_t16_pro_heat", False)
-            else H15_SELECT_SETTINGS
+        is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False))
+        self._custom_weekdays_option = (
+            "custom_weekdays" if is_t16 and key in T16_SELECT_OPTIONS else "Custom weekdays"
         )
-        self._options = table[key]
+        if is_t16 and key in T16_SELECT_OPTIONS:
+            self._options = T16_SELECT_OPTIONS[key]
+        elif is_t16:
+            self._options = T16_SELECT_SETTINGS[key]
+        else:
+            self._options = H15_SELECT_SETTINGS[key]
         self._attr_options = list(self._options.values())
 
     @property
@@ -104,7 +109,7 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
         if self._key == (1, 77) and self._raw not in self._options:
             try:
                 decode_schedule(self._raw)
-                return "Custom weekdays"
+                return self._custom_weekdays_option
             except ValueError:
                 return None
         raw = self._raw
@@ -122,12 +127,15 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
     @property
     def options(self) -> list[str]:
         options = list(self._options.values())
-        if self.current_option == "Custom weekdays":
-            options.append("Custom weekdays")
+        if self.current_option == self._custom_weekdays_option:
+            options.append(self._custom_weekdays_option)
         return options
 
     async def async_select_option(self, option: str) -> None:
-        if option == "Custom weekdays" and self.current_option == "Custom weekdays":
+        if (
+            option == self._custom_weekdays_option
+            and self.current_option == self._custom_weekdays_option
+        ):
             return
         for raw, label in self._options.items():
             if option == label:

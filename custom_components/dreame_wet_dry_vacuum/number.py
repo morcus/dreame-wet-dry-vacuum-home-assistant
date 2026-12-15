@@ -82,7 +82,7 @@ class DreameH15Number(DreameH15Setting, NumberEntity):
         super().__init__(coordinator, key)
         minimum, maximum, step = H15_NUMBER_SETTINGS[key]
         if key == (1, 14):
-            del self._attr_name
+            self.__dict__.pop("_attr_name", None)
             self._attr_translation_key = "h15_volume"
         self._scale = 60 if key == (1, 76) else 30
         self._attr_native_min_value = minimum / self._scale

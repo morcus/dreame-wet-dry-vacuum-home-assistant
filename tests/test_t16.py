@@ -169,11 +169,10 @@ def test_t16_platforms_create_full_entities(component):
     asyncio.run(component["switch"].async_setup_entry(None, entry, switches.extend))
     assert set(T16_SWITCH_SETTINGS) == {(1, 7), (1, 9), (1, 4), (16, 6)}
     assert len(switches) == 2 + 4 + 7 == 13
-    names = {s._attr_name for s in switches}
-    assert "Roller brush head light" not in names
-    assert "Auto detergent mixing" in names
-    assert "Self-cleaning" in names
-    assert "Drying" in names
+    tkeys = {s._attr_translation_key for s in switches}
+    assert "light_control" not in tkeys
+    assert {"auto_mix_detergent", "t16_self_cleaning", "t16_drying"} <= tkeys
+    assert all("_attr_name" not in s.__dict__ for s in switches)
 
     # Numbers: only voice volume on T16 (scheduled time 1.76 is a native TimeEntity)
     numbers = []
@@ -195,6 +194,7 @@ def test_t16_platforms_create_full_entities(component):
     assert by_cmd["reset_front_brush"].available is True
     assert by_cmd["reset_filter"].available is True
     assert by_cmd["resume_self_clean"].available is False  # only available when paused
+    assert all("_attr_name" not in b.__dict__ and b._attr_translation_key for b in buttons)
 
     # Binary sensors: online + charging + 10 deduplicated alerts (single Clean water tank empty)
     binaries = []
@@ -203,9 +203,10 @@ def test_t16_platforms_create_full_entities(component):
     )
     assert len(binaries) == 2 + len(H15_PRIMARY_ALERT_KEYS) - 1 == 12
     clean_empty = [
-        b for b in binaries if getattr(b, "_attr_name", None) == "Clean water tank empty"
+        b for b in binaries if getattr(b, "_attr_translation_key", None) == "clean_water_empty"
     ]
     assert len(clean_empty) == 1
+    assert all("_attr_name" not in b.__dict__ and b._attr_translation_key for b in binaries)
     charging = next(b for b in binaries if getattr(b, "_key", None) == "charging")
     assert charging.is_on is True
     alert = clean_empty[0]
@@ -222,6 +223,7 @@ def test_t16_platforms_create_full_entities(component):
     # Sensors: curated property sensors, clean-time, sessions, mapping & 4 consumables
     sensors = []
     asyncio.run(component["sensor"].async_setup_entry(None, entry, sensors.extend))
+    assert all("_attr_name" not in s.__dict__ and s._attr_translation_key for s in sensors)
     prop_sensors = [
         s for s in sensors if isinstance(s, component["sensor"].DreameH15PropertySensor)
     ]
@@ -251,7 +253,8 @@ def test_t16_platforms_create_full_entities(component):
     asyncio.run(component["time"].async_setup_entry(None, entry, times.extend))
     assert len(times) == 1
     sched_time = times[0]
-    assert sched_time._attr_name == "Scheduled time"
+    assert sched_time._attr_translation_key == "t16_schedule_time"
+    assert "_attr_name" not in sched_time.__dict__
     assert sched_time.native_value == dt_time(13, 15)
     asyncio.run(sched_time.async_set_value(dt_time(8, 30)))
     assert coordinator.api.set_h15_properties.call_args.args[1] == {
@@ -264,6 +267,8 @@ def test_t16_platforms_create_full_entities(component):
     updates = []
     asyncio.run(component["update"].async_setup_entry(None, entry, updates.extend))
     assert len(updates) == 1
+    assert updates[0]._attr_translation_key == "t16_firmware"
+    assert "_attr_name" not in updates[0].__dict__
     assert updates[0].installed_version == "1.2.0_0100"
 
 
@@ -274,7 +279,8 @@ def test_t16_inverted_auto_detergent_and_four_dosing_levels(component):
     coordinator.data = coordinator._build_data()
 
     sw = component["switch"].DreameH15Switch(coordinator, (1, 4))
-    assert sw._attr_name == "Auto detergent mixing"
+    assert sw._attr_translation_key == "auto_mix_detergent"
+    assert "_attr_name" not in sw.__dict__
     assert sw.available is True
     assert sw.is_on is True
     assert sw.extra_state_attributes["write_source"] == "Dreamehome T16 Pro Heat app"
@@ -292,7 +298,9 @@ def test_t16_inverted_auto_detergent_and_four_dosing_levels(component):
     with pytest.raises(ValueError):
         build_h15_write_plan((1, 4), 0, {}, profile_key="h15_pro_heat")
 
-    # 4 hardware-verified T16 detergent levels on 1.67: 2=Intelligent, 4=High, 5=Normal, 6=Gentle
+    # 4 hardware-verified T16 detergent levels on 1.67: 2=intelligent, 4=high, 5=normal, 6=gentle
+    from custom_components.dreame_wet_dry_vacuum.const import T16_SELECT_OPTIONS
+
     assert T16_DETERGENT_MODE_MAP == {
         2: "Intelligent",
         4: "High",
@@ -300,11 +308,13 @@ def test_t16_inverted_auto_detergent_and_four_dosing_levels(component):
         6: "Gentle",
     }
     ratio = component["select"].DreameH15Select(coordinator, (1, 67))
-    assert ratio.options == ["Intelligent", "High", "Normal", "Gentle"]
-    for code, label in T16_DETERGENT_MODE_MAP.items():
-        asyncio.run(ratio.async_select_option(label))
+    assert ratio._attr_translation_key == "t16_detergent_ratio"
+    assert "_attr_name" not in ratio.__dict__
+    assert ratio.options == ["intelligent", "high", "normal", "gentle"]
+    for code, option_key in T16_SELECT_OPTIONS[(1, 67)].items():
+        asyncio.run(ratio.async_select_option(option_key))
         assert coordinator.api.set_h15_properties.call_args.args[1] == {(1, 67): code}
-        assert ratio.current_option == label
+        assert ratio.current_option == option_key
 
     prop_sensor = component["sensor"].DreameH15PropertySensor(coordinator, (1, 67))
     coordinator.data["1.67"] = 6
@@ -690,15 +700,18 @@ def test_t16_cleanup_never_touches_other_models(
 def test_t16_w2625l_work_states_and_movement_rejection(component):
     coord = _make_t16_coordinator(component, model="dreame.hold.w2625l")
     state_sensor = component["sensor"].DreameH15PropertySensor(coord, (1, 28))
+    assert state_sensor._attr_translation_key == "t16_work_state"
+    assert "_attr_name" not in state_sensor.__dict__
     for code, expected in (
-        (47, "Mop in progress"),
-        (49, "Self-cleaning with steam in progress"),
-        (50, "Self-cleaning paused"),
-        (51, "Mop in progress"),
-        (52, "Mop in progress"),
+        (47, "mopping"),
+        (49, "steam_self_cleaning"),
+        (50, "self_cleaning_paused"),
+        (51, "mopping"),
+        (52, "mopping"),
     ):
         coord.data["1.28"] = code
         assert state_sensor.native_value == expected
+        assert state_sensor.extra_state_attributes["raw_value"] == code
 
     # Stop & resume work on w2625l steam/hot self-cleaning codes 49 and 50
     assert (
@@ -753,10 +766,11 @@ def test_t16_mopping_and_schedule_controls_when_custom_off_or_unscheduled(
         8: "Wood Floor Care Mode",
         4: "Personalized Mode",
     }
-    assert mode.options == ["Eco Mode", "Wood Floor Care Mode", "Personalized Mode"]
+    assert mode._attr_translation_key == "t16_cleaning_mode"
+    assert mode.options == ["eco", "wood_floor", "personalized"]
 
     # Eco Mode (1) sets Gentle suction (1) + Standard water (2) + Custom on (16.6=1)
-    asyncio.run(mode.async_select_option("Eco Mode"))
+    asyncio.run(mode.async_select_option("eco"))
     assert coord.api.set_h15_properties.call_args.args[1] == {
         (16, 7): 1,
         (16, 1): 1,
@@ -764,7 +778,7 @@ def test_t16_mopping_and_schedule_controls_when_custom_off_or_unscheduled(
         (16, 6): 1,
     }
     # Wood Floor Care Mode (8) keeps Standard water (2) and current suction
-    asyncio.run(mode.async_select_option("Wood Floor Care Mode"))
+    asyncio.run(mode.async_select_option("wood_floor"))
     assert coord.api.set_h15_properties.call_args.args[1] == {
         (16, 7): 8,
         (16, 1): 1,
@@ -777,7 +791,7 @@ def test_t16_mopping_and_schedule_controls_when_custom_off_or_unscheduled(
     # Suction remains available & writable even while firmware reports 16.8 = 2;
     # selecting Strong (3) switches mode to Personalized (4) + Custom on (16.6=1)
     assert suction.available is True
-    asyncio.run(suction.async_select_option("Strong"))
+    asyncio.run(suction.async_select_option("strong"))
     assert coord.api.set_h15_properties.call_args.args[1] == {
         (16, 1): 3,
         (16, 2): 2,
@@ -929,10 +943,10 @@ def test_t16_self_cleaning_and_drying_switches_plus_resume_button(component):
     coord.data = coord._build_data()
 
     clean_sw = component["switch"].DreameT16TaskSwitch(
-        coord, "self_clean", "Self-cleaning", "mdi:water-sync"
+        coord, "self_clean", "mdi:water-sync"
     )
     dry_sw = component["switch"].DreameT16TaskSwitch(
-        coord, "drying", "Drying", "mdi:hair-dryer"
+        coord, "drying", "mdi:hair-dryer"
     )
     resume_btn = component["button"].DreameWetDryCommandButton(
         coord, "resume_self_clean", {"name": "Resume self-cleaning", "icon": "mdi:play"}
@@ -992,3 +1006,174 @@ def test_t16_self_cleaning_and_drying_switches_plus_resume_button(component):
     asyncio.run(dry_sw.async_turn_off())
     assert coord.api.set_h15_properties.call_args.args[1] == {(1, 2): 0}
     assert dry_sw.is_on is False
+
+
+def test_t16_switches_do_not_bounce_on_intermediate_states_or_stale_scans(
+    component, monkeypatch
+):
+    from custom_components.dreame_wet_dry_vacuum.api import DreameAPI
+
+    # 1. API accepts async MIoT row code=1, outer timeout 80001, and single-prop code=0/null
+    class _Resp:
+        def __init__(self, payload):
+            self.status = 200
+            self._payload = payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def json(self, content_type=None):
+            return self._payload
+
+    class _Sess:
+        def __init__(self, reply):
+            self.reply = reply
+            self.closed = False
+
+        def post(self, url, **kw):
+            if "oauth/token" in url:
+                return _Resp({"access_token": "t", "uid": "u", "expires_in": 3600})
+            return _Resp(self.reply)
+
+    for accepted_reply in (
+        {"code": 0, "data": {"code": 0, "result": [{"siid": 1, "piid": 1, "code": 1}]}},
+        {"code": 0, "data": None},
+        {"code": 0, "data": {"code": 80001}},
+    ):
+        api = DreameAPI("u", "p", country="CH", session=_Sess(accepted_reply))
+        assert asyncio.run(api.set_h15_properties("did", {(1, 1): 4})) is True
+
+    # 2. Intermediate wake-up state (7 -> 4 -> 23) does NOT bounce Drying switch OFF
+    coord = _make_t16_coordinator(component)
+    coord._start_background = lambda coro, _name: coro.close()
+    coord.props.update({(1, 28): 7, (1, 10): 1, (3, 1): 100, (4, 2): 0})
+    coord.data = coord._build_data()
+    dry_sw = component["switch"].DreameT16TaskSwitch(
+        coord, "drying", "mdi:hair-dryer"
+    )
+    asyncio.run(dry_sw.async_turn_on())
+    assert dry_sw.is_on is True
+    # Dock wakes from sleep (7 -> 4 Charging) before blower enters 23 (Drying)
+    coord._apply_mqtt_state({(1, 28): 4})
+    assert dry_sw.is_on is True
+    # Blower enters 23 -> cancels optimistic, stays ON from real telemetry
+    coord._apply_mqtt_state({(1, 28): 23})
+    assert dry_sw.is_on is True
+    assert dry_sw._optimistic is None
+
+    # 3. Stale in-flight scan & lagging iotstatus cache NEVER revert stopped Self-cleaning
+    clean_sw = component["switch"].DreameT16TaskSwitch(
+        coord, "self_clean", "mdi:water-sync"
+    )
+    coord._apply_mqtt_state({(1, 28): 49})
+    assert clean_sw.is_on is True
+    stale_start_seq = coord._prop_seq
+
+    # User stops self-cleaning -> physical unit stops and MQTT pushes 4 (Charging)
+    asyncio.run(clean_sw.async_turn_off())
+    coord._apply_mqtt_state({(1, 28): 4})
+    assert clean_sw.is_on is False
+
+    # Slow scan that started at stale_start_seq finishes with old 1.28=49 -> ignored!
+    coord._apply_h15_values({"1.28": 49, "16.1": 3}, min_seq=stale_start_seq)
+    coord.data = coord._build_data()
+    assert coord.props[(1, 28)] == 4
+    assert coord.props[(16, 1)] == 3
+    assert clean_sw.is_on is False
+
+    # Lagging iotstatus HTTP cache poll while MQTT is connected -> ignored for 1.28!
+    coord.mqtt = types.SimpleNamespace(connected=True)
+    coord._apply_h15_values({"1.28": 49}, from_cache=True)
+    coord.data = coord._build_data()
+    assert coord.props[(1, 28)] == 4
+    assert clean_sw.is_on is False
+
+    # 4. Unconfirmed cloud reply does NOT raise if device actually entered self-cleaning
+    async def noop_sleep(_s):
+        return None
+
+    monkeypatch.setattr(component["coordinator"].asyncio, "sleep", noop_sleep)
+    coord.api.set_h15_properties = AsyncMock(return_value=False)
+    coord.api.get_properties = AsyncMock(
+        side_effect=[
+            [{"siid": 1, "piid": 28, "code": 0, "value": 4}],
+            [{"siid": 1, "piid": 28, "code": 0, "value": 49}],
+        ]
+    )
+    asyncio.run(clean_sw.async_turn_on())
+    assert clean_sw.is_on is True
+
+
+def test_t16_german_translations_cover_every_entity_and_h15_stays_untouched(component):
+    import json
+
+    de_entity = json.loads(
+        (
+            Path(component["coordinator"].__file__).parent
+            / "translations"
+            / "de.json"
+        ).read_text(encoding="utf-8")
+    )["entity"]
+
+    coord = _make_t16_coordinator(component)
+    coord.props.update({(1, 76): 47700, (1, 77): 100})
+    coord.data = coord._build_data()
+    entry = types.SimpleNamespace(runtime_data=coord)
+
+    for platform in (
+        "sensor",
+        "binary_sensor",
+        "switch",
+        "number",
+        "select",
+        "button",
+        "time",
+        "update",
+    ):
+        entities = []
+        asyncio.run(component[platform].async_setup_entry(None, entry, entities.extend))
+        assert entities, platform
+        for entity in entities:
+            tkey = getattr(entity, "_attr_translation_key", None)
+            assert tkey, f"{platform}: missing _attr_translation_key on {entity!r}"
+            assert "_attr_name" not in entity.__dict__, f"{platform}.{tkey} sets _attr_name"
+            assert de_entity[platform][tkey]["name"], f"Missing German name for {platform}.{tkey}"
+            if platform == "select":
+                states = de_entity["select"][tkey]["state"]
+                for opt in entity.options:
+                    assert states[opt], f"Missing German state for select.{tkey}.{opt}"
+
+    assert de_entity["select"]["t16_cleaning_mode"]["state"] == {
+        "eco": "Öko-Modus",
+        "wood_floor": "Holzpflege-Modus",
+        "personalized": "Personalisierter Modus",
+    }
+    assert de_entity["select"]["t16_water_level"]["state"]["high"] == "Nass"
+    assert (
+        de_entity["select"]["t16_detergent_ratio"]["state"]["gentle"]
+        == "Sanfte Konzentration"
+    )
+    assert (
+        de_entity["sensor"]["t16_work_state"]["state"]["steam_self_cleaning"]
+        == "Selbstreinigung mit Dampf läuft"
+    )
+
+    # H15 Pro Heat entities stay completely untouched (English _attr_name & options)
+    h15 = component["coordinator"].DreameWetDryCoordinator(
+        object(),
+        object(),
+        coord.api,
+        "h15-dev",
+        {"did": "h15-dev", "model": "dreame.hold.w2449e"},
+    )
+    h15.props.update({(1, 10): 3, (1, 28): 4, (1, 77): 0})
+    h15.data = h15._build_data()
+    h15_sel = component["select"].DreameH15Select(h15, (1, 10))
+    assert h15_sel._attr_name == "Drying mode"
+    assert h15_sel.options == ["High-Speed", "Super-Speed"]
+    h15_state = component["sensor"].DreameH15PropertySensor(h15, (1, 28))
+    assert h15_state._attr_name == "Work state"
+    assert h15_state.native_value == "Charging"

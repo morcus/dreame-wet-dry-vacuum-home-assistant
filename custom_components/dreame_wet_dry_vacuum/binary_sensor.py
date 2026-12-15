@@ -16,6 +16,7 @@ from .const import (
     H15_ALERT_BINARY_SENSORS,
     H15_PRIMARY_ALERT_KEYS,
     KNOWN_BINARY_PROPS,
+    T16_ALERT_TRANSLATION_KEYS,
 )
 from .coordinator import DreameWetDryCoordinator
 from .entity import build_device_info
@@ -197,7 +198,13 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
         super().__init__(coordinator)
         self._meta = meta
         self._attr_unique_id = f"{coordinator.device_id}_{meta['key']}"
-        self._attr_name = meta["name"]
+        if (
+            getattr(coordinator, "is_t16_pro_heat", False)
+            and meta["key"] in T16_ALERT_TRANSLATION_KEYS
+        ):
+            self._attr_translation_key = T16_ALERT_TRANSLATION_KEYS[meta["key"]]
+        else:
+            self._attr_name = meta["name"]
         self._attr_device_info = build_device_info(coordinator)
 
     def _check_field(

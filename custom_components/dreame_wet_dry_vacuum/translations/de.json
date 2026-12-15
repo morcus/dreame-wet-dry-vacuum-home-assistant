@@ -148,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "Filter – verbleibend"
+      },
+      "t16_work_state": {
+        "name": "Betriebsstatus",
+        "state": {
+          "mopping": "Wischen wird durchgeführt",
+          "offline": "Gerät offline",
+          "standby": "Standby",
+          "charging": "Laden",
+          "self_cleaning": "Selbstreinigung",
+          "drying": "Trocknung",
+          "sleeping": "Ruhemodus",
+          "vacuuming": "Staubsaugen",
+          "adding_water": "Frisches Wasser einfüllen",
+          "mopping_paused": "Bodenreinigung pausiert",
+          "self_cleaning_paused": "Selbstreinigung pausiert",
+          "drying_paused": "Trocknung pausiert",
+          "ota_updating": "OTA-Aktualisierung",
+          "voice_upgrading": "Upgrade des Sprachpakets",
+          "charging_complete": "Laden beendet",
+          "vacuuming_paused": "Staubsaugen pausiert",
+          "smart_drying": "Intelligentes Trocknen läuft",
+          "moisture_protection": "Intelligenter Feuchtigkeitsschutz aktiv",
+          "smart_rewash": "Intelligentes Nachwaschen läuft",
+          "hot_self_cleaning": "Selbstreinigung mit Heißwäsche wird durchgeführt",
+          "steam_self_cleaning": "Selbstreinigung mit Dampf läuft",
+          "other": "Unbekannt"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "Status des Schmutzwassertanks",
+        "state": {
+          "normal": "Normal",
+          "full": "Voll",
+          "other": "Unbekannt"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "Fortschritt der Selbstreinigung"
+      },
+      "t16_self_dry_progress": {
+        "name": "Fortschritt der Trocknung"
+      },
+      "t16_back_brush_left": {
+        "name": "Hintere Walzenbürste – verbleibende Minuten"
+      },
+      "t16_clean_time_today": {
+        "name": "Reinigungszeit heute"
+      },
+      "t16_clean_time_week": {
+        "name": "Reinigungszeit (7 Tage)"
+      },
+      "t16_clean_time_month": {
+        "name": "Reinigungszeit (30 Tage)"
+      },
+      "t16_clean_sessions_week": {
+        "name": "Reinigungsvorgänge (7 Tage)"
+      },
+      "t16_mapping_changes": {
+        "name": "Zuordnungsänderungen"
       }
     },
     "binary_sensor": {
@@ -177,6 +236,18 @@
       },
       "online": {
         "name": "Online"
+      },
+      "t16_brush_worn": {
+        "name": "Walzenbürste abgenutzt"
+      },
+      "t16_filter_worn": {
+        "name": "Filter abgenutzt"
+      },
+      "t16_detergent_replace": {
+        "name": "Erinnerung zum Wechsel des Reinigungsmittels"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "Schmutzwassertank blockiert"
       }
     },
     "switch": {
@@ -200,6 +271,33 @@
       },
       "elec_water": {
         "name": "Elektrolyse (benutzerdefinierter Modus)"
+      },
+      "t16_self_cleaning": {
+        "name": "Selbstreinigung"
+      },
+      "t16_drying": {
+        "name": "Trocknung"
+      },
+      "t16_schedule_day_0": {
+        "name": "Zeitplan Waschen und Trocknen – Sonntag"
+      },
+      "t16_schedule_day_1": {
+        "name": "Zeitplan Waschen und Trocknen – Montag"
+      },
+      "t16_schedule_day_2": {
+        "name": "Zeitplan Waschen und Trocknen – Dienstag"
+      },
+      "t16_schedule_day_3": {
+        "name": "Zeitplan Waschen und Trocknen – Mittwoch"
+      },
+      "t16_schedule_day_4": {
+        "name": "Zeitplan Waschen und Trocknen – Donnerstag"
+      },
+      "t16_schedule_day_5": {
+        "name": "Zeitplan Waschen und Trocknen – Freitag"
+      },
+      "t16_schedule_day_6": {
+        "name": "Zeitplan Waschen und Trocknen – Samstag"
       }
     },
     "number": {
@@ -239,6 +337,68 @@
           "deep": "Tiefenreinigung",
           "smart": "Intelligent"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "Reinigungsmodus",
+        "state": {
+          "eco": "Öko-Modus",
+          "wood_floor": "Holzpflege-Modus",
+          "personalized": "Personalisierter Modus"
+        }
+      },
+      "t16_suction": {
+        "name": "Saugleistung",
+        "state": {
+          "gentle": "Leicht",
+          "standard": "Standard",
+          "strong": "Stark"
+        }
+      },
+      "t16_water_level": {
+        "name": "Wasserstand",
+        "state": {
+          "standard": "Standard",
+          "high": "Nass"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "Trocknungsmodus",
+        "state": {
+          "high_speed": "Schnell",
+          "super_speed": "Ultraschnell"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "Reinigungsmittel-Dosierung",
+        "state": {
+          "intelligent": "Intelligent",
+          "high": "Hohe Konzentration",
+          "normal": "Normal",
+          "gentle": "Sanfte Konzentration"
+        }
+      },
+      "t16_schedule": {
+        "name": "Zeitplan Waschen und Trocknen",
+        "state": {
+          "off": "Aus",
+          "once": "Einmalig",
+          "whole_week": "Jeden Tag",
+          "weekday": "Werktags",
+          "weekends": "Wochenende",
+          "custom_weekdays": "Benutzerdefinierte Wochentage"
+        }
+      },
+      "t16_voice_language": {
+        "name": "Sprache der Sprachansage",
+        "state": {
+          "english": "Englisch",
+          "german": "Deutsch",
+          "french": "Französisch",
+          "italian": "Italienisch",
+          "spanish": "Spanisch",
+          "dutch": "Niederländisch",
+          "portuguese": "Portugiesisch"
+        }
       }
     },
     "button": {
@@ -247,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "Trocknung starten"
+      },
+      "t16_resume_self_clean": {
+        "name": "Selbstreinigung fortsetzen"
+      },
+      "t16_reset_front_brush": {
+        "name": "Lebensdauer der Walzenbürste zurücksetzen"
+      },
+      "t16_reset_back_brush": {
+        "name": "Lebensdauer der hinteren Bürste zurücksetzen"
+      },
+      "t16_reset_filter": {
+        "name": "Lebensdauer des Filters zurücksetzen"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "Zeitpunkt der zeitgesteuerten Trocknung"
+      },
+      "t16_schedule_time": {
+        "name": "Geplante Uhrzeit"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "Firmware"
       }
     }
   }

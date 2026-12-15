@@ -53,10 +53,10 @@ async def async_setup_entry(
             *(
                 (
                     DreameT16TaskSwitch(
-                        coordinator, "self_clean", "Self-cleaning", "mdi:water-sync"
+                        coordinator, "self_clean", "mdi:water-sync"
                     ),
                     DreameT16TaskSwitch(
-                        coordinator, "drying", "Drying", "mdi:hair-dryer"
+                        coordinator, "drying", "mdi:hair-dryer"
                     ),
                 )
                 if coordinator.is_t16_pro_heat
@@ -146,7 +146,11 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
     def __init__(self, coordinator, day: int) -> None:
         super().__init__(coordinator, (1, 77))
         self._day = day
-        self._attr_name = f"Wash and dry schedule — {H15_SCHEDULE_DAYS[day]}"
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self.__dict__.pop("_attr_name", None)
+            self._attr_translation_key = f"t16_schedule_day_{day}"
+        else:
+            self._attr_name = f"Wash and dry schedule — {H15_SCHEDULE_DAYS[day]}"
         self._attr_unique_id += f"_day_{day}"
 
     @property
@@ -179,23 +183,22 @@ class DreameT16TaskSwitch(
     """Operational switch for T16 self-cleaning or drying (on while active or paused)."""
 
     _attr_has_entity_name = True
-    _OPTIMISTIC_WINDOW_S = 8.0
+    _OPTIMISTIC_WINDOW_S = 15.0
 
     def __init__(
         self,
         coordinator: DreameWetDryCoordinator,
         task: str,
-        name: str,
         icon: str,
     ) -> None:
         super().__init__(coordinator)
         self._task = task
-        self._attr_name = name
         self._attr_icon = icon
         slug = "self_cleaning" if task == "self_clean" else "drying"
+        self._attr_translation_key = f"t16_{slug}"
         self._attr_unique_id = f"{coordinator.device_id}_t16_{slug}"
         self._attr_device_info = build_device_info(coordinator)
-        self._optimistic: tuple[bool, float, int | None] | None = None
+        self._optimistic: tuple[bool, float] | None = None
         self._optimistic_timer: asyncio.TimerHandle | None = None
 
     def _work_state(self) -> int | None:
@@ -245,12 +248,16 @@ class DreameT16TaskSwitch(
         state = self._work_state()
         if state is None:
             return None
+        actual = state in self._running_states
         if self._optimistic is not None:
-            target, expires_at, base_state = self._optimistic
-            if time.monotonic() < expires_at and state == base_state:
+            target, expires_at = self._optimistic
+            if actual == target:
+                self._cancel_optimistic()
+                return actual
+            if time.monotonic() < expires_at:
                 return target
             self._cancel_optimistic()
-        return state in self._running_states
+        return actual
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -261,18 +268,19 @@ class DreameT16TaskSwitch(
         }
 
     async def _set_task(self, enabled: bool) -> None:
-        pre_state = self._work_state()
         try:
             sent = await self.coordinator.async_set_t16_task(self._task, enabled)
         except (ValueError, DreameAPIError) as err:
             raise HomeAssistantError(str(err)) from err
         self._cancel_optimistic()
         post_state = self._work_state()
-        if sent is not None and post_state == pre_state:
+        actual = (
+            post_state in self._running_states if post_state is not None else None
+        )
+        if sent is not None and actual != enabled:
             self._optimistic = (
                 enabled,
                 time.monotonic() + self._OPTIMISTIC_WINDOW_S,
-                post_state,
             )
             self._optimistic_timer = asyncio.get_running_loop().call_later(
                 self._OPTIMISTIC_WINDOW_S, self._expire_optimistic

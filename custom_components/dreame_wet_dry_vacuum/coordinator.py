@@ -156,6 +156,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_extras_at: datetime | None = None
         self._h15_extras_task: asyncio.Task | None = None
         self._h14_live_task: asyncio.Task | None = None
+        self._prop_seq = 0
+        self._prop_updated_seq: dict[tuple[int, int], int] = {}
+        self._mqtt_state_at: dict[tuple[int, int], datetime] = {}
         # H14 settings whose value came from the device (direct read or MQTT)
         # or from a write accepted through HA. The cloud cache keeps stale
         # values for these (often the last command sent), so it only fills
@@ -353,7 +356,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise HomeAssistantError(
                     f"Dreame did not confirm the {self.profile.name} setting change; refresh the device and retry"
                 )
-            new_keys = self._apply_h15_values({f"{s}.{p}": v for (s, p), v in plan.items()})
+            new_keys = self._apply_h15_values(
+                {f"{s}.{p}": v for (s, p), v in plan.items()}, authoritative=True
+            )
             if new_keys and self.new_prop_callback:
                 self.new_prop_callback(new_keys)
             self.async_set_updated_data(self._build_data())
@@ -370,7 +375,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             key = (row.get("siid"), row.get("piid"))
             if key in keys and row.get("value") is not None:
                 values[f"{key[0]}.{key[1]}"] = row["value"]
-        new_keys = self._apply_h15_values(values)
+        new_keys = self._apply_h15_values(values, authoritative=True)
         if new_keys and self.new_prop_callback:
             self.new_prop_callback(new_keys)
 
@@ -384,7 +389,10 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             plan = build_schedule_day_plan(day, enabled, self.props)
             if not await self.api.set_h15_properties(self.device_id, plan):
                 raise HomeAssistantError("Dreame did not confirm the schedule change")
-            self._apply_h15_values({f"{siid}.{piid}": value for (siid, piid), value in plan.items()})
+            self._apply_h15_values(
+                {f"{siid}.{piid}": value for (siid, piid), value in plan.items()},
+                authoritative=True,
+            )
             self.async_set_updated_data(self._build_data())
 
     async def async_send_h15_command(self, command: str) -> None:
@@ -433,14 +441,18 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self._is_t16 or task not in {"self_clean", "drying"}:
             raise ValueError("Unsupported task switch for this model")
         keys = {(1, 28), (1, 8), (1, 10), (3, 1), (4, 1), (4, 2)}
+        running_states = (
+            H15_WASH_STATES | H15_WASH_PAUSED_STATES
+            if task == "self_clean"
+            else H15_DRY_STATES
+        )
         async with self._h15_write_lock:
-            await self._async_read_control_properties(keys)
+            try:
+                await self._async_read_control_properties(keys)
+            except DreameAPIError:
+                if (1, 28) not in self.props:
+                    raise
             state = _current(self.props, (1, 28))
-            running_states = (
-                H15_WASH_STATES | H15_WASH_PAUSED_STATES
-                if task == "self_clean"
-                else H15_DRY_STATES
-            )
             if enabled:
                 if state in running_states:
                     return None
@@ -456,16 +468,51 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             plan = build_h15_command_plan(
                 command, self.props, profile_key=self.profile.key
             )
-            if not await self.api.set_h15_properties(self.device_id, plan):
-                raise HomeAssistantError(
-                    "Dreame rejected the command; refresh the device and retry"
-                )
-            try:
-                await self._async_read_control_properties(keys)
-            except DreameAPIError as err:
-                _LOGGER.debug("Command accepted, awaiting telemetry: %s", err)
-            self.async_set_updated_data(self._build_data())
+            ok = await self.api.set_h15_properties(self.device_id, plan)
+            if not ok:
+                # An asynchronous start/stop on a sleeping dock can start on the
+                # MCU even when the cloud proxy fails to return a clean row ack;
+                # check live state after a brief settle before surfacing an error.
+                await asyncio.sleep(1.5)
+                try:
+                    await self._async_read_control_properties(keys)
+                except DreameAPIError as err:
+                    _LOGGER.debug("Command verification read failed: %s", err)
+                now_running = self.props.get((1, 28)) in running_states
+                if now_running != enabled:
+                    raise HomeAssistantError(
+                        "Dreame rejected the command; refresh the device and retry"
+                    )
+                self.async_set_updated_data(self._build_data())
+                return command
+            self._schedule_t16_task_settled_check(running_states, enabled)
             return command
+
+    def _schedule_t16_task_settled_check(
+        self, running_states: set[int], expected: bool
+    ) -> None:
+        task = getattr(self, "_t16_task_verify", None)
+        if task is not None and not task.done():
+            task.cancel()
+        self._t16_task_verify = self._start_background(
+            self._async_verify_t16_task_settled(running_states, expected),
+            "dreame_t16_task_verify",
+        )
+
+    async def _async_verify_t16_task_settled(
+        self, running_states: set[int], expected: bool
+    ) -> None:
+        await asyncio.sleep(5)
+        if self.stopping or (self.props.get((1, 28)) in running_states) == expected:
+            return
+        try:
+            async with self._h15_write_lock:
+                if (self.props.get((1, 28)) in running_states) == expected:
+                    return
+                await self._async_read_control_properties({(1, 28), (4, 1), (4, 2)})
+                self.async_set_updated_data(self._build_data())
+        except Exception as err:  # noqa: BLE001 - best-effort fallback if MQTT dropped
+            _LOGGER.debug("T16 post-command state check skipped: %s", err)
 
     def _handle_mqtt_update(self, state: dict[tuple[int, int], Any]) -> None:
         """Receive an MQTT update from the MQTT thread."""
@@ -484,6 +531,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Apply MQTT properties on the Home Assistant event loop."""
         if self.stopping:
             return
+        now = datetime.now(UTC)
+        self._prop_seq += 1
+        for pair in state:
+            self._prop_updated_seq[pair] = self._prop_seq
+            self._mqtt_state_at[pair] = now
         new_keys = set(state) - set(self.props)
         self.props.update(state)
         # Pushed by the device itself: newer than anything in the cloud cache.
@@ -537,6 +589,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def _async_h15_awake_refresh(self) -> None:
+        start_seq = self._prop_seq
         await asyncio.sleep(2)
         try:
             live = await self._get_h15_targeted_live_props()
@@ -545,7 +598,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if not live:
             return
-        new_keys = self._apply_h15_values(live)
+        new_keys = self._apply_h15_values(live, min_seq=start_seq)
         if new_keys and self.new_prop_callback:
             self.new_prop_callback(new_keys)
         self.async_set_updated_data(self._build_data())
@@ -823,9 +876,19 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._h15_settings_store.async_delay_save(_data, _H15_SETTINGS_SAVE_DELAY)
 
-    def _apply_h15_values(self, values: dict[str, Any]) -> set[tuple[int, int]]:
+    def _apply_h15_values(
+        self,
+        values: dict[str, Any],
+        *,
+        min_seq: int | None = None,
+        from_cache: bool = False,
+        authoritative: bool = False,
+    ) -> set[tuple[int, int]]:
         """Apply returned H15 values and return newly discovered property keys."""
         new_keys: set[tuple[int, int]] = set()
+        now = datetime.now(UTC)
+        if authoritative and values:
+            self._prop_seq += 1
 
         for key, value in values.items():
             if value is None:
@@ -836,9 +899,27 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (TypeError, ValueError):
                 continue
 
+            if min_seq is not None and self._prop_updated_seq.get(pair, 0) > min_seq:
+                # A newer MQTT push or user command updated this property while
+                # a slow multi-chunk scan was in flight; never clobber it.
+                continue
+            if (
+                from_cache
+                and self._is_t16
+                and pair in {(1, 28), (2, 1)}
+                and self.mqtt
+                and self.mqtt.connected
+                and pair in self._mqtt_state_at
+                and now - self._mqtt_state_at[pair] < timedelta(minutes=2)
+            ):
+                # The iotstatus HTTP cache lags behind real-time MQTT transitions.
+                continue
+
             if pair not in self.props:
                 new_keys.add(pair)
             self.props[pair] = value
+            if authoritative:
+                self._prop_updated_seq[pair] = self._prop_seq
             self.h15_app_defaults.discard(pair)
 
             if key not in self._h15_poll_keys:
@@ -857,8 +938,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._h15_discovery_done:
                 return
 
+            start_seq = self._prop_seq
             usable = await self._read_full_h15_profile()
-            new_keys = self._apply_h15_values(usable)
+            new_keys = self._apply_h15_values(usable, min_seq=start_seq)
 
             self._h15_mapping_snapshot = dict(usable)
             self._h15_last_changes = {}
@@ -967,8 +1049,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self._h15_poll_keys:
             return
 
+        start_seq = self._prop_seq
         values = await self._get_status_props_chunked(self._h15_poll_keys)
-        self._apply_h15_values(values)
+        self._apply_h15_values(values, min_seq=start_seq, from_cache=True)
         if self._is_t16 and self.snapshot.get("online") is not False:
             self._schedule_h15_awake_refresh()
 

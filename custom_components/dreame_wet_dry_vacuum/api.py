@@ -790,12 +790,15 @@ class DreameAPI:
         if not isinstance(data, dict):
             # Verified on a real H15 Pro Heat: the cloud answers code 80001
             # ("device may be offline, command timed out") even though the device
-            # receives and executes the command. Treat only that code as sent;
-            # the result is confirmed afterwards from device telemetry.
-            if top_code == 80001:
+            # receives and executes the command. Single-property start/stop
+            # commands on T16 can also answer {"code": 0, "data": null}.
+            if top_code in _UNCONFIRMED_TOP_CODES:
                 _LOGGER.warning(
-                    "H15 set_properties sent; cloud timed out waiting for the device reply (80001)"
+                    "H15 set_properties sent; cloud timed out waiting for the device reply (%s)",
+                    top_code,
                 )
+                return True
+            if top_code == 0 and "code" in result and len(properties) == 1:
                 return True
             _LOGGER.warning(
                 "H15 set_properties was not acknowledged (cloud reply: %s)", str(result)[:300]
@@ -807,6 +810,12 @@ class DreameAPI:
             )
             return False
         outer_code = _parse_prop_value(data.get("code", 0))
+        if outer_code in _UNCONFIRMED_TOP_CODES:
+            _LOGGER.warning(
+                "H15 set_properties sent; cloud timed out waiting for the device reply (%s)",
+                outer_code,
+            )
+            return True
         rows = data.get("result") if outer_code == 0 else None
         if not isinstance(rows, list) or len(rows) != len(params):
             _LOGGER.warning(
@@ -816,8 +825,15 @@ class DreameAPI:
             return False
         returned: set[tuple[int, int]] = set()
         for row in rows:
-            if not isinstance(row, dict) or _parse_prop_value(row.get("code")) != 0 or _parse_prop_value(row.get("value")) == -1:
-                _LOGGER.warning("H15 set_properties rejected a row (code=%s)", row.get("code") if isinstance(row, dict) else "invalid")
+            if (
+                not isinstance(row, dict)
+                or _parse_prop_value(row.get("code")) not in _SET_OK_ROW_CODES
+                or _parse_prop_value(row.get("value")) == -1
+            ):
+                _LOGGER.warning(
+                    "H15 set_properties rejected a row (row=%s)",
+                    str(row)[:200] if isinstance(row, dict) else "invalid",
+                )
                 return False
             if "siid" in row or "piid" in row:
                 try:

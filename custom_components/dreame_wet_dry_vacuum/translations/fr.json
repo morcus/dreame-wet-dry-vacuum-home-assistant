@@ -148,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "Durée de vie restante du filtre"
+      },
+      "t16_work_state": {
+        "name": "État de fonctionnement",
+        "state": {
+          "mopping": "Lavage en cours",
+          "offline": "Hors connexion",
+          "standby": "En attente",
+          "charging": "Chargement",
+          "self_cleaning": "Autonettoyage",
+          "drying": "Séchage",
+          "sleeping": "Mode veille",
+          "vacuuming": "Aspiration",
+          "adding_water": "Remplissage d'eau claire",
+          "mopping_paused": "Lavage du sol en pause",
+          "self_cleaning_paused": "Autonettoyage en pause",
+          "drying_paused": "Séchage en pause",
+          "ota_updating": "Mise à niveau OTA",
+          "voice_upgrading": "Mise à niveau du logiciel vocal",
+          "charging_complete": "Charge terminée",
+          "vacuuming_paused": "Aspiration en pause",
+          "smart_drying": "Séchage intelligent en cours",
+          "moisture_protection": "Protection intelligente contre l'humidité",
+          "smart_rewash": "Relavage intelligent en cours",
+          "hot_self_cleaning": "Autonettoyage à l'eau chaude en cours",
+          "steam_self_cleaning": "Autonettoyage à la vapeur en cours",
+          "other": "Inconnu"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "État du bac d'eau sale",
+        "state": {
+          "normal": "Normal",
+          "full": "Plein",
+          "other": "Inconnu"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "Progression de l'autonettoyage"
+      },
+      "t16_self_dry_progress": {
+        "name": "Progression du séchage"
+      },
+      "t16_back_brush_left": {
+        "name": "Brosse rouleau arrière — minutes restantes"
+      },
+      "t16_clean_time_today": {
+        "name": "Temps de nettoyage aujourd'hui"
+      },
+      "t16_clean_time_week": {
+        "name": "Temps de nettoyage (7 jours)"
+      },
+      "t16_clean_time_month": {
+        "name": "Temps de nettoyage (30 jours)"
+      },
+      "t16_clean_sessions_week": {
+        "name": "Sessions de nettoyage (7 jours)"
+      },
+      "t16_mapping_changes": {
+        "name": "Modifications de mappage"
       }
     },
     "binary_sensor": {
@@ -177,6 +236,18 @@
       },
       "online": {
         "name": "En ligne"
+      },
+      "t16_brush_worn": {
+        "name": "Brosse rouleau usée"
+      },
+      "t16_filter_worn": {
+        "name": "Filtre usé"
+      },
+      "t16_detergent_replace": {
+        "name": "Rappel de remplacement du détergent"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "Bac d'eau sale obstrué"
       }
     },
     "switch": {
@@ -200,6 +271,33 @@
       },
       "elec_water": {
         "name": "Électrolyse (mode personnalisé)"
+      },
+      "t16_self_cleaning": {
+        "name": "Autonettoyage"
+      },
+      "t16_drying": {
+        "name": "Séchage"
+      },
+      "t16_schedule_day_0": {
+        "name": "Programmation lavage et séchage — Dimanche"
+      },
+      "t16_schedule_day_1": {
+        "name": "Programmation lavage et séchage — Lundi"
+      },
+      "t16_schedule_day_2": {
+        "name": "Programmation lavage et séchage — Mardi"
+      },
+      "t16_schedule_day_3": {
+        "name": "Programmation lavage et séchage — Mercredi"
+      },
+      "t16_schedule_day_4": {
+        "name": "Programmation lavage et séchage — Jeudi"
+      },
+      "t16_schedule_day_5": {
+        "name": "Programmation lavage et séchage — Vendredi"
+      },
+      "t16_schedule_day_6": {
+        "name": "Programmation lavage et séchage — Samedi"
       }
     },
     "number": {
@@ -239,6 +337,68 @@
           "deep": "En profondeur",
           "smart": "Intelligent"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "Mode de nettoyage",
+        "state": {
+          "eco": "Mode éco",
+          "wood_floor": "Mode soin parquet",
+          "personalized": "Mode personnalisé"
+        }
+      },
+      "t16_suction": {
+        "name": "Puissance d'aspiration",
+        "state": {
+          "gentle": "Doux",
+          "standard": "Standard",
+          "strong": "Fort"
+        }
+      },
+      "t16_water_level": {
+        "name": "Niveau d'eau",
+        "state": {
+          "standard": "Standard",
+          "high": "Élevé"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "Mode de séchage",
+        "state": {
+          "high_speed": "Séchage rapide",
+          "super_speed": "Séchage ultra-rapide"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "Dosage du détergent",
+        "state": {
+          "intelligent": "Intelligent",
+          "high": "Concentration élevée",
+          "normal": "Normal",
+          "gentle": "Concentration douce"
+        }
+      },
+      "t16_schedule": {
+        "name": "Programmation lavage et séchage",
+        "state": {
+          "off": "Désactivé",
+          "once": "Une fois",
+          "whole_week": "Tous les jours",
+          "weekday": "Jours ouvrés",
+          "weekends": "Week-ends",
+          "custom_weekdays": "Jours personnalisés"
+        }
+      },
+      "t16_voice_language": {
+        "name": "Langue des annonces vocales",
+        "state": {
+          "english": "Anglais",
+          "german": "Allemand",
+          "french": "Français",
+          "italian": "Italien",
+          "spanish": "Espagnol",
+          "dutch": "Néerlandais",
+          "portuguese": "Portugais"
+        }
       }
     },
     "button": {
@@ -247,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "Démarrer le séchage"
+      },
+      "t16_resume_self_clean": {
+        "name": "Reprendre l'autonettoyage"
+      },
+      "t16_reset_front_brush": {
+        "name": "Réinitialiser la durée de vie du rouleau"
+      },
+      "t16_reset_back_brush": {
+        "name": "Réinitialiser la durée de vie du rouleau arrière"
+      },
+      "t16_reset_filter": {
+        "name": "Réinitialiser la durée de vie du filtre"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "Heure du séchage programmé"
+      },
+      "t16_schedule_time": {
+        "name": "Heure programmée"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "Micrologiciel"
       }
     }
   }
