@@ -20,7 +20,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: DreameWetDryCoordinator = entry.runtime_data
-    if coordinator.is_h15_pro_heat:
+    if coordinator.is_pro_heat:
         async_add_entities([DreameH15FirmwareUpdate(coordinator)])
 
 
@@ -28,12 +28,15 @@ class DreameH15FirmwareUpdate(CoordinatorEntity[DreameWetDryCoordinator], Update
     """Shows installed/latest firmware; installing stays in the Dreamehome app."""
 
     _attr_has_entity_name = True
-    _attr_name = "Firmware"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device_id}_h15_firmware"
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "t16_firmware"
+        else:
+            self._attr_name = "Firmware"
         self._attr_device_info = build_device_info(coordinator)
 
     def _data(self) -> dict[str, Any]:

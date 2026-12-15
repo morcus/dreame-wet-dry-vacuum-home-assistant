@@ -56,6 +56,10 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
         ("dreame.hold.w2449g", "h15_pro_heat"),
         ("DREAME.HOLD.W2449E", "h15_pro_heat"),
         ("DREAME.HOLD.W2449G", "h15_pro_heat"),
+        ("dreame.hold.w2625l", "t16_pro_heat"),
+        ("DREAME.HOLD.W2625L", "t16_pro_heat"),
+        ("dreame.hold.w2625a", "generic"),
+        ("dreame.hold.hhr58a", "generic"),
         ("dreame.hold.w9999x", "generic"),
         ("", "generic"),
         (None, "generic"),
@@ -66,7 +70,9 @@ def test_get_profile_resolves_models(component, model, expected_key):
     assert models.get_profile(model).key == expected_key
 
 
-@pytest.mark.parametrize("override", ["h14_pro", "h14_dual", "h15_pro_heat", "generic"])
+@pytest.mark.parametrize(
+    "override", ["h14_pro", "h14_dual", "h15_pro_heat", "t16_pro_heat", "generic"]
+)
 def test_get_profile_override_wins_over_model(component, override):
     models = component["models"]
     assert models.get_profile("dreame.hold.w2306e", override=override).key == override
@@ -112,6 +118,13 @@ def test_profile_flags_and_platforms(component):
     assert models.H15_PRO_HEAT.tested is True
     assert models.H15_PRO_HEAT.writable is True
     assert platform.UPDATE in models.H15_PRO_HEAT.platforms
+
+    assert models.T16_PRO_HEAT.tested is True
+    assert models.T16_PRO_HEAT.writable is True
+    assert models.T16_PRO_HEAT.platforms == (
+        *models.H15_PRO_HEAT.platforms,
+        platform.TIME,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +586,14 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
     assert profile_key.default() == "auto"
 
     selector = schema[profile_key]
-    assert selector.config.options == ["auto", "h14_pro", "h14_dual", "h15_pro_heat", "generic"]
+    assert selector.config.options == [
+        "auto",
+        "h14_pro",
+        "h14_dual",
+        "h15_pro_heat",
+        "t16_pro_heat",
+        "generic",
+    ]
     assert selector.config.translation_key == "profile"
 
     # Existing option is reflected as default.

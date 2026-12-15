@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "设备配置文件",
-        "description": "选择此洗地机启用的功能。自动模式将使用追觅上报的型号。在其他型号上强制使用 H14 Pro 或 H15 Pro Heat 可能会发送未经验证的命令。通用（只读）仅显示电池、状态、在线和充电信息。",
+        "description": "选择此洗地机启用的功能。自动模式将使用追觅上报的型号。在其他型号上强制使用 H14 Pro、H15 Pro Heat 或 T16 Pro Heat 可能会发送未经验证的命令。通用（只读）仅显示电池、状态、在线和充电信息。",
         "data": {
           "profile": "配置文件"
         },
@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "t16_pro_heat": "T16 Pro Heat",
         "generic": "通用（只读）"
       }
     }
@@ -147,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "滤芯剩余寿命"
+      },
+      "t16_work_state": {
+        "name": "工作状态",
+        "state": {
+          "mopping": "正在洗地",
+          "offline": "离线",
+          "standby": "待机中",
+          "charging": "正在充电",
+          "self_cleaning": "正在自清洁",
+          "drying": "正在烘干",
+          "sleeping": "休眠中",
+          "vacuuming": "正在吸尘",
+          "adding_water": "正在加注清水",
+          "mopping_paused": "洗地暂停中",
+          "self_cleaning_paused": "自清洁暂停中",
+          "drying_paused": "烘干暂停中",
+          "ota_updating": "OTA升级中",
+          "voice_upgrading": "语音包升级中",
+          "charging_complete": "充电完成",
+          "vacuuming_paused": "吸尘暂停中",
+          "smart_drying": "正在智能烘干",
+          "moisture_protection": "正在智能防潮",
+          "smart_rewash": "正在智能复洗",
+          "hot_self_cleaning": "正在热流自清洁",
+          "steam_self_cleaning": "正在蒸汽自清洁",
+          "other": "未知"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "污水箱状态",
+        "state": {
+          "normal": "正常",
+          "full": "已满",
+          "other": "未知"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "自清洁进度"
+      },
+      "t16_self_dry_progress": {
+        "name": "烘干进度"
+      },
+      "t16_back_brush_left": {
+        "name": "后滚刷 — 剩余分钟数"
+      },
+      "t16_clean_time_today": {
+        "name": "今日清洁时长"
+      },
+      "t16_clean_time_week": {
+        "name": "清洁时长（7天）"
+      },
+      "t16_clean_time_month": {
+        "name": "清洁时长（30天）"
+      },
+      "t16_clean_sessions_week": {
+        "name": "清洁次数（7天）"
+      },
+      "t16_mapping_changes": {
+        "name": "映射变更数"
       }
     },
     "binary_sensor": {
@@ -176,6 +236,18 @@
       },
       "online": {
         "name": "在线"
+      },
+      "t16_brush_worn": {
+        "name": "滚刷已耗尽"
+      },
+      "t16_filter_worn": {
+        "name": "滤芯已耗尽"
+      },
+      "t16_detergent_replace": {
+        "name": "清洁液更换提醒"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "污水箱堵塞"
       }
     },
     "switch": {
@@ -199,6 +271,33 @@
       },
       "elec_water": {
         "name": "电解水（自定义模式）"
+      },
+      "t16_self_cleaning": {
+        "name": "自清洁"
+      },
+      "t16_drying": {
+        "name": "烘干"
+      },
+      "t16_schedule_day_0": {
+        "name": "预约洗烘 — 周日"
+      },
+      "t16_schedule_day_1": {
+        "name": "预约洗烘 — 周一"
+      },
+      "t16_schedule_day_2": {
+        "name": "预约洗烘 — 周二"
+      },
+      "t16_schedule_day_3": {
+        "name": "预约洗烘 — 周三"
+      },
+      "t16_schedule_day_4": {
+        "name": "预约洗烘 — 周四"
+      },
+      "t16_schedule_day_5": {
+        "name": "预约洗烘 — 周五"
+      },
+      "t16_schedule_day_6": {
+        "name": "预约洗烘 — 周六"
       }
     },
     "number": {
@@ -238,6 +337,68 @@
           "deep": "深度",
           "smart": "智能"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "清洁模式",
+        "state": {
+          "eco": "节能模式",
+          "wood_floor": "木地板护养模式",
+          "personalized": "自定义模式"
+        }
+      },
+      "t16_suction": {
+        "name": "吸力档位",
+        "state": {
+          "gentle": "轻柔",
+          "standard": "标准",
+          "strong": "强劲"
+        }
+      },
+      "t16_water_level": {
+        "name": "水量档位",
+        "state": {
+          "standard": "标准",
+          "high": "湿拖"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "烘干模式",
+        "state": {
+          "high_speed": "快速烘干",
+          "super_speed": "极速烘干"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "清洁液浓度",
+        "state": {
+          "intelligent": "智能配比",
+          "high": "高浓度",
+          "normal": "标准浓度",
+          "gentle": "轻柔浓度"
+        }
+      },
+      "t16_schedule": {
+        "name": "预约洗烘",
+        "state": {
+          "off": "关闭",
+          "once": "仅一次",
+          "whole_week": "每天",
+          "weekday": "工作日",
+          "weekends": "周末",
+          "custom_weekdays": "自定义星期"
+        }
+      },
+      "t16_voice_language": {
+        "name": "语音提示语言",
+        "state": {
+          "english": "英语",
+          "german": "德语",
+          "french": "法语",
+          "italian": "意大利语",
+          "spanish": "西班牙语",
+          "dutch": "荷兰语",
+          "portuguese": "葡萄牙语"
+        }
       }
     },
     "button": {
@@ -246,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "启动自烘干"
+      },
+      "t16_resume_self_clean": {
+        "name": "继续自清洁"
+      },
+      "t16_reset_front_brush": {
+        "name": "重置滚刷寿命"
+      },
+      "t16_reset_back_brush": {
+        "name": "重置后刷寿命"
+      },
+      "t16_reset_filter": {
+        "name": "重置滤芯寿命"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "定时烘干时间"
+      },
+      "t16_schedule_time": {
+        "name": "预约时间"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "固件"
       }
     }
   }
