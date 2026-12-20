@@ -209,3 +209,76 @@ class TestDeltaUpdates:
         assert "MQTT props {'2.1': 4}" in caplog.text
         for secret in ("UID1", "token-1", "-12345678"):
             assert secret not in caplog.text
+
+    def test_on_message_debug_redacts_serial_number_prop(self, caplog):
+        updates = []
+        client = make_client(updates)
+        with caplog.at_level(
+            logging.DEBUG,
+            logger="custom_components.dreame_wet_dry_vacuum.dreame_mqtt",
+        ):
+            client._on_message(
+                None,
+                None,
+                FakeMsg(
+                    {
+                        "params": [
+                            {"siid": 1, "piid": 5, "value": "SN-SECRET-12345"},
+                            {"siid": 2, "piid": 1, "value": 4},
+                        ]
+                    }
+                ),
+            )
+        assert "SN-SECRET-12345" not in caplog.text
+        assert "'1.5': '**REDACTED**'" in caplog.text
+        assert updates == [{(1, 5): "SN-SECRET-12345", (2, 1): 4}]
+
+    def test_on_connect_subscribes_topic_without_logging_ids(self, caplog):
+        subscribed = []
+        fake_paho = type(
+            "FakePaho", (), {"subscribe": lambda self, topic: subscribed.append(topic)}
+        )()
+        reason_ok = type("ReasonCode", (), {"is_failure": False})()
+        client = make_client([])
+        with caplog.at_level(
+            logging.DEBUG,
+            logger="custom_components.dreame_wet_dry_vacuum.dreame_mqtt",
+        ):
+            client._on_connect(fake_paho, None, None, reason_ok, None)
+        assert subscribed == [client.topic]
+        assert client.connected is True
+        for secret in ("UID1", "token-1", "-12345678"):
+            assert secret not in caplog.text
+
+    def test_start_never_logs_ids(self, monkeypatch, caplog):
+        import custom_components.dreame_wet_dry_vacuum.dreame_mqtt as mqtt_mod
+
+        class DummyPaho:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def username_pw_set(self, *args, **kwargs):
+                pass
+
+            def tls_set_context(self, *args, **kwargs):
+                pass
+
+            def reconnect_delay_set(self, *args, **kwargs):
+                pass
+
+            def connect_async(self, *args, **kwargs):
+                pass
+
+            def loop_start(self):
+                pass
+
+        monkeypatch.setattr(mqtt_mod.mqtt, "Client", DummyPaho)
+        monkeypatch.setattr(mqtt_mod, "_make_ssl_context", lambda: object())
+        client = make_client([])
+        with caplog.at_level(
+            logging.DEBUG,
+            logger="custom_components.dreame_wet_dry_vacuum.dreame_mqtt",
+        ):
+            client.start()
+        for secret in ("UID1", "token-1", "-12345678"):
+            assert secret not in caplog.text

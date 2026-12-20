@@ -296,6 +296,34 @@ class TestAuthedRequests:
         assert "secret-device-did-999" not in caplog.text
         assert "siid=16, piid=1, code=-4004" in caplog.text
 
+    def test_login_and_unacked_set_h15_never_log_uid_or_did(self, caplog):
+        def handler(url, kwargs):
+            if "oauth/token" in url:
+                return FakeResponse(
+                    200,
+                    {
+                        "access_token": "tok-secret-xyz",
+                        "uid": "uid-secret-777",
+                        "expires_in": 3600,
+                    },
+                )
+            return FakeResponse(
+                200,
+                {
+                    "code": 50000,
+                    "msg": "busy",
+                    "did": "did-secret-888",
+                    "data": None,
+                },
+            )
+
+        api = DreameAPI("u", "p", country="IL", session=FakeSession(handler))
+        with caplog.at_level("DEBUG"):
+            assert run(api.set_h15_properties("did-secret-888", {(16, 1): 1})) is False
+        for secret in ("uid-secret-777", "tok-secret-xyz", "did-secret-888"):
+            assert secret not in caplog.text
+        assert "code=50000, msg=busy" in caplog.text
+
     def test_get_properties_normalizes_server_string_values_and_ids(self):
         def handler(url, kw):
             if "oauth/token" in url:

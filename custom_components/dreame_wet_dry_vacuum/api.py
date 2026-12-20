@@ -319,8 +319,7 @@ class DreameAPI:
                 self._set_domain(response_domain)
 
         _LOGGER.debug(
-            "Dreame login successful, uid=%s requested_region=%s active_region=%s country=%s",
-            self._uid,
+            "Dreame login successful, requested_region=%s active_region=%s country=%s",
             self._requested_region,
             self._region,
             self._country,
@@ -801,7 +800,9 @@ class DreameAPI:
             if top_code == 0 and "code" in result and len(properties) == 1:
                 return True
             _LOGGER.warning(
-                "H15 set_properties was not acknowledged (cloud reply: %s)", str(result)[:300]
+                "H15 set_properties was not acknowledged (code=%s, msg=%s)",
+                top_code,
+                str(result.get("msg") or "")[:120],
             )
             return False
         if top_code is not None and top_code != 0:

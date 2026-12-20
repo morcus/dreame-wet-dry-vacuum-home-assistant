@@ -92,7 +92,11 @@ class DreameMqttClient:
         self._client = client
         client.connect_async(self._host, self._port, keepalive=60)
         client.loop_start()
-        _LOGGER.debug("Dreame MQTT client started for %s", self._did)
+        _LOGGER.debug(
+            "Dreame MQTT client started (model=%s, region=%s)",
+            self._model,
+            self._region,
+        )
 
     def stop(self) -> None:
         if self._client:
@@ -112,7 +116,11 @@ class DreameMqttClient:
             return
         self.connected = True
         client.subscribe(self.topic)
-        _LOGGER.info("Dreame MQTT connected, subscribed %s", self.topic)
+        _LOGGER.info(
+            "Dreame MQTT connected (model=%s, region=%s)",
+            self._model,
+            self._region,
+        )
 
     def _on_disconnect(
         self, client, userdata, disconnect_flags, reason_code, properties
@@ -160,7 +168,10 @@ class DreameMqttClient:
                 # Property numbers and values only (no ids): helps map new models.
                 _LOGGER.debug(
                     "MQTT props %s",
-                    {f"{siid}.{piid}": val for (siid, piid), val in changed.items()},
+                    {
+                        f"{siid}.{piid}": "**REDACTED**" if (siid, piid) == (1, 5) else val
+                        for (siid, piid), val in changed.items()
+                    },
                 )
             try:
                 # Only the properties in this message: re-sending everything
