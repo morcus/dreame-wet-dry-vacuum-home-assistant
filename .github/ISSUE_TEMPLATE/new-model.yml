@@ -49,7 +49,7 @@ body:
     attributes:
       label: Matching values in the Dreamehome app
       description: |
-        Paste screenshots or note what the Dreamehome app showed when you downloaded diagnostics (current state/mode, battery %, brush/filter remaining, active toggles/modes/levels, any active alert). This helps match raw property numbers to real meanings.
+        Paste screenshots or note what the Dreamehome app showed when you downloaded diagnostics (current state/mode, battery %, brush/filter remaining, active toggles/modes/levels, any active alert). This helps match raw property numbers to real meanings. If you changed settings in the app just before downloading diagnostics, list them in the order you changed them: the diagnostics record the recent changes with their time.
       placeholder: |
         - Status: Charging (battery 100%)
         - Front brush: 92%, Filter: 85%

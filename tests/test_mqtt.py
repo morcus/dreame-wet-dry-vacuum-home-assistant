@@ -1,8 +1,12 @@
 """Tests for the MQTT client message handling and token refresh (no network)."""
 import json
 import logging
+from datetime import timedelta
 
-from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import DreameMqttClient
+from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import (
+    HISTORY_SIZE,
+    DreameMqttClient,
+)
 
 
 class FakeMsg:
@@ -282,3 +286,64 @@ class TestDeltaUpdates:
             client.start()
         for secret in ("UID1", "token-1", "-12345678"):
             assert secret not in caplog.text
+
+
+class TestRecentChanges:
+    def test_changes_are_kept_in_order_with_a_utc_time(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 1, "piid": 8, "value": 4}]}
+        ))
+        client._on_message(None, None, FakeMsg(
+            {"params": [
+                {"siid": 16, "piid": 7, "value": 3},
+                {"siid": 1, "piid": 8, "value": 6},
+            ]}
+        ))
+        history = client.recent_changes()
+        assert [changes for _, changes in history] == [
+            {(1, 8): 4},
+            {(16, 7): 3, (1, 8): 6},
+        ]
+        first, second = (at for at, _ in history)
+        assert first.utcoffset() == timedelta(0)
+        assert first <= second
+
+    def test_messages_without_property_changes_are_not_kept(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(b"not json"))
+        client._on_message(None, None, FakeMsg({"params": [{"siid": 2}]}))
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 2, "piid": 1, "value": None}]}
+        ))
+        assert client.recent_changes() == []
+
+    def test_history_is_bounded_and_keeps_the_newest(self):
+        client = make_client([])
+        for value in range(HISTORY_SIZE + 5):
+            client._on_message(None, None, FakeMsg(
+                {"params": [{"siid": 3, "piid": 1, "value": value}]}
+            ))
+        history = client.recent_changes()
+        assert len(history) == HISTORY_SIZE
+        assert history[0][1] == {(3, 1): 5}
+        assert history[-1][1] == {(3, 1): HISTORY_SIZE + 4}
+
+    def test_returned_history_is_a_copy(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 2, "piid": 1, "value": 7}]}
+        ))
+        client.recent_changes()[0][1][(2, 1)] = 99
+        assert client.recent_changes()[0][1] == {(2, 1): 7}
+
+    def test_kept_even_when_the_callback_fails(self):
+        client = DreameMqttClient(
+            uid="u", access_token="t", device_id="d", model="m",
+            bind_domain="h:19973",
+            on_update=lambda state: (_ for _ in ()).throw(RuntimeError("boom")),
+        )
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 2, "piid": 1, "value": 7}]}
+        ))
+        assert [changes for _, changes in client.recent_changes()] == [{(2, 1): 7}]

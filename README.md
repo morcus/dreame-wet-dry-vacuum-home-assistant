@@ -167,6 +167,7 @@ To help support a new model:
 
 - Download the diagnostics **after some activity** (wake the vacuum, run a short cycle or change a setting in the Dreamehome app), so the vacuum has reported its model-specific values.
 - Note what the **Dreamehome app** shows at the same time (status, mode, consumable levels, settings), so the raw values can be matched to what they mean.
+- To identify a setting, change it in the Dreamehome app (a few seconds between each change, noting the order), then download the diagnostics. They list the last 100 property changes the vacuum sent since Home Assistant started, with their time, so debug logging is not needed.
 
 ### Debug logging
 

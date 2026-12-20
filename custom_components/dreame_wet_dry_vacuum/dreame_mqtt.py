@@ -11,7 +11,10 @@ import json
 import logging
 import random
 import ssl
+import threading
+from collections import deque
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +27,11 @@ _LOGGER = logging.getLogger(__name__)
 # below, extracted from the live broker chain) and keep full certificate-chain
 # and hostname verification enabled.
 CA_CERT_FILE = Path(__file__).parent / "dreame_mqtt_ca.pem"
+
+# Number of recent MQTT messages kept for the diagnostics download. Changing a
+# few settings in the Dreamehome app sends one message per change, so this
+# covers several minutes of manual testing.
+HISTORY_SIZE = 100
 
 
 def _make_ssl_context() -> ssl.SSLContext:
@@ -61,10 +69,22 @@ class DreameMqttClient:
         self._client: mqtt.Client | None = None
         self.state: dict[tuple[int, int], Any] = {}
         self.connected = False
+        # Recent property changes, oldest first, as (UTC time, changes). Filled
+        # by the paho network thread and read from the event loop, hence the
+        # lock.
+        self._history: deque[tuple[datetime, dict[tuple[int, int], Any]]] = deque(
+            maxlen=HISTORY_SIZE
+        )
+        self._history_lock = threading.Lock()
 
     @property
     def topic(self) -> str:
         return f"/status/{self._did}/{self._uid}/{self._model}/{self._region}/"
+
+    def recent_changes(self) -> list[tuple[datetime, dict[tuple[int, int], Any]]]:
+        """Return the recent property changes, oldest first."""
+        with self._history_lock:
+            return [(at, dict(changes)) for at, changes in self._history]
 
     def update_token(self, access_token: str) -> None:
         """Refresh the token used as MQTT password for future reconnects."""
@@ -164,6 +184,8 @@ class DreameMqttClient:
             self.state[key] = value
             changed[key] = value
         if changed:
+            with self._history_lock:
+                self._history.append((datetime.now(UTC), dict(changed)))
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 # Property numbers and values only (no ids): helps map new models.
                 _LOGGER.debug(

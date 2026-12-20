@@ -94,6 +94,29 @@ def redact(data: Any) -> Any:
     return data
 
 
+# Property 1.5 holds the device serial number.
+_SERIAL_PROP = (1, 5)
+
+
+def _props(props: Mapping[tuple[int, int], Any]) -> dict[str, Any]:
+    """Return properties as {"siid.piid": value}, without identifiers."""
+    return {
+        f"{siid}.{piid}": REDACTED if (siid, piid) == _SERIAL_PROP else redact(value)
+        for (siid, piid), value in sorted(props.items())
+    }
+
+
+def _mqtt_history(mqtt: Any) -> list[dict[str, Any]]:
+    """Return the MQTT client's recent property changes, oldest first."""
+    recent_changes = getattr(mqtt, "recent_changes", None)
+    if not callable(recent_changes):
+        return []
+    return [
+        {"at": at.isoformat(timespec="milliseconds"), "props": _props(changes)}
+        for at, changes in recent_changes()
+    ]
+
+
 def build_diagnostics(
     coordinator: Any,
     entry_data: Mapping[str, Any],
@@ -123,12 +146,10 @@ def build_diagnostics(
         "cloud_available": getattr(coordinator, "cloud_available", None),
         "last_update_success": getattr(coordinator, "last_update_success", None),
         "mqtt_connected": bool(mqtt and getattr(mqtt, "connected", False)),
-        "props": {
-            f"{siid}.{piid}": (
-                REDACTED if (siid, piid) == (1, 5) else redact(value)
-            )
-            for (siid, piid), value in sorted(coordinator.props.items())
-        },
+        "props": _props(coordinator.props),
+        # Recent MQTT messages, oldest first: shows which properties changed,
+        # and in which order, while settings were changed in the app.
+        "mqtt_history": _mqtt_history(mqtt),
         "snapshot": redact(dict(coordinator.snapshot)),
         "device": redact(dict(coordinator.device_info_raw)),
     }

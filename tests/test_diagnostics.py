@@ -1,6 +1,7 @@
 """Tests for the diagnostics download: identifiers must never leak."""
 import json
 import types
+from datetime import UTC, datetime
 
 from custom_components.dreame_wet_dry_vacuum.diagnostics import (
     REDACTED,
@@ -111,6 +112,7 @@ def test_model_state_and_props_are_kept() -> None:
     assert diag["snapshot"]["firmware"] == "4.3.9_0303"
     assert diag["device"]["deviceInfo"]["feature"] == "video"
     assert diag["mqtt_connected"] is False
+    assert diag["mqtt_history"] == []
     assert diag["iot_prefix"] == "20001"
     assert "h15" not in diag
 
@@ -165,3 +167,39 @@ def test_mac_inside_text_is_removed_but_other_values_stay() -> None:
     assert redact("1786901195") == "1786901195"
     assert redact("1.5.6_1047") == "1.5.6_1047"
     assert redact("2024-10-12 13:09:42") == "2024-10-12 13:09:42"
+
+
+class _FakeMqtt:
+    connected = True
+
+    def recent_changes(self):
+        return [
+            (
+                datetime(2026, 12, 20, 14, 2, 3, 456000, tzinfo=UTC),
+                {(16, 7): 3, (1, 8): 6},
+            ),
+            (
+                datetime(2026, 12, 20, 14, 2, 6, tzinfo=UTC),
+                {(1, 5): "SN-SECRET-001", (99, 1): "mac AA:BB:CC:DD:EE:FF"},
+            ),
+        ]
+
+
+def test_mqtt_history_is_exported_in_order_without_identifiers() -> None:
+    diag = build_diagnostics(_coordinator(mqtt=_FakeMqtt()), ENTRY_DATA)
+    assert diag["mqtt_history"] == [
+        {"at": "2026-12-20T14:02:03.456+00:00", "props": {"1.8": 6, "16.7": 3}},
+        {
+            "at": "2026-12-20T14:02:06.000+00:00",
+            "props": {"1.5": REDACTED, "99.1": f"mac {REDACTED}"},
+        },
+    ]
+    dump = json.dumps(diag)
+    for secret in SECRETS:
+        assert secret not in dump, secret
+
+
+def test_mqtt_history_is_empty_without_an_mqtt_client() -> None:
+    # MQTT is not started when the cloud gives no broker address.
+    diag = build_diagnostics(_coordinator(mqtt=None), ENTRY_DATA)
+    assert diag["mqtt_history"] == []
