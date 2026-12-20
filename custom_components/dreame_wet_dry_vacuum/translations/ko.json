@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "기기 프로필",
-        "description": "이 청소기에 적용할 기능을 선택합니다. 자동은 드리미에서 보고한 모델을 사용합니다. 다른 모델에 H14 Pro 또는 H15 Pro Heat를 강제 적용하면 검증되지 않은 명령이 전송될 수 있습니다. 일반(읽기 전용)은 배터리, 상태, 온라인 여부 및 충전 상태만 표시합니다.",
+        "description": "이 청소기에 적용할 기능을 선택합니다. 자동은 드리미에서 보고한 모델을 사용합니다. 다른 모델에 H14 Pro, H15 Pro Heat 또는 T16 Pro Heat를 강제 적용하면 검증되지 않은 명령이 전송될 수 있습니다. 일반(읽기 전용)은 배터리, 상태, 온라인 여부 및 충전 상태만 표시합니다.",
         "data": {
           "profile": "프로필"
         },
@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "t16_pro_heat": "T16 Pro Heat",
         "generic": "일반 (읽기 전용)"
       }
     }
@@ -147,6 +148,65 @@
       },
       "consumable_filter_percent": {
         "name": "필터 잔여량"
+      },
+      "t16_work_state": {
+        "name": "작동 상태",
+        "state": {
+          "mopping": "물걸레 청소 중",
+          "offline": "오프라인",
+          "standby": "대기 중",
+          "charging": "충전 중",
+          "self_cleaning": "자동 세척 중",
+          "drying": "건조 중",
+          "sleeping": "절전 모드",
+          "vacuuming": "진공 청소 중",
+          "adding_water": "깨끗한 물 급수 중",
+          "mopping_paused": "물걸레 청소 일시정지",
+          "self_cleaning_paused": "자동 세척 일시정지",
+          "drying_paused": "건조 일시정지",
+          "ota_updating": "OTA 업데이트 중",
+          "voice_upgrading": "음성 패키지 업데이트 중",
+          "charging_complete": "충전 완료",
+          "vacuuming_paused": "진공 청소 일시정지",
+          "smart_drying": "스마트 건조 중",
+          "moisture_protection": "스마트 습기 방지 중",
+          "smart_rewash": "스마트 재세척 중",
+          "hot_self_cleaning": "온수 자동 세척 중",
+          "steam_self_cleaning": "스팀 자동 세척 중",
+          "other": "알 수 없음"
+        }
+      },
+      "t16_dirty_tank_status": {
+        "name": "오수통 상태",
+        "state": {
+          "normal": "정상",
+          "full": "가득 참",
+          "other": "알 수 없음"
+        }
+      },
+      "t16_self_clean_progress": {
+        "name": "자동 세척 진행률"
+      },
+      "t16_self_dry_progress": {
+        "name": "건조 진행률"
+      },
+      "t16_back_brush_left": {
+        "name": "뒤쪽 롤러 브러시 — 남은 시간(분)"
+      },
+      "t16_clean_time_today": {
+        "name": "오늘 청소 시간"
+      },
+      "t16_clean_time_week": {
+        "name": "청소 시간(7일)"
+      },
+      "t16_clean_time_month": {
+        "name": "청소 시간(30일)"
+      },
+      "t16_clean_sessions_week": {
+        "name": "청소 횟수(7일)"
+      },
+      "t16_mapping_changes": {
+        "name": "매핑 변경 수"
       }
     },
     "binary_sensor": {
@@ -176,6 +236,18 @@
       },
       "online": {
         "name": "온라인"
+      },
+      "t16_brush_worn": {
+        "name": "롤러 브러시 마모"
+      },
+      "t16_filter_worn": {
+        "name": "필터 마모"
+      },
+      "t16_detergent_replace": {
+        "name": "세제 교체 알림"
+      },
+      "t16_dirty_tank_blocked": {
+        "name": "오수통 막힘"
       }
     },
     "switch": {
@@ -199,6 +271,33 @@
       },
       "elec_water": {
         "name": "전해수 (사용자 지정 모드)"
+      },
+      "t16_self_cleaning": {
+        "name": "자동 세척"
+      },
+      "t16_drying": {
+        "name": "건조"
+      },
+      "t16_schedule_day_0": {
+        "name": "세척 및 건조 예약 — 일요일"
+      },
+      "t16_schedule_day_1": {
+        "name": "세척 및 건조 예약 — 월요일"
+      },
+      "t16_schedule_day_2": {
+        "name": "세척 및 건조 예약 — 화요일"
+      },
+      "t16_schedule_day_3": {
+        "name": "세척 및 건조 예약 — 수요일"
+      },
+      "t16_schedule_day_4": {
+        "name": "세척 및 건조 예약 — 목요일"
+      },
+      "t16_schedule_day_5": {
+        "name": "세척 및 건조 예약 — 금요일"
+      },
+      "t16_schedule_day_6": {
+        "name": "세척 및 건조 예약 — 토요일"
       }
     },
     "number": {
@@ -238,6 +337,68 @@
           "deep": "강력 세척",
           "smart": "스마트"
         }
+      },
+      "t16_cleaning_mode": {
+        "name": "청소 모드",
+        "state": {
+          "eco": "에코 모드",
+          "wood_floor": "원목 마루 관리 모드",
+          "personalized": "맞춤 설정 모드"
+        }
+      },
+      "t16_suction": {
+        "name": "흡입력 설정",
+        "state": {
+          "gentle": "약하게",
+          "standard": "표준",
+          "strong": "강하게"
+        }
+      },
+      "t16_water_level": {
+        "name": "물 공급량",
+        "state": {
+          "standard": "표준",
+          "high": "많음"
+        }
+      },
+      "t16_drying_mode": {
+        "name": "건조 모드",
+        "state": {
+          "high_speed": "고속 건조",
+          "super_speed": "초고속 건조"
+        }
+      },
+      "t16_detergent_ratio": {
+        "name": "세제 농도",
+        "state": {
+          "intelligent": "스마트",
+          "high": "고농도",
+          "normal": "보통",
+          "gentle": "저농도"
+        }
+      },
+      "t16_schedule": {
+        "name": "세척 및 건조 예약",
+        "state": {
+          "off": "끄기",
+          "once": "한 번",
+          "whole_week": "매일",
+          "weekday": "평일",
+          "weekends": "주말",
+          "custom_weekdays": "요일 직접 선택"
+        }
+      },
+      "t16_voice_language": {
+        "name": "음성 안내 언어",
+        "state": {
+          "english": "영어",
+          "german": "독일어",
+          "french": "프랑스어",
+          "italian": "이탈리아어",
+          "spanish": "스페인어",
+          "dutch": "네덜란드어",
+          "portuguese": "포르투갈어"
+        }
       }
     },
     "button": {
@@ -246,11 +407,31 @@
       },
       "start_self_dry": {
         "name": "자동 건조 시작"
+      },
+      "t16_resume_self_clean": {
+        "name": "자동 세척 재개"
+      },
+      "t16_reset_front_brush": {
+        "name": "롤러 브러시 수명 초기화"
+      },
+      "t16_reset_back_brush": {
+        "name": "뒤쪽 브러시 수명 초기화"
+      },
+      "t16_reset_filter": {
+        "name": "필터 수명 초기화"
       }
     },
     "time": {
       "time_dry_time": {
         "name": "예약 건조 시각"
+      },
+      "t16_schedule_time": {
+        "name": "예약 시각"
+      }
+    },
+    "update": {
+      "t16_firmware": {
+        "name": "펌웨어"
       }
     }
   }
