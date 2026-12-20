@@ -10,10 +10,18 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 
 ## Code conventions
 
-- Model-specific behaviour goes through the profiles in `models.py` (`h14_pro`, `h14_dual`, `h15_pro_heat`, `generic`). A new model gets a profile and a row in the README's Supported models table.
+- Model-specific behaviour goes through the profiles in `models.py` (`h14_pro`, `h14_dual`, `h15_pro_heat`, `h15_mix`, `t16_pro_heat`, `generic`). A new model gets a profile and a row in the README's Supported models table.
+- Keep existing installations stable: never change an entity's unique ID, the option values of a select or enum sensor (they are its states, used in automations) or the storage keys (`h15_settings`, `t16_settings`).
 - When an entity is removed or disabled, clean it up on existing installations once: match it by domain and unique ID in the entity registry, and record a flag in the config entry data so it runs only once (see the H14 and H15 cleanups in `__init__.py`). Never disable again an entity the user re-enabled.
 - Add tests for every change, including the registry cleanup and the models it must not touch.
 - User-facing strings go in `strings.json` and every file in `translations/`.
+- Diagnostics are attached to public issues: every value goes through `redact()`, and property `1.5` (serial number) is masked, also in logs.
+
+## Adding a model
+
+- Ask for diagnostics downloaded right after the user changed settings one by one in the Dreamehome app, noting the order. Their `mqtt_history` section (last 100 MQTT changes since Home Assistant started) shows which property each setting uses; debug logging is not needed.
+- Changing the profile option or restarting Home Assistant clears that history: the user changes the profile first, then the settings, then downloads.
+- Controls (switches, selects, buttons) need a test on the real device before release; read-only sensors can come from diagnostics alone.
 
 ## Commits
 
@@ -41,8 +49,8 @@ English, generic and user-facing: supported models first, features by category, 
 
 ## HACS default store submission
 
-The inclusion request is [hacs/default#15867](https://github.com/hacs/default/pull/15867). While it waits for review:
+The inclusion request is [hacs/default#16411](https://github.com/hacs/default/pull/16411). The first one, hacs/default#15867, was closed because the license was not open source; the repository has been under MIT since v0.7.3. While it waits for review:
 
 - Do not comment on it, open a new one, ask others to comment, or update its branch (unless a maintainer asks to resolve a conflict).
 - If a reviewer marks it as draft: fix the issues in this repository, then mark it "Ready for review".
-- Keep the repository eligible: public, same name, description and topics set, issues enabled, HACS and hassfest passing with no ignored checks, at least one GitHub release.
+- Keep the repository eligible: public, same name, MIT license (an open source license is required), description and topics set, issues enabled, HACS and hassfest passing with no ignored checks, at least one GitHub release.
