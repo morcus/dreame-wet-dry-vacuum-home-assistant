@@ -8,6 +8,7 @@ import pytest
 from custom_components.dreame_wet_dry_vacuum.const import (
     ALERT_BINARY_SENSORS,
     CONSUMABLE_SENSORS,
+    H15_MIX_STATUS,
     KNOWN_BINARY_PROPS,
     KNOWN_BUTTON_PROPS,
     KNOWN_MQTT_PROPS,
@@ -22,6 +23,7 @@ COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry
 # {platform: set of translation_keys the code will request}
 EXPECTED: dict[str, set[str]] = {
     "sensor": {m["key"] for m in KNOWN_MQTT_PROPS.values()}
+    | {"h15_mix_status"}
     | {f"consumable_{m['key']}" for m in CONSUMABLE_SENSORS}
     | {f"consumable_{m['key']}_percent" for m in CONSUMABLE_SENSORS},
     "binary_sensor": {"online", "charging"}
@@ -103,7 +105,7 @@ EXPECTED_STATES: dict[tuple[str, str], set[str]] = {
     ("sensor", m["key"]): set(m["options"].values())
     for m in KNOWN_MQTT_PROPS.values()
     if "options" in m
-}
+} | {("sensor", "h15_mix_status"): set(H15_MIX_STATUS.values())}
 
 
 @pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)

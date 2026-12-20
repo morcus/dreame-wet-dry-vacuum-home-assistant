@@ -1,6 +1,8 @@
 """Button platform for Dreame wet & dry vacuum."""
 from __future__ import annotations
 
+import asyncio
+
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -10,7 +12,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
-from .const import H15_BUTTON_COMMANDS, KNOWN_BUTTON_PROPS, build_h15_command_plan
+from .const import (
+    DIRTY_TANK_FULL,
+    DOMAIN,
+    H15_BUTTON_COMMANDS,
+    KNOWN_BUTTON_PROPS,
+    build_h15_command_plan,
+)
 from .coordinator import DreameWetDryCoordinator
 from .entity import DreameWetDryEntity, build_device_info
 
@@ -22,6 +30,10 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
+        return
+
+    if coordinator.is_h15_mix:
+        async_add_entities([DreameH15MixSelfCleanButton(coordinator)])
         return
 
     if coordinator.is_h15_pro_heat:
@@ -46,6 +58,88 @@ class DreameWetDryButton(DreameWetDryEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self._set(self._press_value)
+
+
+class DreameH15MixSelfCleanButton(DreameWetDryEntity, ButtonEntity):
+    """Confirm sustained activity since a full tank can pause a cycle just after start."""
+
+    def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
+        super().__init__(coordinator, (1, 1), KNOWN_BUTTON_PROPS[(1, 1)])
+        self._starting = False
+
+    def _block_reason(self) -> str | None:
+        coordinator = self.coordinator
+        error = coordinator.data.get("4.2")
+        if error is not None and error & DIRTY_TANK_FULL["bit_mask"]:
+            return "h15_mix_tank_full"
+        if coordinator.data.get("status_group") == "self_cleaning_paused":
+            return "h15_mix_paused"
+        if (
+            not super().available
+            or not coordinator.cloud_available
+            or coordinator.stopping
+            or coordinator.snapshot.get("online") is not True
+            or error is None
+        ):
+            return "h15_mix_not_ready"
+        return None
+
+    @property
+    def available(self) -> bool:
+        return (
+            self._block_reason() is None
+            and self.coordinator.data.get("status_group") == "charging"
+        )
+
+    async def async_press(self) -> None:
+        coordinator = self.coordinator
+        if self._starting or not self.available:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=self._block_reason() or "h15_mix_not_ready",
+            )
+        self._starting = True
+        try:
+            # The regular poll can be five minutes old if MQTT disconnected.
+            await coordinator.async_refresh()
+            if not self.available or not coordinator.mix_state_fresh:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key=self._block_reason() or "h15_mix_not_ready",
+                )
+            # Do not optimistically write 1.1 to telemetry. Even MIoT code 1
+            # only acknowledges the request, not the start of the cycle.
+            if not await coordinator.api.set_property(coordinator.device_id, 1, 1, 1):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="h15_mix_rejected"
+                )
+            active = 0
+            for _ in range(5):
+                await asyncio.sleep(2)
+                # A live MQTT fault can arrive before the cloud cache catches up.
+                if reason := self._block_reason():
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key=reason)
+                await coordinator.async_refresh()
+                if reason := self._block_reason():
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key=reason)
+                status = coordinator.data.get("status_group")
+                if coordinator.mix_state_fresh and status in {
+                    "self_cleaning", "hot_water_self_cleaning"
+                }:
+                    active += 1
+                    if active == 2:
+                        return
+                else:
+                    active = 0
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="h15_mix_unconfirmed"
+            )
+        except DreameAPIError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="h15_mix_unconfirmed"
+            ) from err
+        finally:
+            self._starting = False
 
 
 class DreameWetDryCommandButton(CoordinatorEntity[DreameWetDryCoordinator], ButtonEntity):

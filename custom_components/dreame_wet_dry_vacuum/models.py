@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from homeassistant.const import Platform
 
-from .const import H14_DUAL_MODELS, H14_PRO_MODEL, H15_PRO_HEAT_MODELS
+from .const import H14_DUAL_MODELS, H14_PRO_MODEL, H15_MIX_MODELS, H15_PRO_HEAT_MODELS
 
 PROFILE_AUTO = "auto"
 
@@ -67,6 +67,14 @@ H15_PRO_HEAT = ModelProfile(
     ),
 )
 
+H15_MIX = ModelProfile(
+    key="h15_mix",
+    name="H15 Mix",
+    tested=True,
+    writable=True,
+    platforms=(Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON),
+)
+
 GENERIC = ModelProfile(
     key="generic",
     name="Generic (read-only)",
@@ -79,13 +87,14 @@ GENERIC = ModelProfile(
 )
 
 PROFILES_BY_KEY: dict[str, ModelProfile] = {
-    profile.key: profile for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, GENERIC)
+    profile.key: profile for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, H15_MIX, GENERIC)
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     H14_PRO_MODEL: H14_PRO,
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
+    **{model: H15_MIX for model in H15_MIX_MODELS},
 }
 
 

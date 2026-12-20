@@ -205,10 +205,15 @@ def decode_field_alerts(value: int, table: list[tuple[int, int, dict[int, str]]]
     return alerts
 
 
+# The H15 Mix also reports this bit when a self-clean pauses with a full tank.
+DIRTY_TANK_FULL = {
+    "key": "dirty_tank_full", "name": "Dirty water tank full", "data_key": "4.2",
+    "bit_mask": 4096, "device_class": "problem", "icon": "mdi:cup-water",
+}
+
 # Binary alert sensors derived from warning/error bitfields.
 ALERT_BINARY_SENSORS: list[dict] = [
-    {"key": "dirty_tank_full", "name": "Dirty water tank full", "data_key": "4.2",
-     "bit_mask": 4096, "device_class": "problem", "icon": "mdi:cup-water"},
+    DIRTY_TANK_FULL,
     {"key": "dirty_tank_not_clean", "name": "Dirty water tank needs cleaning", "data_key": "4.1",
      "bit_mask": 256, "device_class": "problem", "icon": "mdi:cup-water"},
     {"key": "dirty_tank_missing", "name": "Dirty water tank missing", "data_key": "4.2",
@@ -391,6 +396,25 @@ H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
 # (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).
 H15_PRO_HEAT_MODEL_ALT = "dreame.hold.w2449g"
 H15_PRO_HEAT_MODELS = frozenset({H15_PRO_HEAT_MODEL, H15_PRO_HEAT_MODEL_ALT})
+
+H15_MIX_MODELS = frozenset({"dreame.hold.w2506", "dreame.hold.w2506f"})
+# Observed on w2506. Only expose the shared properties that apply to the Mix.
+H15_MIX_SENSOR_KEYS = (
+    (2, 1), (3, 1), (1, 28), (1, 29), (1, 30), (1, 47), (1, 54), (1, 64),
+    (6, 7), (19, 3),
+)
+# H15 Mix keyDefine v6. The activity comes from 2.1, not Pro Heat's 1.28.
+H15_MIX_STATUS = {
+    **dict.fromkeys((1, 16, 17, 18, 19, 20, 21, 22, 40, 41), "mopping"),
+    **dict.fromkeys((6, 23, 24, 25, 32, 33), "drying"),
+    **dict.fromkeys((26, 27, 28), "hot_water_self_cleaning"),
+    **dict.fromkeys((11, 30, 31), "self_cleaning_paused"),
+    2: "offline", 3: "standby", 4: "charging", 5: "self_cleaning",
+    7: "sleeping", 8: "vacuuming", 9: "add_clean_water",
+    10: "mopping_paused", 12: "drying_paused", 13: "updating",
+    14: "updating_voice_package", 15: "charged", 29: "vacuuming_paused",
+    46: "carpet_spot_cleaning", 48: "carpet_spot_cleaning_paused",
+}
 
 # Values decoded from the Dreamehome common plugin/resource package delivered
 # for dreame.hold.w2449e, plus UI states verified against the user's H15.

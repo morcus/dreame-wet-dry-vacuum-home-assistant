@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import DreameWetDryConfigEntry
 from .const import (
     ALERT_BINARY_SENSORS,
+    DIRTY_TANK_FULL,
     H15_ALERT_BINARY_SENSORS,
     H15_PRIMARY_ALERT_KEYS,
     KNOWN_BINARY_PROPS,
@@ -40,11 +41,14 @@ async def async_setup_entry(
                             *(DreameWetDryMappedAlert(coordinator, meta) for meta in H15_ALERT_BINARY_SENSORS if meta["key"] in H15_PRIMARY_ALERT_KEYS)])
         return
 
-    if coordinator.is_generic:
-        async_add_entities([
+    if coordinator.is_generic or coordinator.is_h15_mix:
+        entities = [
             DreameWetDryOnlineSensor(coordinator),
             DreameWetDryChargingSensor(coordinator),
-        ])
+        ]
+        if coordinator.is_h15_mix:
+            entities.append(DreameWetDryAlertBinary(coordinator, DIRTY_TANK_FULL))
+        async_add_entities(entities)
         return
 
     entities = [
@@ -168,7 +172,10 @@ class DreameWetDryChargingSensor(_BaseBinary):
                 return int(state) in {4, 15} if state is not None else None
             except (TypeError, ValueError):
                 return None
-        return self.coordinator.data.get("status_group") == "charging"
+        group = self.coordinator.data.get("status_group")
+        if self.coordinator.is_h15_mix and group is None:
+            return None
+        return group == "charging"
 
 
 class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], BinarySensorEntity):
