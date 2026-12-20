@@ -113,6 +113,7 @@ def test_model_state_and_props_are_kept() -> None:
     assert diag["device"]["deviceInfo"]["feature"] == "video"
     assert diag["mqtt_connected"] is False
     assert diag["mqtt_history"] == []
+    assert diag["mqtt"] is None
     assert diag["iot_prefix"] == "20001"
     assert "h15" not in diag
 
@@ -171,6 +172,18 @@ def test_mac_inside_text_is_removed_but_other_values_stay() -> None:
 
 class _FakeMqtt:
     connected = True
+    connections = 2
+    subscription = ("Granted QoS 0",)
+    messages_received = 5
+    last_message_at = datetime(2026, 12, 20, 14, 2, 6, 789000, tzinfo=UTC)
+
+    def ignored_messages(self):
+        return [
+            (
+                datetime(2026, 12, 20, 14, 1, 0, tzinfo=UTC),
+                {"method": "properties_changed", "data": {"name": "str"}},
+            )
+        ]
 
     def recent_changes(self):
         return [
@@ -203,3 +216,33 @@ def test_mqtt_history_is_empty_without_an_mqtt_client() -> None:
     # MQTT is not started when the cloud gives no broker address.
     diag = build_diagnostics(_coordinator(mqtt=None), ENTRY_DATA)
     assert diag["mqtt_history"] == []
+
+
+def test_mqtt_stats_tell_what_was_received() -> None:
+    diag = build_diagnostics(_coordinator(mqtt=_FakeMqtt()), ENTRY_DATA)
+    assert diag["mqtt"] == {
+        "connections": 2,
+        "subscription": ["Granted QoS 0"],
+        "messages_received": 5,
+        "last_message_at": "2026-12-20T14:02:06+00:00",
+        "ignored_messages": [
+            {
+                "at": "2026-12-20T14:01:00.000+00:00",
+                "shape": {"method": "properties_changed", "data": {"name": REDACTED}},
+            }
+        ],
+    }
+
+
+def test_mqtt_stats_with_an_older_client_object() -> None:
+    # Objects without the counters (e.g. tests, older clients) still export.
+    diag = build_diagnostics(
+        _coordinator(mqtt=types.SimpleNamespace(connected=True)), ENTRY_DATA
+    )
+    assert diag["mqtt"] == {
+        "connections": None,
+        "subscription": [],
+        "messages_received": None,
+        "last_message_at": None,
+        "ignored_messages": [],
+    }

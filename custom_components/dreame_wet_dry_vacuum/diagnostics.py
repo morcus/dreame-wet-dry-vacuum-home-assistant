@@ -117,6 +117,26 @@ def _mqtt_history(mqtt: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _mqtt_stats(mqtt: Any) -> dict[str, Any] | None:
+    """Return what the MQTT client received, to tell why a history is empty."""
+    if mqtt is None:
+        return None
+    last = getattr(mqtt, "last_message_at", None)
+    ignored = getattr(mqtt, "ignored_messages", None)
+    return {
+        "connections": getattr(mqtt, "connections", None),
+        # The broker's answer to the subscription, e.g. "Granted QoS 0".
+        "subscription": list(getattr(mqtt, "subscription", None) or []),
+        "messages_received": getattr(mqtt, "messages_received", None),
+        "last_message_at": last.isoformat(timespec="seconds") if last else None,
+        # Structure only (no values) of recent messages without a change.
+        "ignored_messages": [
+            {"at": at.isoformat(timespec="milliseconds"), "shape": redact(shape)}
+            for at, shape in (ignored() if callable(ignored) else [])
+        ],
+    }
+
+
 def build_diagnostics(
     coordinator: Any,
     entry_data: Mapping[str, Any],
@@ -150,6 +170,7 @@ def build_diagnostics(
         # Recent MQTT messages, oldest first: shows which properties changed,
         # and in which order, while settings were changed in the app.
         "mqtt_history": _mqtt_history(mqtt),
+        "mqtt": _mqtt_stats(mqtt),
         "snapshot": redact(dict(coordinator.snapshot)),
         "device": redact(dict(coordinator.device_info_raw)),
     }

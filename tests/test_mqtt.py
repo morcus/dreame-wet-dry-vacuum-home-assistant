@@ -5,7 +5,9 @@ from datetime import timedelta
 
 from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import (
     HISTORY_SIZE,
+    IGNORED_SIZE,
     DreameMqttClient,
+    message_shape,
 )
 
 
@@ -347,3 +349,111 @@ class TestRecentChanges:
             {"params": [{"siid": 2, "piid": 1, "value": 7}]}
         ))
         assert [changes for _, changes in client.recent_changes()] == [{(2, 1): 7}]
+
+
+class TestMessageStats:
+    def test_every_message_is_counted(self):
+        client = make_client([])
+        assert client.messages_received == 0
+        assert client.last_message_at is None
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 2, "piid": 1, "value": 7}]}
+        ))
+        client._on_message(None, None, FakeMsg(b"not json"))
+        assert client.messages_received == 2
+        assert client.last_message_at is not None
+
+    def test_understood_messages_are_not_ignored(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(
+            {"params": [{"siid": 2, "piid": 1, "value": 7}]}
+        ))
+        assert client.ignored_messages() == []
+
+    def test_unknown_format_keeps_its_structure_without_values(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg({
+            "id": 123456789,
+            "did": "-12345678",
+            "method": "properties_changed",
+            "data": {"props": {"2.1": 7}, "uid": "UID1", "mac": "AA:BB:CC:DD:EE:FF"},
+        }))
+        ((_, shape),) = client.ignored_messages()
+        assert shape == {
+            "id": "int",
+            "<key>": "str",
+            "method": "properties_changed",
+            "data": {"props": {"<key>": "int"}, "<key>": "str"},
+        }
+        dump = json.dumps(shape)
+        for secret in ("123456789", "-12345678", "UID1", "AA:BB:CC:DD:EE:FF"):
+            assert secret not in dump
+
+    def test_params_without_a_change_are_ignored_with_their_ids(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(
+            {"method": "event_occured", "params": [{"siid": 4, "eiid": 1, "arguments": []}]}
+        ))
+        ((_, shape),) = client.ignored_messages()
+        assert shape == {
+            "method": "event_occured",
+            "params": {
+                "list": 1,
+                "items": [{"siid": 4, "eiid": 1, "arguments": {"list": 0, "items": []}}],
+            },
+        }
+
+    def test_invalid_json_and_non_dict_payloads(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg(b"not json"))
+        client._on_message(None, None, FakeMsg([1, "x"]))
+        shapes = [shape for _, shape in client.ignored_messages()]
+        assert shapes == [{"invalid_json": 8}, {"list": 2, "items": ["int", "str"]}]
+
+    def test_ignored_messages_are_bounded(self):
+        client = make_client([])
+        for _ in range(IGNORED_SIZE + 3):
+            client._on_message(None, None, FakeMsg({"other": 1}))
+        assert len(client.ignored_messages()) == IGNORED_SIZE
+        assert client.messages_received == IGNORED_SIZE + 3
+
+    def test_only_safe_values_are_kept(self):
+        assert message_shape({"method": "a b c"}) == {"method": "str"}
+        assert message_shape({"code": 123456789}) == {"code": "int"}
+        assert message_shape({"siid": True}) == {"siid": "bool"}
+        assert message_shape({"value": None, "x": 1.5}) == {"value": "null", "x": "float"}
+        deep: dict = {}
+        node = deep
+        for _ in range(10):
+            node["a"] = {}
+            node = node["a"]
+        assert "..." in json.dumps(message_shape(deep))
+
+
+class TestSubscription:
+    def test_connect_counts_and_subscription_answer_is_kept(self):
+        from paho.mqtt.reasoncodes import ReasonCode
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.topics: list = []
+
+            def subscribe(self, topic):
+                self.topics.append(topic)
+
+        client = make_client([])
+        fake = FakeClient()
+        client._on_connect(fake, None, None, ReasonCode(2, identifier=0), None)
+        assert client.connections == 1
+        assert fake.topics == [client.topic]
+        client._on_subscribe(fake, None, 1, [ReasonCode(9, identifier=0)], None)
+        assert client.subscription == ["Granted QoS 0"]
+
+    def test_refused_subscription_is_logged(self, caplog):
+        from paho.mqtt.reasoncodes import ReasonCode
+
+        client = make_client([])
+        with caplog.at_level(logging.WARNING):
+            client._on_subscribe(None, None, 1, [ReasonCode(9, identifier=0x80)], None)
+        assert client.subscription == ["Unspecified error"]
+        assert "subscription refused" in caplog.text

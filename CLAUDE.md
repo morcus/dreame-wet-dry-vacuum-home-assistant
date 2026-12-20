@@ -21,6 +21,7 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 
 - Ask for diagnostics downloaded right after the user changed settings one by one in the Dreamehome app, noting the order. Their `mqtt_history` section (last 100 MQTT changes since Home Assistant started) shows which property each setting uses; debug logging is not needed.
 - Changing the profile option or restarting Home Assistant clears that history: the user changes the profile first, then the settings, then downloads.
+- If `mqtt_history` stays empty, the `mqtt` section (broker's answer to the subscription, messages received, structure of ignored messages) tells whether nothing arrives or the format is not understood. MQTT push is not confirmed on every model: the fallback is to leave one setting on its new value and compare `props`. Only keys in the profile's live read list are read from the device; others come from the cloud cache.
 - Controls (switches, selects, buttons) need a test on the real device before release; read-only sensors can come from diagnostics alone.
 
 ## Commits

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import ssl
 import threading
 from collections import deque
@@ -32,6 +33,57 @@ CA_CERT_FILE = Path(__file__).parent / "dreame_mqtt_ca.pem"
 # few settings in the Dreamehome app sends one message per change, so this
 # covers several minutes of manual testing.
 HISTORY_SIZE = 100
+
+# Number of recent messages kept, as their structure only, when they hold no
+# property change this client understands.
+IGNORED_SIZE = 10
+
+# In the structure of an ignored message, these keys keep their value (they
+# name a property, an action or a method, never an account or a device).
+_SHAPE_VALUE_KEYS = frozenset({"method", "siid", "piid", "aiid", "eiid", "code"})
+_SHAPE_SAFE_TEXT = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,39}$")
+_SHAPE_SAFE_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
+_SHAPE_MAX_DEPTH = 6
+_SHAPE_MAX_ITEMS = 3
+
+
+def message_shape(data: Any, depth: int = 0) -> Any:
+    """Describe a decoded MQTT payload without its values.
+
+    Values become their type name; dict keys are kept only when they look like
+    field names (a key made of an id becomes "<key>"); lists keep their length
+    and the shape of their first items. Only small numbers and names under
+    _SHAPE_VALUE_KEYS are kept, since they identify a property, not a person.
+    """
+    if depth >= _SHAPE_MAX_DEPTH:
+        return "..."
+    if isinstance(data, dict):
+        shape: dict[str, Any] = {}
+        for key, value in data.items():
+            name = str(key)
+            if not _SHAPE_SAFE_KEY.match(name) or name.lower() in {"did", "uid", "mac", "sn"}:
+                name = "<key>"
+            if name in _SHAPE_VALUE_KEYS and _is_safe_value(value):
+                shape[name] = value
+            else:
+                shape[name] = message_shape(value, depth + 1)
+        return shape
+    if isinstance(data, list):
+        return {
+            "list": len(data),
+            "items": [message_shape(item, depth + 1) for item in data[:_SHAPE_MAX_ITEMS]],
+        }
+    if data is None:
+        return "null"
+    return type(data).__name__
+
+
+def _is_safe_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return 0 <= value < 100000
+    return isinstance(value, str) and bool(_SHAPE_SAFE_TEXT.match(value))
 
 
 def _make_ssl_context() -> ssl.SSLContext:
@@ -76,6 +128,13 @@ class DreameMqttClient:
             maxlen=HISTORY_SIZE
         )
         self._history_lock = threading.Lock()
+        # Counters for the diagnostics: they tell "nothing arrives" apart from
+        # "messages arrive in a format this client does not understand".
+        self.connections = 0
+        self.subscription: list[str] = []
+        self.messages_received = 0
+        self.last_message_at: datetime | None = None
+        self._ignored: deque[tuple[datetime, Any]] = deque(maxlen=IGNORED_SIZE)
 
     @property
     def topic(self) -> str:
@@ -85,6 +144,15 @@ class DreameMqttClient:
         """Return the recent property changes, oldest first."""
         with self._history_lock:
             return [(at, dict(changes)) for at, changes in self._history]
+
+    def ignored_messages(self) -> list[tuple[datetime, Any]]:
+        """Return the structure of recent messages without a property change."""
+        with self._history_lock:
+            return list(self._ignored)
+
+    def _record_ignored(self, shape: Any) -> None:
+        with self._history_lock:
+            self._ignored.append((datetime.now(UTC), shape))
 
     def update_token(self, access_token: str) -> None:
         """Refresh the token used as MQTT password for future reconnects."""
@@ -108,6 +176,7 @@ class DreameMqttClient:
         client.reconnect_delay_set(min_delay=5, max_delay=120)
         client.on_connect = self._on_connect
         client.on_message = self._on_message
+        client.on_subscribe = self._on_subscribe
         client.on_disconnect = self._on_disconnect
         self._client = client
         client.connect_async(self._host, self._port, keepalive=60)
@@ -135,12 +204,21 @@ class DreameMqttClient:
             _LOGGER.warning("Dreame MQTT connect failed: %s", reason_code)
             return
         self.connected = True
+        self.connections += 1
+        self.subscription = []
         client.subscribe(self.topic)
         _LOGGER.info(
             "Dreame MQTT connected (model=%s, region=%s)",
             self._model,
             self._region,
         )
+
+    def _on_subscribe(self, client, userdata, mid, reason_code_list, properties) -> None:
+        # A connected client whose subscription the broker refused receives
+        # nothing: keep the broker's answer for the diagnostics.
+        self.subscription = [str(code) for code in reason_code_list]
+        if any(code.is_failure for code in reason_code_list):
+            _LOGGER.warning("Dreame MQTT subscription refused: %s", self.subscription)
 
     def _on_disconnect(
         self, client, userdata, disconnect_flags, reason_code, properties
@@ -149,18 +227,23 @@ class DreameMqttClient:
         _LOGGER.debug("Dreame MQTT disconnected: %s", reason_code)
 
     def _on_message(self, client, userdata, msg) -> None:
+        self.messages_received += 1
+        self.last_message_at = datetime.now(UTC)
         try:
             payload = msg.payload.decode("utf-8", "replace")
             data = json.loads(payload)
         except (ValueError, UnicodeDecodeError):
+            self._record_ignored({"invalid_json": len(msg.payload or b"")})
             return
         # Ignore payload shapes we do not understand instead of raising in the
-        # paho network thread.
+        # paho network thread, but keep their structure for the diagnostics.
         if not isinstance(data, dict):
+            self._record_ignored(message_shape(data))
             return
         nested = data.get("data")
         params = (nested.get("params") if isinstance(nested, dict) else None) or data.get("params") or []
         if not isinstance(params, list):
+            self._record_ignored(message_shape(data))
             return
         changed: dict[tuple[int, int], Any] = {}
         for item in params:
@@ -183,6 +266,8 @@ class DreameMqttClient:
             key = (siid, piid)
             self.state[key] = value
             changed[key] = value
+        if not changed:
+            self._record_ignored(message_shape(data))
         if changed:
             with self._history_lock:
                 self._history.append((datetime.now(UTC), dict(changed)))
