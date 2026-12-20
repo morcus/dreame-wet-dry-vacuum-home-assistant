@@ -416,6 +416,9 @@ H15_MIX_STATUS = {
     46: "carpet_spot_cleaning", 48: "carpet_spot_cleaning_paused",
 }
 
+# T16 Pro Heat: verified against the Dreamehome app on EU hardware (w2625l).
+T16_PRO_HEAT_MODEL = "dreame.hold.w2625l"
+
 # Values decoded from the Dreamehome common plugin/resource package delivered
 # for dreame.hold.w2449e, plus UI states verified against the user's H15.
 H15_WORK_MODE_MAP = {
@@ -480,6 +483,15 @@ H15_CLEANING_MODE_MAP = {
     4: "Personalized Mode",
 }
 
+# Live-verified on dreame.hold.w2625l (T16 Pro Heat):
+# 1 = Eco Mode (Öko-Modus), 8 = Wood Floor Care Mode (Holzpflege-Modus),
+# 4 = Personalized Mode (Personalisierter Modus).
+T16_CLEANING_MODE_MAP: dict[int, str] = {
+    1: "Eco Mode",
+    8: "Wood Floor Care Mode",
+    4: "Personalized Mode",
+}
+
 H15_HOT_WATER_MAP = {
     0: "Off",
     1: "Mild",
@@ -514,6 +526,15 @@ H15_DRY_MODE_MAP = {
 H15_DETERGENT_MODE_MAP = {
     2: "Smart Mode",
     3: "Powerful stain removal",
+}
+
+# Live-verified on dreame.hold.w2625l (T16 Pro Heat):
+# 2 = Intelligent, 4 = High, 5 = Normal, 6 = Gentle (Sanfte Konzentration).
+T16_DETERGENT_MODE_MAP: dict[int, str] = {
+    2: "Intelligent",
+    4: "High",
+    5: "Normal",
+    6: "Gentle",
 }
 
 # Known app-facing properties worth probing explicitly even when the broad
@@ -1159,6 +1180,16 @@ H15_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
     (16, 6): (1, 0),
     (1, 11): (0, 1),
 }
+# T16 Pro Heat (w2625l) switches verified against the Dreamehome app and live
+# device dump: return auto-wash (1.7), auto brush drying (1.9), inverted auto
+# detergent mixing (1.4: 0=on, 1=off), and custom cleaning mode (16.6).
+# Does not expose H15-only switches (26.1, 26.2, 1.11) or brush light (1.3).
+T16_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
+    (1, 7): (0, 1),
+    (1, 9): (0, 1),
+    (1, 4): (0, 1),
+    (16, 6): (1, 0),
+}
 
 H15_ARM_MODES: dict[int, str] = {0: "Smart", 3: "Hot Water", 2: "Suction", 4: "Custom"}
 H15_NUMBER_SETTINGS: dict[tuple[int, int], tuple[int, int, int]] = {(1, 14): (0, 60, 30), (1, 76): (0, 86340, 60)}
@@ -1169,6 +1200,8 @@ H15_CONTROL_KEYS = (
 
 def h15_setting_name(key: tuple[int, int]) -> str:
     """Return the profile name without duplicating H15/H14 mappings."""
+    if key == (1, 4):
+        return "Auto detergent mixing"
     if key == (1, 77):
         return "Wash and dry schedule"
     if key == (1, 76):
@@ -1192,7 +1225,12 @@ def _current(props: dict[tuple[int, int], Any], key: tuple[int, int]) -> int:
 
 
 def build_h15_write_plan(
-    key: tuple[int, int], value: int, props: dict[tuple[int, int], Any], *, arm_bit: int | None = None,
+    key: tuple[int, int],
+    value: int,
+    props: dict[tuple[int, int], Any],
+    *,
+    arm_bit: int | None = None,
+    profile_key: str = "h15_pro_heat",
 ) -> dict[tuple[int, int], int]:
     """Validate a setting and preserve the app's coupled setting behavior.
 
@@ -1210,11 +1248,17 @@ def build_h15_write_plan(
         updated = current & ~(1 << arm_bit) if value else current | (1 << arm_bit)
         return {key: updated}
 
-    if key in H15_SELECT_SETTINGS:
-        if value not in H15_SELECT_SETTINGS[key]:
+    select_settings = (
+        T16_SELECT_SETTINGS if profile_key == "t16_pro_heat" else H15_SELECT_SETTINGS
+    )
+    switch_settings = (
+        T16_SWITCH_SETTINGS if profile_key == "t16_pro_heat" else H15_SWITCH_SETTINGS
+    )
+    if key in select_settings:
+        if value not in select_settings[key]:
             raise ValueError("Unsupported H15 option")
-    elif key in H15_SWITCH_SETTINGS:
-        if value not in H15_SWITCH_SETTINGS[key]:
+    elif key in switch_settings:
+        if value not in switch_settings[key]:
             raise ValueError("Unsupported H15 switch value")
     elif key in H15_NUMBER_SETTINGS:
         minimum, maximum, step = H15_NUMBER_SETTINGS[key]
@@ -1247,11 +1291,24 @@ def build_h15_write_plan(
         # writes only its own wash/dry pair. Preserve the companion preference.
         pairs = {8: 10, 10: 8, 81: 82, 82: 81, 75: 83, 83: 75}
         companion = (1, pairs[key[1]])
-        current = _current(props, companion)
+        if (
+            profile_key == "t16_pro_heat"
+            and companion in {(1, 8), (1, 81), (1, 75)}
+            and props.get(companion) in (None, -1, "-1")
+        ):
+            current = 4
+        else:
+            current = _current(props, companion)
         # The device may report an alias (e.g. 4 for Super-Speed drying, see
-        # H15_SELECT_VALUE_ALIASES). Accept it, and write the companion back
-        # exactly as the device reported it.
-        if H15_SELECT_VALUE_ALIASES.get(companion, {}).get(current, current) not in H15_SELECT_SETTINGS[companion]:
+        # H15_SELECT_VALUE_ALIASES, or 4/5 wash mode on T16 where self-clean
+        # is fixed to Intelligent=4). Accept it and write it back unchanged.
+        aliased = H15_SELECT_VALUE_ALIASES.get(companion, {}).get(current, current)
+        valid_companion = aliased in H15_SELECT_SETTINGS[companion] or (
+            profile_key == "t16_pro_heat"
+            and companion in {(1, 8), (1, 81), (1, 75)}
+            and current in {4, 5}
+        )
+        if not valid_companion:
             raise ValueError("Refresh the companion wash/dry mode before changing this setting")
         if key[1] in (75, 83):
             return {key: value, companion: current}
@@ -1261,6 +1318,32 @@ def build_h15_write_plan(
                 (1, 82): dry, (1, 75): wash, (1, 83): dry}
 
     if key in {(16, 1), (16, 2), (16, 7), (16, 8)}:
+        if profile_key == "t16_pro_heat":
+            raw_power = props.get((16, 1))
+            if raw_power in (None, -1, "-1"):
+                cur_power = 2
+            else:
+                cur_power = _current(props, (16, 1))
+                if cur_power not in H15_SUCTION_MAP:
+                    raise ValueError("Refresh current T16 suction setting first")
+            raw_water = props.get((16, 2))
+            if raw_water in (None, -1, "-1"):
+                cur_water = 2
+            else:
+                cur_water = _current(props, (16, 2))
+                if cur_water not in T16_SELECT_SETTINGS[(16, 2)]:
+                    raise ValueError("Refresh current T16 water setting first")
+            if key == (16, 7):
+                if value == 1:
+                    power, water = 1, 2
+                elif value == 8:
+                    power, water = cur_power, 2
+                else:
+                    power, water = cur_power, cur_water
+                return {(16, 7): value, (16, 1): power, (16, 2): water, (16, 6): 1}
+            power = value if key == (16, 1) else cur_power
+            water = value if key == (16, 2) else cur_water
+            return {(16, 1): power, (16, 2): water, (16, 7): 4, (16, 6): 1}
         if key == (16, 8) and value == 0:
             return {key: value}
         hot = value if key == (16, 8) else _current(props, (16, 8))
@@ -1272,7 +1355,13 @@ def build_h15_write_plan(
             power, water = {1: (1, 2), 3: (3, 3), 4: (1 if hot else 2, 2)}[value]
             return {(16, 7): value, (16, 1): power, (16, 2): water, (16, 6): 1}
         water = value if key == (16, 2) else _current(props, (16, 2))
-        power = value if key == (16, 1) else (1 if hot or key == (16, 8) else _current(props, (16, 1)))
+        power = (
+            value
+            if key == (16, 1)
+            else 1
+            if hot or key == (16, 8)
+            else _current(props, (16, 1))
+        )
         if water not in H15_SELECT_SETTINGS[(16, 2)] or power not in H15_SUCTION_MAP:
             raise ValueError("Refresh current H15 suction and water settings first")
         result = {(16, 1): power, (16, 2): water, (16, 7): 4, (16, 6): 1}
@@ -1323,18 +1412,25 @@ H15_BUTTON_COMMANDS = {
     "reset_back_brush": {"name": "Reset rear brush life", "icon": "mdi:restart", "reset": (7, 1), "remaining": (7, 7), "maximum": (7, 6), "optional": True},
     "reset_filter": {"name": "Reset filter life", "icon": "mdi:restart", "reset": (19, 1), "remaining": (19, 3), "maximum": (19, 2)},
 }
-H15_WASH_STATES = {5, 26, 27, 28, 42}
-H15_WASH_PAUSED_STATES = {11, 30, 31, 37, 43}
+H15_WASH_STATES = {5, 26, 27, 28, 42, 49}
+H15_WASH_PAUSED_STATES = {11, 30, 31, 37, 43, 50}
 H15_DRY_STATES = {6, 23, 24, 25, 32, 33, 34, 35, 12}
 H15_DOCK_IDLE_STATES = {4, 7, 15}
 
 
-def build_h15_command_plan(command: str, props: dict[tuple[int, int], Any]) -> dict[tuple[int, int], int]:
+def build_h15_command_plan(
+    command: str,
+    props: dict[tuple[int, int], Any],
+    *,
+    profile_key: str = "h15_pro_heat",
+) -> dict[tuple[int, int], int]:
     """App-defined commands, separate from settings and sensor values."""
     if command not in H15_BUTTON_COMMANDS:
         raise ValueError("Unknown device command")
     meta = H15_BUTTON_COMMANDS[command]
     if "move" in meta:
+        if profile_key == "t16_pro_heat":
+            raise ValueError("Remote movement is not supported on T16 Pro Heat")
         if _current(props, (10, 1)) != 2:
             raise ValueError("Movement requires the device to be horizontal, as in the app")
         return {meta["move"]: 1}
@@ -1371,9 +1467,15 @@ def build_h15_command_plan(command: str, props: dict[tuple[int, int], Any]) -> d
             mode = int(mode)
         except (TypeError, ValueError):
             mode = None
-        if mode not in H15_SELECT_SETTINGS[(1, 8)]:
+        valid_wash_modes = set(H15_SELECT_SETTINGS[(1, 8)]) | (
+            {5} if profile_key == "t16_pro_heat" else set()
+        )
+        if mode not in valid_wash_modes:
             mode = 4
         return {(1, 1): mode}
+    if profile_key == "t16_pro_heat" and props.get((1, 10)) in (None, -1, "-1"):
+        # Default to standard drying (1) if a sleeping T16 has not reported 1.10 yet.
+        return {(1, 2): H15_DRY_COMMAND_VALUES[1]}
     mode = _current(props, (1, 10))
     if mode not in H15_DRY_COMMAND_VALUES:
         raise ValueError("Unknown drying mode")
@@ -1515,6 +1617,134 @@ for _combination in range(16):
     H15_SELECT_SETTINGS[(24, 1)][_wire_value] = "All modes" if len(_enabled) == 4 else " + ".join(_enabled) if _enabled else "None"
 H15_PROPERTY_META[(24, 1)]["name"] = "Lifting arm modes"
 H15_CONTROL_KEYS.update(H15_SELECT_SETTINGS)
+T16_SELECT_SETTINGS: dict[tuple[int, int], dict[int, str]] = {
+    (16, 7): T16_CLEANING_MODE_MAP,
+    (16, 1): H15_SUCTION_MAP,
+    (16, 2): {2: "Standard", 3: "High"},
+    (1, 10): H15_DRY_MODE_MAP,
+    (1, 67): T16_DETERGENT_MODE_MAP,
+    (1, 77): H15_SELECT_SETTINGS[(1, 77)],
+    (1, 17): H15_VOICE_LANGUAGE_MAP,
+    (1, 82): dict(H15_DRY_MODE_MAP),
+    (1, 83): dict(H15_DRY_MODE_MAP),
+}
+T16_PRIMARY_SELECT_KEYS: set[tuple[int, int]] = {
+    (16, 7),
+    (16, 1),
+    (16, 2),
+    (1, 10),
+    (1, 67),
+    (1, 77),
+    (1, 17),
+}
+T16_CONTROL_KEYS = (
+    set(T16_SELECT_SETTINGS) | set(T16_SWITCH_SETTINGS) | set(H15_NUMBER_SETTINGS)
+)
+# Priority live-read keys for T16 Pro Heat, grouped cleanly by service without
+# optional/diagnostic probe SIIDs (7, 13, 20, 21, 22, 100) or real-time status
+# keys (1.28, 2.1) so background multi-chunk reads never overwrite live MQTT
+# work-state transitions.
+T16_LIVE_CONTROL_KEYS: tuple[tuple[int, int], ...] = (
+    (1, 4), (1, 7), (1, 8), (1, 9), (1, 10), (1, 14), (1, 17),
+    (1, 67), (1, 75), (1, 76), (1, 77), (1, 81), (1, 82), (1, 83),
+    (3, 1), (4, 1), (4, 2), (4, 6),
+    (6, 6), (6, 7), (19, 2), (19, 3),
+    (16, 1), (16, 2), (16, 6), (16, 7),
+)
+T16_SETTING_TRANSLATION_KEYS: dict[tuple[int, int], str] = {
+    (1, 7): "auto_backwash",
+    (1, 9): "auto_dry_switch",
+    (1, 4): "auto_mix_detergent",
+    (16, 6): "custom_switch",
+    (16, 7): "t16_cleaning_mode",
+    (16, 1): "t16_suction",
+    (16, 2): "t16_water_level",
+    (1, 10): "t16_drying_mode",
+    (1, 67): "t16_detergent_ratio",
+    (1, 77): "t16_schedule",
+    (1, 17): "t16_voice_language",
+    (1, 76): "t16_schedule_time",
+    (1, 14): "h15_volume",
+}
+T16_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
+    (16, 7): {1: "eco", 8: "wood_floor", 4: "personalized"},
+    (16, 1): {1: "gentle", 2: "standard", 3: "strong"},
+    (16, 2): {2: "standard", 3: "high"},
+    (1, 10): {1: "high_speed", 3: "super_speed"},
+    (1, 67): {2: "intelligent", 4: "high", 5: "normal", 6: "gentle"},
+    (1, 77): {
+        0: "off",
+        10000000: "once",
+        1111111: "whole_week",
+        11111: "weekday",
+        1100000: "weekends",
+    },
+    (1, 17): {
+        2: "english",
+        3: "german",
+        4: "french",
+        6: "italian",
+        7: "spanish",
+        16: "dutch",
+        17: "portuguese",
+    },
+}
+T16_BUTTON_TRANSLATION_KEYS: dict[str, str] = {
+    "resume_self_clean": "t16_resume_self_clean",
+    "reset_front_brush": "t16_reset_front_brush",
+    "reset_back_brush": "t16_reset_back_brush",
+    "reset_filter": "t16_reset_filter",
+}
+T16_ALERT_TRANSLATION_KEYS: dict[str, str] = {
+    "h15_warn_0_1": "clean_water_empty",
+    "h15_warn_1_1": "detergent_empty",
+    "h15_warn_2_3": "needs_self_clean",
+    "h15_warn_4_1": "t16_brush_worn",
+    "h15_warn_6_1": "t16_filter_worn",
+    "h15_warn_7_1": "t16_detergent_replace",
+    "h15_warn_8_1": "dirty_tank_not_clean",
+    "h15_error_11_1": "dirty_tank_missing",
+    "h15_error_12_1": "dirty_tank_full",
+    "h15_error_28_1": "t16_dirty_tank_blocked",
+}
+T16_SENSOR_TRANSLATION_KEYS: dict[tuple[int, int], str] = {
+    (3, 1): "battery",
+    (1, 28): "t16_work_state",
+    (1, 29): "t16_self_clean_progress",
+    (1, 30): "t16_self_dry_progress",
+    (1, 53): "total_time",
+    (1, 54): "total_clean_count",
+    (1, 55): "start_time",
+    (1, 56): "total_time_self_dry",
+    (1, 57): "total_time_self_clean",
+    (4, 1): "warn",
+    (4, 2): "error",
+    (4, 6): "t16_dirty_tank_status",
+    (6, 7): "front_brush_left",
+    (7, 7): "t16_back_brush_left",
+    (19, 3): "filter_left",
+}
+T16_WORK_STATE_KEYS: dict[int, str] = {
+    1: "mopping", 2: "offline", 3: "standby", 4: "charging",
+    5: "self_cleaning", 6: "drying", 7: "sleeping", 8: "vacuuming",
+    9: "adding_water", 10: "mopping_paused", 11: "self_cleaning_paused",
+    12: "drying_paused", 13: "ota_updating", 14: "voice_upgrading",
+    15: "charging_complete", 16: "mopping", 17: "mopping", 18: "mopping",
+    19: "mopping", 20: "mopping", 21: "mopping", 22: "mopping",
+    23: "drying", 24: "drying", 25: "drying", 26: "self_cleaning",
+    27: "self_cleaning", 28: "self_cleaning", 29: "vacuuming_paused",
+    30: "self_cleaning_paused", 31: "self_cleaning_paused", 32: "drying",
+    33: "drying", 34: "smart_drying", 35: "moisture_protection",
+    36: "smart_rewash", 37: "self_cleaning_paused", 40: "mopping",
+    41: "mopping", 42: "hot_self_cleaning", 43: "self_cleaning_paused",
+    47: "mopping", 49: "steam_self_cleaning", 50: "self_cleaning_paused",
+    51: "mopping", 52: "mopping",
+}
+T16_WORK_STATE_OPTIONS: tuple[str, ...] = tuple(
+    dict.fromkeys((*T16_WORK_STATE_KEYS.values(), "other"))
+)
+T16_DIRTY_TANK_STATUS_KEYS: dict[int, str] = {0: "normal", 81: "full"}
+T16_DIRTY_TANK_STATUS_OPTIONS: tuple[str, ...] = ("normal", "full", "other")
 H15_PROPERTY_META[(1, 28)]["name"] = "Work state"
 H15_PROPERTY_META[(1, 6)].update(name="Altitude setting raw", confidence="plugin", value_map={0: "Standard altitude", 1: "High altitude"}, note="DeviceLocationPage writes PropHighLevelMode based on selected city ASL. w2449e holdPluginEnableLocation=false; not a user cleaning-mode selector.")
 H15_PROPERTY_META[(4, 6)].update(name="Dirty water tank status", confidence="confirmed", value_map={0: "Normal", 81: "Full"}, note="H15-only live comparison: raw 81 coincided with the app's Used water tank is full alert and error bit 4096; the 2026-10-08 export after the alert cleared returned raw 0. Other raw values remain unknown; this is a state, not a percentage.")
@@ -1594,6 +1824,8 @@ H15_WORK_STATE_APP_TEXT: dict[int, str] = {
     35: "Smart moisture protection in progress", 36: "Smart re-wash in progress",
     37: "Self-cleaning paused", 40: "Mop in progress", 41: "Mop in progress",
     42: "Hot wash self-cleaning in progress", 43: "Hot wash self-cleaning paused",
+    47: "Mop in progress", 49: "Self-cleaning with steam in progress",
+    50: "Self-cleaning paused", 51: "Mop in progress", 52: "Mop in progress",
 }
 H15_PROPERTY_META[(1, 28)]["value_map"] = dict(H15_WORK_STATE_APP_TEXT)
 H15_PROPERTY_META[(1, 28)]["note"] = "Display text from Dreamehome StatusUtil.getStatusText (w2449e). Internal WorkMode name is exposed as the vacuum work_mode attribute."

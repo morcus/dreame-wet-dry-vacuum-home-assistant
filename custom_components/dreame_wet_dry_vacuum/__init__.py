@@ -16,6 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
+    ALERT_BINARY_SENSORS,
     CONF_COUNTRY,
     CONF_DEVICE_ID,
     CONF_PROFILE,
@@ -25,12 +26,19 @@ from .const import (
     H15_PRIMARY_ALERT_KEYS,
     H15_PRIMARY_SELECT_KEYS,
     H15_SELECT_SETTINGS,
+    KNOWN_BINARY_PROPS,
+    KNOWN_BUTTON_PROPS,
+    KNOWN_MQTT_PROPS,
+    KNOWN_NUMBER_PROPS,
+    KNOWN_SELECT_PROPS,
+    KNOWN_SWITCH_PROPS,
+    KNOWN_TIME_PROPS,
     LEGACY_COUNTRY,
     PROFILE_SCHEMA_KEY,
     h15_sensor_is_optional,
 )
 from .coordinator import DreameWetDryCoordinator
-from .models import H14_PRO, MODEL_PROFILES, get_profile
+from .models import GENERIC, H14_PRO, get_profile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +46,8 @@ _H15_ENTITY_SCHEMA_KEY = "_h15_entity_schema"
 _H15_ENTITY_SCHEMA_VERSION = 2
 _H15_CONTROLS_SCHEMA_KEY = "_h15_controls_schema"
 _H14_LAYOUT_SCHEMA_KEY = "_h14_layout_schema"
+_T16_ENTITY_SCHEMA_KEY = "_t16_entity_schema"
+_T16_ENTITY_SCHEMA_VERSION = 1
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
 _H15_MAPPING_BUTTON_REMOVED_KEY = "_h15_mapping_button_removed"
 
@@ -126,10 +136,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     # working controls; new installs start in read-only generic mode.
     if not entry.data.get(PROFILE_SCHEMA_KEY):
         new_data = {**entry.data, PROFILE_SCHEMA_KEY: 1}
-        if (
-            str(model or "").lower() not in MODEL_PROFILES
-            and CONF_PROFILE not in entry.options
-        ):
+        detected = get_profile(model)
+        if detected == GENERIC and CONF_PROFILE not in entry.options:
             hass.config_entries.async_update_entry(
                 entry,
                 data=new_data,
@@ -316,6 +324,49 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
             removed_count,
             disabled_count,
         )
+
+    # One-time T16 Pro Heat cleanup when upgrading an existing entry that
+    # previously ran in read-only generic (or inherited H14) mode.
+    if (
+        coordinator.is_t16_pro_heat
+        and entry.data.get(_T16_ENTITY_SCHEMA_KEY, 0) < _T16_ENTITY_SCHEMA_VERSION
+    ):
+        registry = er.async_get(hass)
+        did = coordinator.device_id
+        stale_t16: set[tuple[str, str]] = {
+            *(("sensor", f"{did}_{s}.{p}") for s, p in KNOWN_MQTT_PROPS),
+            *(
+                ("sensor", f"{did}_{suffix}")
+                for suffix in _H14_REMOVED_SENSORS
+                if suffix != "consumable_back_brush"
+            ),
+            *(
+                ("binary_sensor", f"{did}_{m['key']}")
+                for m in (*KNOWN_BINARY_PROPS.values(), *ALERT_BINARY_SENSORS)
+            ),
+            *(("switch", f"{did}_{m['key']}") for m in KNOWN_SWITCH_PROPS.values()),
+            *(("number", f"{did}_{m['key']}") for m in KNOWN_NUMBER_PROPS.values()),
+            *(("number", f"{did}_{suffix}") for suffix in _H14_REMOVED_NUMBERS),
+            *(("select", f"{did}_{m['key']}") for m in KNOWN_SELECT_PROPS.values()),
+            *(("button", f"{did}_{m['key']}") for m in KNOWN_BUTTON_PROPS.values()),
+            *(("time", f"{did}_{m['key']}") for m in KNOWN_TIME_PROPS.values()),
+        }
+        removed_t16 = 0
+        for entity_entry in list(
+            er.async_entries_for_config_entry(registry, entry.entry_id)
+        ):
+            if (entity_entry.domain, entity_entry.unique_id) in stale_t16:
+                registry.async_remove(entity_entry.entity_id)
+                removed_t16 += 1
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, _T16_ENTITY_SCHEMA_KEY: _T16_ENTITY_SCHEMA_VERSION},
+        )
+        if removed_t16:
+            _LOGGER.info(
+                "Cleaned up T16 Pro Heat entity registry: removed %d legacy entities",
+                removed_t16,
+            )
 
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, profile.platforms)

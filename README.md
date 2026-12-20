@@ -17,6 +17,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 | **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
+| **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
 
 The model is detected automatically. Other models start in **read-only** mode, so the integration never sends untested commands to a vacuum it does not know.
@@ -81,6 +82,21 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 - **Start self-cleaning** is available when the vacuum is online, charging or fully charged on its station, and the reported tank status is clear.
 
 Before starting, fill the clean water tank and empty and refit the dirty water tank. The vacuum may only report a full tank after the cycle starts. The button waits for sustained self-cleaning activity and reports a pause or full tank. After emptying the tank, it can take a few minutes for the alert to clear. See the [H15 Mix manual](https://global.dreametech.com/pages/h15-mix-user-manual-1).
+
+</details>
+
+<details>
+<summary><strong>T16 Pro Heat</strong></summary>
+
+Controls are named as in the Dreamehome app and verified on `dreame.hold.w2625l`.
+
+- **Mopping & detergent:** custom cleaning enabled, cleaning mode (Eco Mode, Wood Floor Care Mode, Personalized Mode), suction (Gentle, Standard, Strong), water level (Standard, High), auto detergent mixing, cleaning solution ratio (Intelligent, High, Normal, Gentle).
+- **Washing and drying:** self-cleaning and drying switches (start/stop, including stopping a paused cycle), resume self-cleaning button, drying mode (High-Speed / Super-Speed), return to automatic wash & dry, auto roller brush drying, the wash & dry schedule (`HH:MM` time picker, repeat and weekday switches).
+- **Device:** voice volume, voice language pack, firmware version (read-only update entity).
+- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning.
+- **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; dirty water tank status; warnings and errors, with a single deduplicated alert binary sensor for each common one.
+
+The last known app settings are cached across Home Assistant restarts until the vacuum reports them again.
 
 </details>
 

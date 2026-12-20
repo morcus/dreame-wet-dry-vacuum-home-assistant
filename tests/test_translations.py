@@ -9,6 +9,7 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     ALERT_BINARY_SENSORS,
     CONSUMABLE_SENSORS,
     H15_MIX_STATUS,
+    H15_SCHEDULE_DAYS,
     KNOWN_BINARY_PROPS,
     KNOWN_BUTTON_PROPS,
     KNOWN_MQTT_PROPS,
@@ -16,6 +17,13 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     KNOWN_SELECT_PROPS,
     KNOWN_SWITCH_PROPS,
     KNOWN_TIME_PROPS,
+    T16_ALERT_TRANSLATION_KEYS,
+    T16_BUTTON_TRANSLATION_KEYS,
+    T16_DIRTY_TANK_STATUS_OPTIONS,
+    T16_SELECT_OPTIONS,
+    T16_SENSOR_TRANSLATION_KEYS,
+    T16_SETTING_TRANSLATION_KEYS,
+    T16_WORK_STATE_OPTIONS,
 )
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry_vacuum"
@@ -25,15 +33,29 @@ EXPECTED: dict[str, set[str]] = {
     "sensor": {m["key"] for m in KNOWN_MQTT_PROPS.values()}
     | {"h15_mix_status"}
     | {f"consumable_{m['key']}" for m in CONSUMABLE_SENSORS}
-    | {f"consumable_{m['key']}_percent" for m in CONSUMABLE_SENSORS},
+    | {f"consumable_{m['key']}_percent" for m in CONSUMABLE_SENSORS}
+    | set(T16_SENSOR_TRANSLATION_KEYS.values())
+    | {
+        "t16_clean_time_today",
+        "t16_clean_time_week",
+        "t16_clean_time_month",
+        "t16_clean_sessions_week",
+        "t16_mapping_changes",
+    },
     "binary_sensor": {"online", "charging"}
     | {m["key"] for m in KNOWN_BINARY_PROPS.values()}
-    | {m["key"] for m in ALERT_BINARY_SENSORS},
-    "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()},
+    | {m["key"] for m in ALERT_BINARY_SENSORS}
+    | set(T16_ALERT_TRANSLATION_KEYS.values()),
+    "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()}
+    | {"t16_self_cleaning", "t16_drying"}
+    | {f"t16_schedule_day_{day}" for day in H15_SCHEDULE_DAYS},
     "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()} | {"h15_volume"},
-    "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()},
-    "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()},
-    "time": {m["key"] for m in KNOWN_TIME_PROPS.values()},
+    "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()}
+    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_SELECT_OPTIONS},
+    "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()}
+    | set(T16_BUTTON_TRANSLATION_KEYS.values()),
+    "time": {m["key"] for m in KNOWN_TIME_PROPS.values()} | {"t16_schedule_time"},
+    "update": {"t16_firmware"},
 }
 
 TRANSLATION_FILES = [
@@ -99,13 +121,24 @@ def test_no_orphan_translation_keys(path: Path):
 
 
 # {(platform, translation_key): option keys} for entities with translated states
-EXPECTED_STATES: dict[tuple[str, str], set[str]] = {
-    ("select", m["key"]): set(m["options"].values()) for m in KNOWN_SELECT_PROPS.values()
-} | {
-    ("sensor", m["key"]): set(m["options"].values())
-    for m in KNOWN_MQTT_PROPS.values()
-    if "options" in m
-} | {("sensor", "h15_mix_status"): set(H15_MIX_STATUS.values())}
+EXPECTED_STATES: dict[tuple[str, str], set[str]] = (
+    {("select", m["key"]): set(m["options"].values()) for m in KNOWN_SELECT_PROPS.values()}
+    | {
+        ("select", T16_SETTING_TRANSLATION_KEYS[k]): set(opts.values())
+        | ({"custom_weekdays"} if k == (1, 77) else set())
+        for k, opts in T16_SELECT_OPTIONS.items()
+    }
+    | {
+        ("sensor", m["key"]): set(m["options"].values())
+        for m in KNOWN_MQTT_PROPS.values()
+        if "options" in m
+    }
+    | {
+        ("sensor", "h15_mix_status"): set(H15_MIX_STATUS.values()),
+        ("sensor", "t16_work_state"): set(T16_WORK_STATE_OPTIONS),
+        ("sensor", "t16_dirty_tank_status"): set(T16_DIRTY_TANK_STATUS_OPTIONS),
+    }
+)
 
 
 @pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)

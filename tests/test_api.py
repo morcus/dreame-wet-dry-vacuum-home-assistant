@@ -267,6 +267,35 @@ class TestAuthedRequests:
         assert run(api.set_property("did", 23, 1, 1))
         assert calls[-1] == [{"did": "did", "siid": 23, "piid": 1, "value": 1}]
 
+    def test_set_h15_properties_rejected_row_never_logs_did(self, caplog):
+        def handler(url, kwargs):
+            if "oauth/token" in url:
+                return FakeResponse(200, TOKEN_OK)
+            return FakeResponse(
+                200,
+                {
+                    "code": 0,
+                    "data": {
+                        "code": 0,
+                        "result": [
+                            {
+                                "did": "secret-device-did-999",
+                                "siid": 16,
+                                "piid": 1,
+                                "code": -4004,
+                                "value": -1,
+                            }
+                        ],
+                    },
+                },
+            )
+
+        api = DreameAPI("u", "p", country="IL", session=FakeSession(handler))
+        with caplog.at_level("WARNING"):
+            assert run(api.set_h15_properties("secret-device-did-999", {(16, 1): 1})) is False
+        assert "secret-device-did-999" not in caplog.text
+        assert "siid=16, piid=1, code=-4004" in caplog.text
+
     def test_get_properties_normalizes_server_string_values_and_ids(self):
         def handler(url, kw):
             if "oauth/token" in url:

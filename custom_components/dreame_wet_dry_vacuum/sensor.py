@@ -30,6 +30,13 @@ from .const import (
     H15_SCHEDULE_DAYS,
     H15_WARN_FIELDS,
     KNOWN_MQTT_PROPS,
+    T16_CLEANING_MODE_MAP,
+    T16_DETERGENT_MODE_MAP,
+    T16_DIRTY_TANK_STATUS_KEYS,
+    T16_DIRTY_TANK_STATUS_OPTIONS,
+    T16_SENSOR_TRANSLATION_KEYS,
+    T16_WORK_STATE_KEYS,
+    T16_WORK_STATE_OPTIONS,
     WARN_DECODE,
     decode_field_alerts,
     decode_h15_alerts,
@@ -75,7 +82,7 @@ async def async_setup_entry(
     """Set up sensor entities."""
     coordinator: DreameWetDryCoordinator = entry.runtime_data
 
-    if coordinator.is_h15_pro_heat:
+    if coordinator.is_pro_heat:
         _setup_h15_sensors(coordinator, async_add_entities)
         return
 
@@ -177,8 +184,9 @@ def _setup_h15_sensors(
                           for percentage in (False, True))])
 
     _LOGGER.info(
-        "Created %d H15 Pro Heat property sensors for model=%s",
+        "Created %d %s property sensors for model=%s",
         len(added),
+        coordinator.profile.name,
         coordinator.model,
     )
 
@@ -198,7 +206,10 @@ class DreameH15CleanTimeSensor(CoordinatorEntity[DreameWetDryCoordinator], Senso
     def __init__(self, coordinator: DreameWetDryCoordinator, period: str) -> None:
         super().__init__(coordinator)
         self._period = period
-        self._attr_name = _CLEAN_PERIOD_NAMES[period]
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = f"t16_clean_time_{period}"
+        else:
+            self._attr_name = _CLEAN_PERIOD_NAMES[period]
         self._attr_unique_id = f"{coordinator.device_id}_h15_clean_time_{period}"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -230,12 +241,15 @@ class DreameH15CleanSessionsSensor(CoordinatorEntity[DreameWetDryCoordinator], S
     """Number of floor-cleaning sessions in the last 7 days."""
 
     _attr_has_entity_name = True
-    _attr_name = "Cleaning sessions (7 days)"
     _attr_icon = "mdi:counter"
     _attr_native_unit_of_measurement = "sessions"
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "t16_clean_sessions_week"
+        else:
+            self._attr_name = "Cleaning sessions (7 days)"
         self._attr_unique_id = f"{coordinator.device_id}_h15_clean_sessions_week"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -259,12 +273,15 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
     """Start time of the most recent floor-cleaning session."""
 
     _attr_has_entity_name = True
-    _attr_name = "Last cleaning"
     _attr_icon = "mdi:history"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "last_clean_time"
+        else:
+            self._attr_name = "Last cleaning"
         self._attr_unique_id = f"{coordinator.device_id}_h15_last_session"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -274,6 +291,10 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
 
     @property
     def available(self) -> bool:
+        if getattr(self.coordinator, "is_t16_pro_heat", False):
+            return super().available and "sessions" in (
+                self.coordinator.h15_clean_stats or {}
+            )
         return super().available and self._last() is not None
 
     @property
@@ -294,13 +315,16 @@ class DreameH15MappingChangesSensor(
 
     _attr_has_entity_name = True
     _attr_entity_registry_enabled_default = False
-    _attr_name = "Mapping changes"
     _attr_icon = "mdi:compare"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
+        if getattr(coordinator, "is_t16_pro_heat", False):
+            self._attr_translation_key = "t16_mapping_changes"
+        else:
+            self._attr_name = "Mapping changes"
         self._attr_unique_id = f"{coordinator.device_id}_h15_mapping_changes"
         self._attr_device_info = build_device_info(coordinator)
 
@@ -346,7 +370,17 @@ class DreameH15PropertySensor(
         self._attr_unique_id = (
             f"{coordinator.device_id}_h15_property_{key[0]}_{key[1]}"
         )
-        self._attr_name = self._meta.get("name", f"Raw {self._data_key}")
+        is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False))
+        if is_t16 and key in T16_SENSOR_TRANSLATION_KEYS:
+            self._attr_translation_key = T16_SENSOR_TRANSLATION_KEYS[key]
+            if key == (1, 28):
+                self._attr_device_class = SensorDeviceClass.ENUM
+                self._attr_options = list(T16_WORK_STATE_OPTIONS)
+            elif key == (4, 6):
+                self._attr_device_class = SensorDeviceClass.ENUM
+                self._attr_options = list(T16_DIRTY_TANK_STATUS_OPTIONS)
+        else:
+            self._attr_name = self._meta.get("name", f"Raw {self._data_key}")
         self._attr_icon = self._meta.get("icon", "mdi:code-tags")
         self._attr_device_info = build_device_info(coordinator)
 
@@ -404,7 +438,25 @@ class DreameH15PropertySensor(
             except (ValueError, TypeError):
                 return f"Unknown ({raw})"
 
-        value_map = self._meta.get("value_map")
+        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        if is_t16 and self._key in {(1, 28), (4, 6)}:
+            try:
+                numeric = int(raw)
+            except (TypeError, ValueError):
+                return "other"
+            enum_map = (
+                T16_WORK_STATE_KEYS
+                if self._key == (1, 28)
+                else T16_DIRTY_TANK_STATUS_KEYS
+            )
+            return enum_map.get(numeric, "other")
+        value_map = (
+            T16_DETERGENT_MODE_MAP
+            if is_t16 and self._key == (1, 67)
+            else T16_CLEANING_MODE_MAP
+            if is_t16 and self._key == (16, 7)
+            else self._meta.get("value_map")
+        )
         if isinstance(value_map, dict):
             try:
                 numeric = int(raw)
@@ -435,12 +487,23 @@ class DreameH15PropertySensor(
         if self._meta.get("decoder") in {"warnings", "errors"}:
             fields = H15_WARN_FIELDS if self._key == (4, 1) else H15_ERROR_FIELDS
             attrs["active_alerts"] = decode_h15_alerts(raw, fields)
-            attrs["mapping_source"] = "Dreamehome warnVersion=2 (w2449e)"
+            attrs["mapping_source"] = (
+                "Dreamehome warnVersion=2"
+                if getattr(self.coordinator, "is_t16_pro_heat", False)
+                else "Dreamehome warnVersion=2 (w2449e)"
+            )
 
         if note := self._meta.get("note"):
             attrs["mapping_note"] = note
 
-        value_map = self._meta.get("value_map")
+        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        value_map = (
+            T16_DETERGENT_MODE_MAP
+            if is_t16 and self._key == (1, 67)
+            else T16_CLEANING_MODE_MAP
+            if is_t16 and self._key == (16, 7)
+            else self._meta.get("value_map")
+        )
         if isinstance(value_map, dict):
             attrs["known_values"] = {
                 str(key): value for key, value in value_map.items()
@@ -590,15 +653,15 @@ class DreameWetDryConsumableSensor(
 
     def __init__(self, coordinator: DreameWetDryCoordinator, meta: dict, *, percentage: bool = False) -> None:
         super().__init__(coordinator)
-        self._percentage = percentage and coordinator.is_h15_pro_heat
+        self._percentage = percentage and coordinator.is_pro_heat
         self._left_key = meta["left"]
         self._max_key = meta["max"]
-        # H15 does not report maximum life (6.6 / 19.2) in the cloud cache.
+        # H15 / T16 do not report maximum life (6.6 / 19.2) in the cloud cache.
         # Dreame rates the roller brush and filter at 60 h (3600 min); use that
         # documented default so percentages work. A device-reported maximum,
         # when available, still takes precedence below.
         self._full_life_min = meta["full_life_min"]
-        if coordinator.is_h15_pro_heat:
+        if coordinator.is_pro_heat:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if self._percentage:
             self._attr_native_unit_of_measurement = "%"
@@ -613,7 +676,7 @@ class DreameWetDryConsumableSensor(
     def _left_minutes(self) -> int | None:
         try:
             value = int(self.coordinator.data.get(self._left_key))
-            return None if self.coordinator.is_h15_pro_heat and value < 0 else value
+            return None if self.coordinator.is_pro_heat and value < 0 else value
         except (ValueError, TypeError):
             return None
 
@@ -645,16 +708,16 @@ class DreameWetDryConsumableSensor(
             "full_life_hours": round(full / 60, 1),
             "full_life_source": "device" if from_device else "default (60 h)",
         }
-        if full <= 0 and self.coordinator.is_h15_pro_heat:
+        if full <= 0 and self.coordinator.is_pro_heat:
             attrs.pop("full_life_hours")
         if full > 0:
-            # H15: same float expression as Dreamehome MaterialPage
+            # H15 / T16: same float expression as Dreamehome MaterialPage
             # (parseInt(left / max * 100)), so the value always equals the app.
             attrs["percent_remaining"] = max(
-                0, min(100, int(left / full * 100) if self.coordinator.is_h15_pro_heat
+                0, min(100, int(left / full * 100) if self.coordinator.is_pro_heat
                        else round(left / full * 100))
             )
-            if self.coordinator.is_h15_pro_heat:
+            if self.coordinator.is_pro_heat:
                 # Intentional IEEE-754 float parity with the Dreamehome JS app
                 # (do not simplify to left // 60; tested against 174 app samples).
                 attrs["hours_remaining_app"] = int(left / full * full / 60)
