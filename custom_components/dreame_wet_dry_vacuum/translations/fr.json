@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "Générique (lecture seule)"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "État"
+      },
+      "h15_mix_status": {
+        "name": "État",
+        "state": {
+          "mopping": "Lavage du sol",
+          "drying": "Séchage",
+          "hot_water_self_cleaning": "Autonettoyage à l'eau chaude",
+          "self_cleaning_paused": "Autonettoyage en pause",
+          "offline": "Hors ligne",
+          "standby": "En attente",
+          "charging": "En charge",
+          "self_cleaning": "Autonettoyage",
+          "sleeping": "En veille",
+          "vacuuming": "Aspiration",
+          "add_clean_water": "Ajouter de l'eau propre",
+          "mopping_paused": "Lavage du sol en pause",
+          "drying_paused": "Séchage en pause",
+          "updating": "Mise à jour",
+          "updating_voice_package": "Mise à jour du pack vocal",
+          "charged": "Charge complète",
+          "vacuuming_paused": "Aspiration en pause",
+          "carpet_spot_cleaning": "Détachage de tapis",
+          "carpet_spot_cleaning_paused": "Détachage de tapis en pause"
+        }
       },
       "total_clean_count": {
         "name": "Nombre total de nettoyages"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "Micrologiciel"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "Videz le bac d'eau sale avant l'autonettoyage."
+    },
+    "h15_mix_not_ready": {
+      "message": "Vérifiez que l'aspirateur est en ligne et en charge sur sa station."
+    },
+    "h15_mix_rejected": {
+      "message": "L'aspirateur a refusé la commande d'autonettoyage."
+    },
+    "h15_mix_paused": {
+      "message": "L'autonettoyage est en pause. Vérifiez l'aspirateur."
+    },
+    "h15_mix_unconfirmed": {
+      "message": "L'aspirateur n'a pas confirmé l'autonettoyage. Vérifiez son état avant de réessayer."
     }
   }
 }

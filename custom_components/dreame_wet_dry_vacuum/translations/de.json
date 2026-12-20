@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "Generisch (schreibgeschützt)"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "Status"
+      },
+      "h15_mix_status": {
+        "name": "Status",
+        "state": {
+          "mopping": "Wischen",
+          "drying": "Trocknen",
+          "hot_water_self_cleaning": "Heißwasser-Selbstreinigung",
+          "self_cleaning_paused": "Selbstreinigung pausiert",
+          "offline": "Offline",
+          "standby": "Bereit",
+          "charging": "Laden",
+          "self_cleaning": "Selbstreinigung",
+          "sleeping": "Ruhemodus",
+          "vacuuming": "Saugen",
+          "add_clean_water": "Frischwasser nachfüllen",
+          "mopping_paused": "Wischen pausiert",
+          "drying_paused": "Trocknung pausiert",
+          "updating": "Aktualisierung",
+          "updating_voice_package": "Sprachpaket wird aktualisiert",
+          "charged": "Vollständig geladen",
+          "vacuuming_paused": "Saugen pausiert",
+          "carpet_spot_cleaning": "Teppichfleckenreinigung",
+          "carpet_spot_cleaning_paused": "Teppichfleckenreinigung pausiert"
+        }
       },
       "total_clean_count": {
         "name": "Reinigungen gesamt"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "Firmware"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "Leere vor der Selbstreinigung den Schmutzwassertank."
+    },
+    "h15_mix_not_ready": {
+      "message": "Prüfe, ob der Sauger online ist und an der Station lädt."
+    },
+    "h15_mix_rejected": {
+      "message": "Der Sauger hat den Befehl zur Selbstreinigung abgelehnt."
+    },
+    "h15_mix_paused": {
+      "message": "Die Selbstreinigung wurde pausiert. Prüfe den Sauger."
+    },
+    "h15_mix_unconfirmed": {
+      "message": "Der Sauger hat die Selbstreinigung nicht bestätigt. Prüfe seinen Status, bevor du es erneut versuchst."
     }
   }
 }

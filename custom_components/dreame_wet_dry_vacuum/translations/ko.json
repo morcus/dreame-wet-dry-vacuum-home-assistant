@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "일반 (읽기 전용)"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "상태"
+      },
+      "h15_mix_status": {
+        "name": "상태",
+        "state": {
+          "mopping": "물걸레 청소 중",
+          "drying": "건조 중",
+          "hot_water_self_cleaning": "온수 자동 세척 중",
+          "self_cleaning_paused": "자동 세척 일시 정지",
+          "offline": "오프라인",
+          "standby": "대기 중",
+          "charging": "충전 중",
+          "self_cleaning": "자동 세척 중",
+          "sleeping": "절전 모드",
+          "vacuuming": "먼지 흡입 중",
+          "add_clean_water": "깨끗한 물을 보충하세요",
+          "mopping_paused": "물걸레 청소 일시 정지",
+          "drying_paused": "건조 일시 정지",
+          "updating": "업데이트 중",
+          "updating_voice_package": "음성 팩 업데이트 중",
+          "charged": "충전 완료",
+          "vacuuming_paused": "먼지 흡입 일시 정지",
+          "carpet_spot_cleaning": "카펫 얼룩 제거 중",
+          "carpet_spot_cleaning_paused": "카펫 얼룩 제거 일시 정지"
+        }
       },
       "total_clean_count": {
         "name": "총 청소 횟수"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "펌웨어"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "자동 세척 전에 오수통을 비우세요."
+    },
+    "h15_mix_not_ready": {
+      "message": "청소기가 온라인 상태이며 스테이션에서 충전 중인지 확인하세요."
+    },
+    "h15_mix_rejected": {
+      "message": "청소기가 자동 세척 명령을 거부했습니다."
+    },
+    "h15_mix_paused": {
+      "message": "자동 세척이 일시 정지되었습니다. 청소기를 확인하세요."
+    },
+    "h15_mix_unconfirmed": {
+      "message": "청소기의 자동 세척 시작 여부를 확인할 수 없습니다. 다시 시도하기 전에 청소기 상태를 확인하세요."
     }
   }
 }

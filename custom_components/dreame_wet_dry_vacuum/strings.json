@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "Generic (read-only)"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "Status"
+      },
+      "h15_mix_status": {
+        "name": "Status",
+        "state": {
+          "mopping": "Mopping",
+          "drying": "Drying",
+          "hot_water_self_cleaning": "Hot-water self-cleaning",
+          "self_cleaning_paused": "Self-cleaning paused",
+          "offline": "Offline",
+          "standby": "Standby",
+          "charging": "Charging",
+          "self_cleaning": "Self-cleaning",
+          "sleeping": "Sleeping",
+          "vacuuming": "Vacuuming",
+          "add_clean_water": "Add clean water",
+          "mopping_paused": "Mopping paused",
+          "drying_paused": "Drying paused",
+          "updating": "Updating",
+          "updating_voice_package": "Updating voice package",
+          "charged": "Fully charged",
+          "vacuuming_paused": "Vacuuming paused",
+          "carpet_spot_cleaning": "Carpet spot cleaning",
+          "carpet_spot_cleaning_paused": "Carpet spot cleaning paused"
+        }
       },
       "total_clean_count": {
         "name": "Total clean count"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "Firmware"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "Empty the dirty water tank before self-cleaning."
+    },
+    "h15_mix_not_ready": {
+      "message": "Check that the vacuum is online and charging on its station."
+    },
+    "h15_mix_rejected": {
+      "message": "The vacuum rejected the self-cleaning command."
+    },
+    "h15_mix_paused": {
+      "message": "Self-cleaning paused. Check the vacuum."
+    },
+    "h15_mix_unconfirmed": {
+      "message": "The vacuum did not confirm self-cleaning. Check its status before trying again."
     }
   }
 }

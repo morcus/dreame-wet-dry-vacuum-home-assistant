@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "通用（只读）"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "状态"
+      },
+      "h15_mix_status": {
+        "name": "状态",
+        "state": {
+          "mopping": "拖地中",
+          "drying": "烘干中",
+          "hot_water_self_cleaning": "热水自清洁中",
+          "self_cleaning_paused": "自清洁已暂停",
+          "offline": "离线",
+          "standby": "待机",
+          "charging": "充电中",
+          "self_cleaning": "自清洁中",
+          "sleeping": "休眠",
+          "vacuuming": "吸尘中",
+          "add_clean_water": "请添加清水",
+          "mopping_paused": "拖地已暂停",
+          "drying_paused": "烘干已暂停",
+          "updating": "更新中",
+          "updating_voice_package": "正在更新语音包",
+          "charged": "已充满电",
+          "vacuuming_paused": "吸尘已暂停",
+          "carpet_spot_cleaning": "地毯局部清洁中",
+          "carpet_spot_cleaning_paused": "地毯局部清洁已暂停"
+        }
       },
       "total_clean_count": {
         "name": "累计清洁次数"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "固件"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "请在自清洁前清空污水箱。"
+    },
+    "h15_mix_not_ready": {
+      "message": "请确认洗地机在线且正在基站上充电。"
+    },
+    "h15_mix_rejected": {
+      "message": "洗地机拒绝了自清洁指令。"
+    },
+    "h15_mix_paused": {
+      "message": "自清洁已暂停。请检查洗地机。"
+    },
+    "h15_mix_unconfirmed": {
+      "message": "洗地机未确认自清洁已启动。请检查设备状态后重试。"
     }
   }
 }

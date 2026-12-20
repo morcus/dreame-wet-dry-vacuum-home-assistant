@@ -12,6 +12,7 @@ from homeassistant.const import Platform
 from .const import (
     H14_DUAL_MODELS,
     H14_PRO_MODEL,
+    H15_MIX_MODELS,
     H15_PRO_HEAT_MODELS,
     T16_PRO_HEAT_MODEL,
 )
@@ -72,6 +73,14 @@ H15_PRO_HEAT = ModelProfile(
     ),
 )
 
+H15_MIX = ModelProfile(
+    key="h15_mix",
+    name="H15 Mix",
+    tested=True,
+    writable=True,
+    platforms=(Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON),
+)
+
 # T16 Pro Heat (dreame.hold.w2625l): verified against the Dreamehome app on EU
 # hardware (custom cleaning modes, 4-level detergent dosing, 95 °C wash & dry
 # base, native schedule time picker, CleanLog history).
@@ -96,13 +105,14 @@ GENERIC = ModelProfile(
 
 PROFILES_BY_KEY: dict[str, ModelProfile] = {
     profile.key: profile
-    for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, T16_PRO_HEAT, GENERIC)
+    for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, H15_MIX, T16_PRO_HEAT, GENERIC)
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
     H14_PRO_MODEL: H14_PRO,
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
+    **{model: H15_MIX for model in H15_MIX_MODELS},
     T16_PRO_HEAT_MODEL: T16_PRO_HEAT,
 }
 

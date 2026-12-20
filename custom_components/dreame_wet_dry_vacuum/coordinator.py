@@ -25,6 +25,8 @@ from .const import (
     H15_BUTTON_COMMANDS,
     H15_CONTROL_KEYS,
     H15_DRY_STATES,
+    H15_MIX_SENSOR_KEYS,
+    H15_MIX_STATUS,
     H15_TARGETED_KEYS,
     H15_WASH_PAUSED_STATES,
     H15_WASH_STATES,
@@ -68,6 +70,12 @@ _POLL_KEYS: list[str] = sorted(
     # H14 Pro, but the H14 Dual's back roller brush needs it).
     | {meta["left"] for meta in CONSUMABLE_SENSORS}
 )
+
+_H15_MIX_POLL_KEYS = {
+    f"{s}.{p}": (s, p)
+    for s, p in (*H15_MIX_SENSOR_KEYS, (4, 2), (6, 6), (19, 2))
+    if (s, p) not in MQTT_ONLY_KEYS
+}
 
 # Expanded H15 discovery.
 #
@@ -137,6 +145,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._is_h15 = self.profile.key == "h15_pro_heat"
         self._is_t16 = self.profile.key == "t16_pro_heat"
         self._is_pro_heat = self._is_h15 or self._is_t16
+        # Mix command confirmation needs fresh status and tank readings. MQTT
+        # messages received during a poll take precedence over the cloud cache.
+        self._mix_seen: set[tuple[int, int]] = set()
         self._h15_discovery_done = False
         self._h15_poll_keys: list[str] = []
 
@@ -188,6 +199,16 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_pro_heat(self) -> bool:
         """Return whether this coordinator uses the Pro Heat (H15 / T16) engine."""
         return self._is_pro_heat
+
+    @property
+    def is_h15_mix(self) -> bool:
+        """Return whether this entry uses the H15 Mix profile."""
+        return self.profile.key == "h15_mix"
+
+    @property
+    def mix_state_fresh(self) -> bool:
+        """Both safety inputs have been observed since the last poll began."""
+        return {(2, 1), (4, 2)} <= self._mix_seen
 
     @property
     def is_generic(self) -> bool:
@@ -538,6 +559,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._mqtt_state_at[pair] = now
         new_keys = set(state) - set(self.props)
         self.props.update(state)
+        if self.is_h15_mix:
+            self._mix_seen.update(state)
         # Pushed by the device itself: newer than anything in the cloud cache.
         self._h14_trusted_keys.update(state)
         self.h15_app_defaults.difference_update(state)
@@ -628,7 +651,13 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
         # Never apply the inherited H14 status-group table to H15 / T16.
-        if not self._is_pro_heat:
+        if self.is_h15_mix:
+            for key in ("2.1", "4.2"):
+                if type(data.get(key)) is not int or data[key] < 0:
+                    data[key] = None
+            activity = H15_MIX_STATUS.get(data["2.1"])
+            data["status_group"] = "charging" if activity == "charged" else activity
+        elif not self._is_pro_heat:
             status = self.props.get((2, 1))
             if status is not None:
                 try:
@@ -1057,6 +1086,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Refresh cloud snapshot and cached properties."""
+        if self.is_h15_mix:
+            self._mix_seen.clear()
         if self._is_pro_heat and not self._h15_settings_restored:
             await self._async_restore_h15_settings()
         if self._is_pro_heat:
@@ -1099,6 +1130,16 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             if self._is_pro_heat:
                 await self._async_poll_h15_properties()
+            elif self.is_h15_mix:
+                values = await self.api.get_status_props(self.device_id, list(_H15_MIX_POLL_KEYS))
+                # Some responses only include activity in the device snapshot.
+                # Prefer the property and any live push received during this poll.
+                if snapshot:
+                    values = {"2.1": snapshot.get("status"), "3.1": snapshot.get("battery"), **values}
+                for key, pair in _H15_MIX_POLL_KEYS.items():
+                    if pair not in self._mix_seen and values.get(key) is not None:
+                        self.props[pair] = values[key]
+                        self._mix_seen.add(pair)
             else:
                 values = await self.api.get_status_props(self.device_id, _POLL_KEYS)
                 for key, value in values.items():

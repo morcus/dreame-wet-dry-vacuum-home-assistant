@@ -27,7 +27,10 @@ sys.modules.setdefault("custom_components.dreame_wet_dry_vacuum", _pkg)
 @pytest.fixture
 def component(monkeypatch):
     class HAError(Exception):
-        pass
+        def __init__(self, *args, translation_domain=None, translation_key=None):
+            super().__init__(*args)
+            self.translation_domain = translation_domain
+            self.translation_key = translation_key
 
     class Generic:
         def __class_getitem__(cls, item):

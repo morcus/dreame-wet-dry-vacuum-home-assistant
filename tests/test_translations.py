@@ -8,6 +8,7 @@ import pytest
 from custom_components.dreame_wet_dry_vacuum.const import (
     ALERT_BINARY_SENSORS,
     CONSUMABLE_SENSORS,
+    H15_MIX_STATUS,
     H15_SCHEDULE_DAYS,
     KNOWN_BINARY_PROPS,
     KNOWN_BUTTON_PROPS,
@@ -30,6 +31,7 @@ COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry
 # {platform: set of translation_keys the code will request}
 EXPECTED: dict[str, set[str]] = {
     "sensor": {m["key"] for m in KNOWN_MQTT_PROPS.values()}
+    | {"h15_mix_status"}
     | {f"consumable_{m['key']}" for m in CONSUMABLE_SENSORS}
     | {f"consumable_{m['key']}_percent" for m in CONSUMABLE_SENSORS}
     | set(T16_SENSOR_TRANSLATION_KEYS.values())
@@ -132,6 +134,7 @@ EXPECTED_STATES: dict[tuple[str, str], set[str]] = (
         if "options" in m
     }
     | {
+        ("sensor", "h15_mix_status"): set(H15_MIX_STATUS.values()),
         ("sensor", "t16_work_state"): set(T16_WORK_STATE_OPTIONS),
         ("sensor", "t16_dirty_tank_status"): set(T16_DIRTY_TANK_STATUS_OPTIONS),
     }

@@ -56,6 +56,9 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
         ("dreame.hold.w2449g", "h15_pro_heat"),
         ("DREAME.HOLD.W2449E", "h15_pro_heat"),
         ("DREAME.HOLD.W2449G", "h15_pro_heat"),
+        ("dreame.hold.w2506", "h15_mix"),
+        ("DREAME.HOLD.W2506F", "h15_mix"),
+        ("dreame.hold.w2506x", "generic"),
         ("dreame.hold.w2625l", "t16_pro_heat"),
         ("DREAME.HOLD.W2625L", "t16_pro_heat"),
         ("dreame.hold.w2625a", "generic"),
@@ -71,7 +74,8 @@ def test_get_profile_resolves_models(component, model, expected_key):
 
 
 @pytest.mark.parametrize(
-    "override", ["h14_pro", "h14_dual", "h15_pro_heat", "t16_pro_heat", "generic"]
+    "override",
+    ["h14_pro", "h14_dual", "h15_pro_heat", "h15_mix", "t16_pro_heat", "generic"],
 )
 def test_get_profile_override_wins_over_model(component, override):
     models = component["models"]
@@ -507,6 +511,7 @@ def test_migration_never_overwrites_existing_profile_option(component, monkeypat
         ("dreame.hold.w9999x", {}, "generic"),
         ("dreame.hold.w2306e", {}, "h14_pro"),
         ("dreame.hold.w2449e", {}, "h15_pro_heat"),
+        ("dreame.hold.w2506f", {}, "h15_mix"),
     ],
 )
 def test_unload_uses_profile_platforms_and_listener_reloads(
@@ -591,6 +596,7 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
         "h14_pro",
         "h14_dual",
         "h15_pro_heat",
+        "h15_mix",
         "t16_pro_heat",
         "generic",
     ]

@@ -20,6 +20,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "כללי (קריאה בלבד)"
       }
@@ -32,6 +33,30 @@
       }
     },
     "sensor": {
+      "h15_mix_status": {
+        "name": "מצב",
+        "state": {
+          "mopping": "שטיפת רצפה",
+          "drying": "ייבוש",
+          "hot_water_self_cleaning": "ניקוי עצמי במים חמים",
+          "self_cleaning_paused": "הניקוי העצמי מושהה",
+          "offline": "לא מקוון",
+          "standby": "בהמתנה",
+          "charging": "בטעינה",
+          "self_cleaning": "ניקוי עצמי",
+          "sleeping": "מצב שינה",
+          "vacuuming": "שאיבה",
+          "add_clean_water": "יש להוסיף מים נקיים",
+          "mopping_paused": "שטיפת הרצפה מושהית",
+          "drying_paused": "הייבוש מושהה",
+          "updating": "עדכון",
+          "updating_voice_package": "עדכון חבילת הקול",
+          "charged": "הטעינה הושלמה",
+          "vacuuming_paused": "השאיבה מושהית",
+          "carpet_spot_cleaning": "ניקוי כתמים בשטיח",
+          "carpet_spot_cleaning_paused": "ניקוי הכתמים בשטיח מושהה"
+        }
+      },
       "consumable_front_brush_percent": {
         "name": "יתרת מברשת גליל"
       },
@@ -41,6 +66,23 @@
       "consumable_filter_percent": {
         "name": "יתרת פילטר"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "יש לרוקן את מכל המים המלוכלכים לפני הניקוי העצמי."
+    },
+    "h15_mix_not_ready": {
+      "message": "יש לוודא שהשואב מחובר לרשת ונטען בתחנה."
+    },
+    "h15_mix_rejected": {
+      "message": "השואב דחה את פקודת הניקוי העצמי."
+    },
+    "h15_mix_paused": {
+      "message": "הניקוי העצמי מושהה. יש לבדוק את השואב."
+    },
+    "h15_mix_unconfirmed": {
+      "message": "השואב לא אישר שהניקוי העצמי התחיל. יש לבדוק את מצבו לפני ניסיון נוסף."
     }
   }
 }

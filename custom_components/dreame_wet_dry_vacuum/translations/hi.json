@@ -57,6 +57,7 @@
         "h14_pro": "H14 Pro",
         "h14_dual": "H14 Dual",
         "h15_pro_heat": "H15 Pro Heat",
+        "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
         "generic": "जेनेरिक (केवल पढ़ने योग्य)"
       }
@@ -118,6 +119,30 @@
       },
       "status": {
         "name": "स्थिति"
+      },
+      "h15_mix_status": {
+        "name": "स्थिति",
+        "state": {
+          "mopping": "पोछा लग रहा है",
+          "drying": "सुखाया जा रहा है",
+          "hot_water_self_cleaning": "गर्म पानी से स्व-सफ़ाई",
+          "self_cleaning_paused": "स्व-सफ़ाई रुकी हुई है",
+          "offline": "ऑफ़लाइन",
+          "standby": "स्टैंडबाय",
+          "charging": "चार्ज हो रहा है",
+          "self_cleaning": "स्व-सफ़ाई",
+          "sleeping": "स्लीप मोड",
+          "vacuuming": "वैक्यूम से सफ़ाई",
+          "add_clean_water": "साफ़ पानी भरें",
+          "mopping_paused": "पोछा लगाना रुका हुआ है",
+          "drying_paused": "सुखाने की प्रक्रिया रुकी हुई है",
+          "updating": "अपडेट हो रहा है",
+          "updating_voice_package": "वॉइस पैक अपडेट हो रहा है",
+          "charged": "पूरी तरह चार्ज",
+          "vacuuming_paused": "वैक्यूम से सफ़ाई रुकी हुई है",
+          "carpet_spot_cleaning": "कालीन के दाग़ हटाए जा रहे हैं",
+          "carpet_spot_cleaning_paused": "कालीन के दाग़ हटाने की प्रक्रिया रुकी हुई है"
+        }
       },
       "total_clean_count": {
         "name": "कुल सफ़ाई की संख्या"
@@ -433,6 +458,23 @@
       "t16_firmware": {
         "name": "फ़र्मवेयर"
       }
+    }
+  },
+  "exceptions": {
+    "h15_mix_tank_full": {
+      "message": "स्व-सफ़ाई से पहले गंदे पानी की टंकी खाली करें।"
+    },
+    "h15_mix_not_ready": {
+      "message": "जाँचें कि वैक्यूम ऑनलाइन है और अपने स्टेशन पर चार्ज हो रहा है।"
+    },
+    "h15_mix_rejected": {
+      "message": "वैक्यूम ने स्व-सफ़ाई का आदेश अस्वीकार कर दिया।"
+    },
+    "h15_mix_paused": {
+      "message": "स्व-सफ़ाई रुकी हुई है। वैक्यूम की जाँच करें।"
+    },
+    "h15_mix_unconfirmed": {
+      "message": "वैक्यूम ने स्व-सफ़ाई शुरू होने की पुष्टि नहीं की। फिर से कोशिश करने से पहले उसकी स्थिति जाँचें।"
     }
   }
 }
