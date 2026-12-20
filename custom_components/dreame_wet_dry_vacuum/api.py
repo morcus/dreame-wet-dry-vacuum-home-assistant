@@ -830,10 +830,16 @@ class DreameAPI:
                 or _parse_prop_value(row.get("code")) not in _SET_OK_ROW_CODES
                 or _parse_prop_value(row.get("value")) == -1
             ):
-                _LOGGER.warning(
-                    "H15 set_properties rejected a row (row=%s)",
-                    str(row)[:200] if isinstance(row, dict) else "invalid",
-                )
+                if isinstance(row, dict):
+                    _LOGGER.warning(
+                        "H15 set_properties rejected a row (siid=%s, piid=%s, code=%s, value=%s)",
+                        row.get("siid"),
+                        row.get("piid"),
+                        row.get("code"),
+                        row.get("value"),
+                    )
+                else:
+                    _LOGGER.warning("H15 set_properties rejected a row (invalid)")
                 return False
             if "siid" in row or "piid" in row:
                 try:
