@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "Geräteprofil",
-        "description": "Wähle aus, welche Funktionen dieser Sauger erhält. Automatisch verwendet das von Dreame gemeldete Modell. Das Erzwingen von H14 Pro, H15 Pro Heat oder T16 Pro Heat für ein anderes Modell kann Befehle senden, die darauf nie geprüft wurden. Generisch (schreibgeschützt) zeigt nur Akku, Status, Verbindung und Ladevorgang an.",
+        "description": "Wähle aus, welche Funktionen dieser Sauger erhält. Automatisch verwendet das von Dreame gemeldete Modell. Das Erzwingen von H14 Pro, H15 Pro Heat, H15 Mix oder T16 Pro Heat für ein anderes Modell kann Befehle senden, die darauf nie geprüft wurden. Generisch (schreibgeschützt) zeigt nur Akku, Status, Verbindung und Ladevorgang an.",
         "data": {
           "profile": "Profil"
         },

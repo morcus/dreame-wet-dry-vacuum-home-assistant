@@ -28,7 +28,7 @@
     },
     "error": {
       "invalid_auth": "Invalid email or password.",
-      "cannot_connect": "Cannot connect to Dreame cloud.",
+      "cannot_connect": "Cannot connect to Dreame cloud. Check your internet connection.",
       "no_devices": "No devices found on this account."
     },
     "abort": {
@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "Device profile",
-        "description": "Choose which features this vacuum gets. Automatic uses the model reported by Dreame. Forcing H14 Pro, H15 Pro Heat or T16 Pro Heat on another model may send commands that were never checked on it. Generic (read-only) only shows battery, state, online and charging.",
+        "description": "Choose which features this vacuum gets. Automatic uses the model reported by Dreame. Forcing H14 Pro, H15 Pro Heat, H15 Mix or T16 Pro Heat on another model may send commands that were never checked on it. Generic (read-only) only shows battery, state, online and charging.",
         "data": {
           "profile": "Profile"
         },
