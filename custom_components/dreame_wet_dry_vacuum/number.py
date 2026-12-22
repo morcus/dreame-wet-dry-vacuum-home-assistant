@@ -27,7 +27,7 @@ async def async_setup_entry(
             DreameH15Number(coordinator, key)
             for key in H15_NUMBER_SETTINGS
             if not (
-                coordinator.is_t16_pro_heat
+                coordinator.is_t16
                 and (key == (1, 76) or coordinator.props.get(key) in (-1, "-1"))
             )
         )

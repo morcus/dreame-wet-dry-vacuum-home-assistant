@@ -10,11 +10,14 @@ from dataclasses import dataclass
 from homeassistant.const import Platform
 
 from .const import (
+    FAMILY_T16,
     H14_DUAL_MODELS,
     H14_PRO_MODEL,
     H15_MIX_MODELS,
     H15_PRO_HEAT_MODELS,
+    PRO_HEAT_TABLES,
     T16_PRO_HEAT_MODEL,
+    SettingsTables,
 )
 
 PROFILE_AUTO = "auto"
@@ -29,6 +32,13 @@ class ModelProfile:
     tested: bool
     writable: bool
     platforms: tuple[Platform, ...]
+    # Settings tables of the models using the Pro Heat engine (H15 / T16).
+    settings: SettingsTables | None = None
+
+    @property
+    def is_t16(self) -> bool:
+        """Return whether the model belongs to the T16 family."""
+        return self.settings is not None and self.settings.family == FAMILY_T16
 
 
 H14_PRO = ModelProfile(
@@ -71,6 +81,7 @@ H15_PRO_HEAT = ModelProfile(
         Platform.BUTTON,
         Platform.UPDATE,
     ),
+    settings=PRO_HEAT_TABLES["h15_pro_heat"],
 )
 
 H15_MIX = ModelProfile(
@@ -90,6 +101,7 @@ T16_PRO_HEAT = ModelProfile(
     tested=True,
     writable=True,
     platforms=(*H15_PRO_HEAT.platforms, Platform.TIME),
+    settings=PRO_HEAT_TABLES["t16_pro_heat"],
 )
 
 GENERIC = ModelProfile(

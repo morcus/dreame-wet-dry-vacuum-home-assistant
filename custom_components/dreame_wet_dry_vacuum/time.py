@@ -22,7 +22,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_t16_pro_heat:
+    if coordinator.is_t16:
         if coordinator.props.get((1, 76)) not in (-1, "-1"):
             async_add_entities([DreameH15ScheduleTime(coordinator)])
         return

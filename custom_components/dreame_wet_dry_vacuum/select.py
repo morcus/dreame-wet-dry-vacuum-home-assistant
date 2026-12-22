@@ -8,13 +8,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DreameWetDryConfigEntry
 from .const import (
-    H15_PRIMARY_SELECT_KEYS,
-    H15_SELECT_SETTINGS,
     H15_SELECT_VALUE_ALIASES,
     KNOWN_SELECT_PROPS,
-    T16_PRIMARY_SELECT_KEYS,
-    T16_SELECT_OPTIONS,
-    T16_SELECT_SETTINGS,
     decode_schedule,
 )
 from .entity import DreameH15Setting, DreameWetDryEntity
@@ -29,22 +24,13 @@ async def async_setup_entry(
     if not coordinator.profile.writable:
         return
     if coordinator.is_pro_heat:
-        select_table = (
-            T16_SELECT_SETTINGS
-            if coordinator.is_t16_pro_heat
-            else H15_SELECT_SETTINGS
-        )
-        primary_keys = (
-            T16_PRIMARY_SELECT_KEYS
-            if coordinator.is_t16_pro_heat
-            else H15_PRIMARY_SELECT_KEYS
-        )
+        tables = coordinator.profile.settings
         async_add_entities(
             DreameH15Select(coordinator, key)
-            for key in select_table
-            if key in primary_keys
+            for key in tables.select_settings
+            if key in tables.primary_select_keys
             and not (
-                coordinator.is_t16_pro_heat
+                coordinator.is_t16
                 and coordinator.props.get(key) in (-1, "-1")
             )
         )
@@ -92,16 +78,14 @@ class DreameH15Select(DreameH15Setting, SelectEntity):
 
     def __init__(self, coordinator, key) -> None:
         super().__init__(coordinator, key)
-        is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False))
+        tables = coordinator.profile.settings
+        translated = key in tables.select_options
         self._custom_weekdays_option = (
-            "custom_weekdays" if is_t16 and key in T16_SELECT_OPTIONS else "Custom weekdays"
+            "custom_weekdays" if translated else "Custom weekdays"
         )
-        if is_t16 and key in T16_SELECT_OPTIONS:
-            self._options = T16_SELECT_OPTIONS[key]
-        elif is_t16:
-            self._options = T16_SELECT_SETTINGS[key]
-        else:
-            self._options = H15_SELECT_SETTINGS[key]
+        self._options = (
+            tables.select_options if translated else tables.select_settings
+        )[key]
         self._attr_options = list(self._options.values())
 
     @property

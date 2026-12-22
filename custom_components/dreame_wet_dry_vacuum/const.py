@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 DOMAIN = "dreame_wet_dry_vacuum"
@@ -1248,12 +1249,9 @@ def build_h15_write_plan(
         updated = current & ~(1 << arm_bit) if value else current | (1 << arm_bit)
         return {key: updated}
 
-    select_settings = (
-        T16_SELECT_SETTINGS if profile_key == "t16_pro_heat" else H15_SELECT_SETTINGS
-    )
-    switch_settings = (
-        T16_SWITCH_SETTINGS if profile_key == "t16_pro_heat" else H15_SWITCH_SETTINGS
-    )
+    tables = PRO_HEAT_TABLES[profile_key]
+    select_settings = tables.select_settings
+    switch_settings = tables.switch_settings
     if key in select_settings:
         if value not in select_settings[key]:
             raise ValueError("Unsupported H15 option")
@@ -1292,7 +1290,7 @@ def build_h15_write_plan(
         pairs = {8: 10, 10: 8, 81: 82, 82: 81, 75: 83, 83: 75}
         companion = (1, pairs[key[1]])
         if (
-            profile_key == "t16_pro_heat"
+            tables.family == FAMILY_T16
             and companion in {(1, 8), (1, 81), (1, 75)}
             and props.get(companion) in (None, -1, "-1")
         ):
@@ -1304,9 +1302,8 @@ def build_h15_write_plan(
         # is fixed to Intelligent=4). Accept it and write it back unchanged.
         aliased = H15_SELECT_VALUE_ALIASES.get(companion, {}).get(current, current)
         valid_companion = aliased in H15_SELECT_SETTINGS[companion] or (
-            profile_key == "t16_pro_heat"
-            and companion in {(1, 8), (1, 81), (1, 75)}
-            and current in {4, 5}
+            companion in {(1, 8), (1, 81), (1, 75)}
+            and current in tables.extra_wash_modes
         )
         if not valid_companion:
             raise ValueError("Refresh the companion wash/dry mode before changing this setting")
@@ -1318,7 +1315,7 @@ def build_h15_write_plan(
                 (1, 82): dry, (1, 75): wash, (1, 83): dry}
 
     if key in {(16, 1), (16, 2), (16, 7), (16, 8)}:
-        if profile_key == "t16_pro_heat":
+        if tables.family == FAMILY_T16:
             raw_power = props.get((16, 1))
             if raw_power in (None, -1, "-1"):
                 cur_power = 2
@@ -1331,15 +1328,14 @@ def build_h15_write_plan(
                 cur_water = 2
             else:
                 cur_water = _current(props, (16, 2))
-                if cur_water not in T16_SELECT_SETTINGS[(16, 2)]:
+                if cur_water not in select_settings[(16, 2)]:
                     raise ValueError("Refresh current T16 water setting first")
             if key == (16, 7):
-                if value == 1:
-                    power, water = 1, 2
-                elif value == 8:
-                    power, water = cur_power, 2
-                else:
-                    power, water = cur_power, cur_water
+                preset_power, preset_water = tables.cleaning_presets.get(
+                    value, (None, None)
+                )
+                power = cur_power if preset_power is None else preset_power
+                water = cur_water if preset_water is None else preset_water
                 return {(16, 7): value, (16, 1): power, (16, 2): water, (16, 6): 1}
             power = value if key == (16, 1) else cur_power
             water = value if key == (16, 2) else cur_water
@@ -1427,10 +1423,11 @@ def build_h15_command_plan(
     """App-defined commands, separate from settings and sensor values."""
     if command not in H15_BUTTON_COMMANDS:
         raise ValueError("Unknown device command")
+    tables = PRO_HEAT_TABLES[profile_key]
     meta = H15_BUTTON_COMMANDS[command]
     if "move" in meta:
-        if profile_key == "t16_pro_heat":
-            raise ValueError("Remote movement is not supported on T16 Pro Heat")
+        if tables.family == FAMILY_T16:
+            raise ValueError(f"Remote movement is not supported on {tables.name}")
         if _current(props, (10, 1)) != 2:
             raise ValueError("Movement requires the device to be horizontal, as in the app")
         return {meta["move"]: 1}
@@ -1467,13 +1464,11 @@ def build_h15_command_plan(
             mode = int(mode)
         except (TypeError, ValueError):
             mode = None
-        valid_wash_modes = set(H15_SELECT_SETTINGS[(1, 8)]) | (
-            {5} if profile_key == "t16_pro_heat" else set()
-        )
+        valid_wash_modes = set(H15_SELECT_SETTINGS[(1, 8)]) | tables.extra_wash_modes
         if mode not in valid_wash_modes:
             mode = 4
         return {(1, 1): mode}
-    if profile_key == "t16_pro_heat" and props.get((1, 10)) in (None, -1, "-1"):
+    if tables.family == FAMILY_T16 and props.get((1, 10)) in (None, -1, "-1"):
         # Default to standard drying (1) if a sleeping T16 has not reported 1.10 yet.
         return {(1, 2): H15_DRY_COMMAND_VALUES[1]}
     mode = _current(props, (1, 10))
@@ -1829,3 +1824,59 @@ H15_WORK_STATE_APP_TEXT: dict[int, str] = {
 }
 H15_PROPERTY_META[(1, 28)]["value_map"] = dict(H15_WORK_STATE_APP_TEXT)
 H15_PROPERTY_META[(1, 28)]["note"] = "Display text from Dreamehome StatusUtil.getStatusText (w2449e). Internal WorkMode name is exposed as the vacuum work_mode attribute."
+
+
+# Families share one engine, the same entities and the same registry cleanups;
+# the models of a family differ only by the tables below.
+FAMILY_H15 = "h15"
+FAMILY_T16 = "t16"
+
+
+@dataclass(frozen=True, eq=False)
+class SettingsTables:
+    """Settings a Pro Heat model accepts, and the values it uses for them."""
+
+    family: str
+    name: str
+    select_settings: dict[tuple[int, int], dict[int, str]]
+    primary_select_keys: set[tuple[int, int]]
+    switch_settings: dict[tuple[int, int], tuple[int, int]]
+    # Settings kept across restarts, so controls stay known while sleeping.
+    control_keys: set[tuple[int, int]]
+    # Translated option keys, used instead of the select_settings labels.
+    select_options: dict[tuple[int, int], dict[int, str]]
+    # Settings read from the device itself first (empty: no priority list).
+    live_control_keys: tuple[tuple[int, int], ...] = ()
+    # Self-cleaning modes (1.8) the device may report on top of the H15 ones.
+    extra_wash_modes: frozenset[int] = frozenset()
+    # (suction, water) written with a cleaning mode (16.7) by the T16 family;
+    # None keeps the current value.
+    cleaning_presets: dict[int, tuple[int | None, int | None]] = field(
+        default_factory=dict
+    )
+
+
+# Keyed by profile key (see models.py).
+PRO_HEAT_TABLES: dict[str, SettingsTables] = {
+    "h15_pro_heat": SettingsTables(
+        family=FAMILY_H15,
+        name="H15",
+        select_settings=H15_SELECT_SETTINGS,
+        primary_select_keys=H15_PRIMARY_SELECT_KEYS,
+        switch_settings=H15_SWITCH_SETTINGS,
+        control_keys=H15_CONTROL_KEYS,
+        select_options={},
+    ),
+    "t16_pro_heat": SettingsTables(
+        family=FAMILY_T16,
+        name="T16 Pro Heat",
+        select_settings=T16_SELECT_SETTINGS,
+        primary_select_keys=T16_PRIMARY_SELECT_KEYS,
+        switch_settings=T16_SWITCH_SETTINGS,
+        control_keys=T16_CONTROL_KEYS,
+        select_options=T16_SELECT_OPTIONS,
+        live_control_keys=T16_LIVE_CONTROL_KEYS,
+        extra_wash_modes=frozenset({4, 5}),
+        cleaning_presets={1: (1, 2), 8: (None, 2)},
+    ),
+}

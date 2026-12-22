@@ -1,5 +1,6 @@
 """Tests for the T16 Pro Heat model profile, full controls, sensors, and migration."""
 import asyncio
+import dataclasses
 import importlib
 import logging
 import sys
@@ -130,7 +131,7 @@ def test_t16_coordinator_flags_and_separate_settings_store(component, monkeypatc
     monkeypatch.setattr(component["coordinator"], "Store", RecordingStore)
     t16 = _make_t16_coordinator(component)
     assert t16.profile.key == "t16_pro_heat"
-    assert t16.is_t16_pro_heat is True
+    assert t16.is_t16 is True
     assert t16.is_pro_heat is True
     assert t16.is_h15_pro_heat is False
     assert t16.is_generic is False
@@ -1177,3 +1178,80 @@ def test_t16_german_translations_cover_every_entity_and_h15_stays_untouched(comp
     h15_state = component["sensor"].DreameH15PropertySensor(h15, (1, 28))
     assert h15_state._attr_name == "Work state"
     assert h15_state.native_value == "Charging"
+
+
+# ---------------------------------------------------------------------------
+# T16 family and per-model tables
+# ---------------------------------------------------------------------------
+
+
+def test_profiles_carry_their_own_settings_tables(component):
+    models = component["models"]
+    with_tables = {
+        key: profile.settings
+        for key, profile in models.PROFILES_BY_KEY.items()
+        if profile.settings is not None
+    }
+    # The write plans look the tables up by profile key: both must agree.
+    assert with_tables == models.PRO_HEAT_TABLES
+    assert {key for key, p in models.PROFILES_BY_KEY.items() if p.is_t16} == {
+        "t16_pro_heat"
+    }
+
+
+def test_t16_family_member_uses_its_own_tables(component, monkeypatch):
+    """Another T16 model shares the T16 entities but not the T16 Pro Heat options."""
+    models = component["models"]
+    base = models.PRO_HEAT_TABLES["t16_pro_heat"]
+    tables = dataclasses.replace(
+        base,
+        name="T16 Test",
+        select_settings={
+            **base.select_settings,
+            (16, 7): {3: "Turbo Mode", 4: "Personalized Mode"},
+        },
+        select_options={
+            **base.select_options,
+            (16, 7): {3: "turbo", 4: "personalized"},
+        },
+        cleaning_presets={},
+    )
+    monkeypatch.setitem(models.PRO_HEAT_TABLES, "t16_test", tables)
+    profile = dataclasses.replace(
+        models.T16_PRO_HEAT, key="t16_test", name="T16 Test", settings=tables
+    )
+    source = _make_t16_coordinator(component)
+    coord = component["coordinator"].DreameWetDryCoordinator(
+        object(),
+        object(),
+        source.api,
+        "t16-test",
+        {"did": "t16-test", "model": "dreame.hold.test"},
+        profile,
+    )
+    coord.props.update(source.props)
+    coord.props[(16, 1)] = 1
+    coord.data = coord._build_data()
+    assert coord.is_t16 is True
+
+    mode = component["select"].DreameH15Select(coord, (16, 7))
+    assert mode._attr_translation_key == "t16_cleaning_mode"
+    assert mode.options == ["turbo", "personalized"]
+    assert mode.extra_state_attributes["write_source"] == "Dreamehome T16 Test app"
+    # No preset for this model: suction and water keep their current values.
+    asyncio.run(mode.async_select_option("turbo"))
+    assert coord.api.set_h15_properties.call_args.args[1] == {
+        (16, 7): 3,
+        (16, 1): 1,
+        (16, 2): 2,
+        (16, 6): 1,
+    }
+    sensor = component["sensor"].DreameH15PropertySensor(coord, (16, 7))
+    assert sensor.native_value == "Turbo Mode"
+    assert "t16" in build_diagnostics(coord, {})
+
+    # The T16 Pro Heat keeps its own options and still refuses this value.
+    heat = component["select"].DreameH15Select(source, (16, 7))
+    assert heat.options == ["eco", "wood_floor", "personalized"]
+    with pytest.raises(ValueError, match="Unsupported"):
+        build_h15_write_plan((16, 7), 3, source.props, profile_key="t16_pro_heat")

@@ -17,11 +17,9 @@ from .const import (
     H15_ARM_MODES,
     H15_DRY_STATES,
     H15_SCHEDULE_DAYS,
-    H15_SWITCH_SETTINGS,
     H15_WASH_PAUSED_STATES,
     H15_WASH_STATES,
     KNOWN_SWITCH_PROPS,
-    T16_SWITCH_SETTINGS,
     decode_schedule,
 )
 from .coordinator import DreameWetDryCoordinator
@@ -37,15 +35,11 @@ async def async_setup_entry(
     if not coordinator.profile.writable:
         return
     if coordinator.is_pro_heat:
-        switch_settings = (
-            T16_SWITCH_SETTINGS
-            if coordinator.is_t16_pro_heat
-            else H15_SWITCH_SETTINGS
-        )
+        switch_settings = coordinator.profile.settings.switch_settings
 
         def _supported(key: tuple[int, int]) -> bool:
             return not (
-                coordinator.is_t16_pro_heat
+                coordinator.is_t16
                 and coordinator.props.get(key) in (-1, "-1")
             )
 
@@ -59,7 +53,7 @@ async def async_setup_entry(
                         coordinator, "drying", "mdi:hair-dryer"
                     ),
                 )
-                if coordinator.is_t16_pro_heat
+                if coordinator.is_t16
                 else ()
             ),
             *(
@@ -70,7 +64,7 @@ async def async_setup_entry(
             *(
                 DreameH15Switch(coordinator, (24, 1), arm_bit=bit)
                 for bit in H15_ARM_MODES
-                if not coordinator.is_t16_pro_heat
+                if not coordinator.is_t16
             ),
             *(
                 DreameWetDryScheduleDaySwitch(coordinator, day)
@@ -119,9 +113,7 @@ class DreameH15Switch(DreameH15Setting, SwitchEntity):
 
     @property
     def _switch_table(self) -> dict[tuple[int, int], tuple[int, int]]:
-        if getattr(self.coordinator, "is_t16_pro_heat", False):
-            return T16_SWITCH_SETTINGS
-        return H15_SWITCH_SETTINGS
+        return self.coordinator.profile.settings.switch_settings
 
     @property
     def is_on(self) -> bool | None:
@@ -146,7 +138,7 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
     def __init__(self, coordinator, day: int) -> None:
         super().__init__(coordinator, (1, 77))
         self._day = day
-        if getattr(coordinator, "is_t16_pro_heat", False):
+        if coordinator.is_t16:
             self.__dict__.pop("_attr_name", None)
             self._attr_translation_key = f"t16_schedule_day_{day}"
         else:

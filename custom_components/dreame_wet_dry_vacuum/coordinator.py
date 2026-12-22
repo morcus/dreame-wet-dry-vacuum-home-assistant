@@ -23,7 +23,6 @@ from .const import (
     DOMAIN,
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
-    H15_CONTROL_KEYS,
     H15_DRY_STATES,
     H15_MIX_SENSOR_KEYS,
     H15_MIX_STATUS,
@@ -38,8 +37,6 @@ from .const import (
     KNOWN_TIME_PROPS,
     MQTT_ONLY_KEYS,
     STATUS_GROUP,
-    T16_CONTROL_KEYS,
-    T16_LIVE_CONTROL_KEYS,
     _current,
     build_h15_command_plan,
     build_h15_write_plan,
@@ -143,7 +140,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # "profile" option the entry was set up with (None = automatic).
         self.profile_option: str | None = None
         self._is_h15 = self.profile.key == "h15_pro_heat"
-        self._is_t16 = self.profile.key == "t16_pro_heat"
+        self._is_t16 = self.profile.is_t16
         self._is_pro_heat = self._is_h15 or self._is_t16
         # Mix command confirmation needs fresh status and tank readings. MQTT
         # messages received during a poll take precedence over the cloud cache.
@@ -191,8 +188,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._is_h15
 
     @property
-    def is_t16_pro_heat(self) -> bool:
-        """Return whether this coordinator is for the T16 Pro Heat profile."""
+    def is_t16(self) -> bool:
+        """Return whether this coordinator is for a model of the T16 family."""
         return self._is_t16
 
     @property
@@ -696,7 +693,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         while the vacuum is awake. Only successful, non-null results are merged.
         """
         if self._is_t16:
-            priority_keys = list(T16_LIVE_CONTROL_KEYS)
+            priority_keys = list(self.profile.settings.live_control_keys)
             probe_keys = (
                 []
                 if self._h15_discovery_done
@@ -758,11 +755,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return usable
 
     def _h15_is_persisted(self, pair: tuple[int, int]) -> bool:
-        if self._is_t16:
-            # Persist writable T16 control settings so dropdowns, switches, and
-            # schedule time stay available across HA restarts while sleeping.
-            return pair in T16_CONTROL_KEYS
-        return pair in H15_CONTROL_KEYS and pair not in _H15_PERSIST_EXCLUDE
+        # Writable settings only, so dropdowns, switches and schedule time stay
+        # available across HA restarts while the vacuum is sleeping.
+        tables = self.profile.settings
+        return (
+            tables is not None
+            and pair in tables.control_keys
+            and pair not in _H15_PERSIST_EXCLUDE
+        )
 
     async def _async_restore_h15_settings(self) -> None:
         """Seed settings values cached from earlier sessions (live data wins)."""

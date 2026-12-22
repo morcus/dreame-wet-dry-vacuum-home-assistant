@@ -39,7 +39,7 @@ async def async_setup_entry(
 
     if coordinator.is_pro_heat:
         def _t16_button_supported(command: str, meta: dict) -> bool:
-            if not coordinator.is_t16_pro_heat:
+            if not coordinator.is_t16:
                 return True
             if command == "resume_self_clean":
                 return True
@@ -164,7 +164,7 @@ class DreameWetDryCommandButton(CoordinatorEntity[DreameWetDryCoordinator], Butt
         super().__init__(coordinator)
         self._command = command
         if (
-            getattr(coordinator, "is_t16_pro_heat", False)
+            coordinator.is_t16
             and command in T16_BUTTON_TRANSLATION_KEYS
         ):
             self._attr_translation_key = T16_BUTTON_TRANSLATION_KEYS[command]

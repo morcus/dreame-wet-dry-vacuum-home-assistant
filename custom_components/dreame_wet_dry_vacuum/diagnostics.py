@@ -146,9 +146,7 @@ def build_diagnostics(
     mqtt = getattr(coordinator, "mqtt", None)
     is_h15 = bool(getattr(coordinator, "is_h15_pro_heat", False))
     profile = getattr(coordinator, "profile", None)
-    is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False)) or (
-        getattr(profile, "key", None) == "t16_pro_heat"
-    )
+    is_t16 = bool(getattr(profile, "is_t16", False))
     override = (entry_options or {}).get(CONF_PROFILE)
     result: dict[str, Any] = {
         "entry": {"title": REDACTED, "data": redact(dict(entry_data))},

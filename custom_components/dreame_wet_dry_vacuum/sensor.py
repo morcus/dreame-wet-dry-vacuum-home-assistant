@@ -30,8 +30,6 @@ from .const import (
     H15_SCHEDULE_DAYS,
     H15_WARN_FIELDS,
     KNOWN_MQTT_PROPS,
-    T16_CLEANING_MODE_MAP,
-    T16_DETERGENT_MODE_MAP,
     T16_DIRTY_TANK_STATUS_KEYS,
     T16_DIRTY_TANK_STATUS_OPTIONS,
     T16_SENSOR_TRANSLATION_KEYS,
@@ -206,7 +204,7 @@ class DreameH15CleanTimeSensor(CoordinatorEntity[DreameWetDryCoordinator], Senso
     def __init__(self, coordinator: DreameWetDryCoordinator, period: str) -> None:
         super().__init__(coordinator)
         self._period = period
-        if getattr(coordinator, "is_t16_pro_heat", False):
+        if coordinator.is_t16:
             self._attr_translation_key = f"t16_clean_time_{period}"
         else:
             self._attr_name = _CLEAN_PERIOD_NAMES[period]
@@ -246,7 +244,7 @@ class DreameH15CleanSessionsSensor(CoordinatorEntity[DreameWetDryCoordinator], S
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
-        if getattr(coordinator, "is_t16_pro_heat", False):
+        if coordinator.is_t16:
             self._attr_translation_key = "t16_clean_sessions_week"
         else:
             self._attr_name = "Cleaning sessions (7 days)"
@@ -278,7 +276,7 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
-        if getattr(coordinator, "is_t16_pro_heat", False):
+        if coordinator.is_t16:
             self._attr_translation_key = "last_clean_time"
         else:
             self._attr_name = "Last cleaning"
@@ -291,7 +289,7 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
 
     @property
     def available(self) -> bool:
-        if getattr(self.coordinator, "is_t16_pro_heat", False):
+        if self.coordinator.is_t16:
             return super().available and "sessions" in (
                 self.coordinator.h15_clean_stats or {}
             )
@@ -321,7 +319,7 @@ class DreameH15MappingChangesSensor(
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
-        if getattr(coordinator, "is_t16_pro_heat", False):
+        if coordinator.is_t16:
             self._attr_translation_key = "t16_mapping_changes"
         else:
             self._attr_name = "Mapping changes"
@@ -370,7 +368,7 @@ class DreameH15PropertySensor(
         self._attr_unique_id = (
             f"{coordinator.device_id}_h15_property_{key[0]}_{key[1]}"
         )
-        is_t16 = bool(getattr(coordinator, "is_t16_pro_heat", False))
+        is_t16 = coordinator.is_t16
         if is_t16 and key in T16_SENSOR_TRANSLATION_KEYS:
             self._attr_translation_key = T16_SENSOR_TRANSLATION_KEYS[key]
             if key == (1, 28):
@@ -408,6 +406,12 @@ class DreameH15PropertySensor(
         if unit := self._meta.get("unit"):
             self._attr_native_unit_of_measurement = unit
 
+    def _value_map(self) -> dict[int, str] | None:
+        """Return the labels of the raw values, from the model's own tables."""
+        if self.coordinator.is_t16 and self._key in {(1, 67), (16, 7)}:
+            return self.coordinator.profile.settings.select_settings[self._key]
+        return self._meta.get("value_map")
+
     @property
     def native_value(self) -> Any:
         raw = self.coordinator.data.get(self._data_key)
@@ -438,7 +442,7 @@ class DreameH15PropertySensor(
             except (ValueError, TypeError):
                 return f"Unknown ({raw})"
 
-        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        is_t16 = self.coordinator.is_t16
         if is_t16 and self._key in {(1, 28), (4, 6)}:
             try:
                 numeric = int(raw)
@@ -450,13 +454,7 @@ class DreameH15PropertySensor(
                 else T16_DIRTY_TANK_STATUS_KEYS
             )
             return enum_map.get(numeric, "other")
-        value_map = (
-            T16_DETERGENT_MODE_MAP
-            if is_t16 and self._key == (1, 67)
-            else T16_CLEANING_MODE_MAP
-            if is_t16 and self._key == (16, 7)
-            else self._meta.get("value_map")
-        )
+        value_map = self._value_map()
         if isinstance(value_map, dict):
             try:
                 numeric = int(raw)
@@ -489,21 +487,14 @@ class DreameH15PropertySensor(
             attrs["active_alerts"] = decode_h15_alerts(raw, fields)
             attrs["mapping_source"] = (
                 "Dreamehome warnVersion=2"
-                if getattr(self.coordinator, "is_t16_pro_heat", False)
+                if self.coordinator.is_t16
                 else "Dreamehome warnVersion=2 (w2449e)"
             )
 
         if note := self._meta.get("note"):
             attrs["mapping_note"] = note
 
-        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
-        value_map = (
-            T16_DETERGENT_MODE_MAP
-            if is_t16 and self._key == (1, 67)
-            else T16_CLEANING_MODE_MAP
-            if is_t16 and self._key == (16, 7)
-            else self._meta.get("value_map")
-        )
+        value_map = self._value_map()
         if isinstance(value_map, dict):
             attrs["known_values"] = {
                 str(key): value for key, value in value_map.items()

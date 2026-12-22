@@ -42,7 +42,7 @@ async def async_setup_entry(
         # "Clean water tank empty" entity instead of creating a _2 duplicate.
         alert_keys = (
             H15_PRIMARY_ALERT_KEYS - {"h15_error_23_1"}
-            if coordinator.is_t16_pro_heat
+            if coordinator.is_t16
             else H15_PRIMARY_ALERT_KEYS
         )
         async_add_entities([
@@ -206,7 +206,7 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
         self._meta = meta
         self._attr_unique_id = f"{coordinator.device_id}_{meta['key']}"
         if (
-            getattr(coordinator, "is_t16_pro_heat", False)
+            coordinator.is_t16
             and meta["key"] in T16_ALERT_TRANSLATION_KEYS
         ):
             self._attr_translation_key = T16_ALERT_TRANSLATION_KEYS[meta["key"]]
@@ -235,7 +235,7 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
             self._meta["field_values"],
         )
         if (
-            getattr(self.coordinator, "is_t16_pro_heat", False)
+            self.coordinator.is_t16
             and self._meta["key"] == "h15_warn_0_1"
         ):
             fault = self._check_field("4.2", 23, 1, (1,))
@@ -248,10 +248,6 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
 
     @property
     def extra_state_attributes(self) -> dict:
-        source = (
-            "Dreamehome T16 Pro Heat warning table"
-            if getattr(self.coordinator, "is_t16_pro_heat", False)
-            else "Dreamehome H15 warning table"
-        )
+        source = f"Dreamehome {self.coordinator.profile.settings.name} warning table"
         return {"property": self._meta["data_key"], "raw_value": self.coordinator.data.get(self._meta["data_key"]),
                 "mapping_status": self._meta.get("confidence", "plugin"), "mapping_source": source}

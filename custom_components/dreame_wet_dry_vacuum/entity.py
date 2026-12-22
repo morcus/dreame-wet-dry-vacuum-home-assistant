@@ -94,7 +94,7 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
         suffix = f"_bit_{arm_bit}" if arm_bit is not None else ""
         self._attr_unique_id = f"{coordinator.device_id}_h15_setting_{key[0]}_{key[1]}{suffix}"
         if (
-            getattr(coordinator, "is_t16_pro_heat", False)
+            coordinator.is_t16
             and arm_bit is None
             and key in T16_SETTING_TRANSLATION_KEYS
         ):
@@ -123,7 +123,7 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
     def available(self) -> bool:
         if not super().available:
             return False
-        is_t16 = bool(getattr(self.coordinator, "is_t16_pro_heat", False))
+        is_t16 = self.coordinator.is_t16
         raw_val = self.coordinator.data.get(f"{self._key[0]}.{self._key[1]}")
         if is_t16 and raw_val in (-1, "-1"):
             return False
@@ -142,11 +142,7 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        write_source = (
-            "Dreamehome T16 Pro Heat app"
-            if getattr(self.coordinator, "is_t16_pro_heat", False)
-            else "Dreamehome H15 app"
-        )
+        write_source = f"Dreamehome {self.coordinator.profile.settings.name} app"
         return {
             "property": f"{self._key[0]}.{self._key[1]}",
             "raw_value": self._raw,

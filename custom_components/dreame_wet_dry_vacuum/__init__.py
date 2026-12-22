@@ -328,7 +328,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     # One-time T16 Pro Heat cleanup when upgrading an existing entry that
     # previously ran in read-only generic (or inherited H14) mode.
     if (
-        coordinator.is_t16_pro_heat
+        coordinator.is_t16
         and entry.data.get(_T16_ENTITY_SCHEMA_KEY, 0) < _T16_ENTITY_SCHEMA_VERSION
     ):
         registry = er.async_get(hass)
@@ -364,7 +364,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         )
         if removed_t16:
             _LOGGER.info(
-                "Cleaned up T16 Pro Heat entity registry: removed %d legacy entities",
+                "Cleaned up %s entity registry: removed %d legacy entities",
+                profile.name,
                 removed_t16,
             )
 
