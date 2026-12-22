@@ -1,9 +1,10 @@
 """Persistent MQTT client for the Dreame wet & dry vacuum real-time state.
 
-The device publishes property changes to the Dreame MQTT broker (the device's
-bindDomain). We subscribe to /status/{did}/{uid}/{model}/eu/ and maintain a
-live dict of {(siid, piid): value}. Commands/RPC are NOT supported by this
-model, so this client is receive-only.
+The device publishes property changes to its own Dreame MQTT broker (its
+bindDomain); accounts receive them from their region's app broker, see
+app_broker_host(). We subscribe to /status/{did}/{uid}/{model}/{region}/ there
+and maintain a live dict of {(siid, piid): value}. Commands/RPC are NOT
+supported by this model, so this client is receive-only.
 """
 from __future__ import annotations
 
@@ -45,6 +46,22 @@ _SHAPE_SAFE_TEXT = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,39}$")
 _SHAPE_SAFE_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 _SHAPE_MAX_DEPTH = 6
 _SHAPE_MAX_ITEMS = 3
+
+# Delay before connecting again after a refused subscription, doubled each time.
+RETRY_MIN_DELAY = 10
+RETRY_MAX_DELAY = 600
+
+
+def app_broker_host(host: str) -> str:
+    """Return the broker that serves accounts, given the device's own broker.
+
+    The device record names the broker the vacuum connects to, for example
+    10000.mt.eu.iot.dreame.tech. Since December 2026 that one still accepts an
+    account's connection and subscription but sends it nothing: the Dreamehome
+    app uses app.mt.eu.iot.dreame.tech. An unknown host name is left unchanged.
+    """
+    shard, _, rest = host.partition(".")
+    return f"app.{rest}" if shard.isdigit() and rest.startswith("mt.") else host
 
 
 def message_shape(data: Any, depth: int = 0) -> Any:
@@ -114,11 +131,17 @@ class DreameMqttClient:
         self._did = device_id
         self._model = model
         host, _, port = bind_domain.partition(":")
-        self._host = host
+        self._host = app_broker_host(host)
         self._port = int(port or 19973)
         self._region = region
         self._on_update = on_update
         self._client: mqtt.Client | None = None
+        # Serializes start, stop and the retry after a refused subscription.
+        # Never taken by the paho network thread, which stop() waits for.
+        self._lifecycle_lock = threading.Lock()
+        self._stopped = False
+        self._retry_timer: threading.Timer | None = None
+        self._refusals = 0
         self.state: dict[tuple[int, int], Any] = {}
         self.connected = False
         # Recent property changes, oldest first, as (UTC time, changes). Filled
@@ -135,6 +158,11 @@ class DreameMqttClient:
         self.messages_received = 0
         self.last_message_at: datetime | None = None
         self._ignored: deque[tuple[datetime, Any]] = deque(maxlen=IGNORED_SIZE)
+
+    @property
+    def host(self) -> str:
+        """Return the host name of the broker in use."""
+        return self._host
 
     @property
     def topic(self) -> str:
@@ -167,6 +195,11 @@ class DreameMqttClient:
 
         Does blocking I/O (SSL context, CA file) — call from an executor.
         """
+        with self._lifecycle_lock:
+            self._stopped = False
+            self._open()
+
+    def _open(self) -> None:
         cid = "p_" + "".join(random.choices("0123456789abcdef", k=16))
         client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2, client_id=cid, protocol=mqtt.MQTTv311
@@ -188,6 +221,22 @@ class DreameMqttClient:
         )
 
     def stop(self) -> None:
+        with self._lifecycle_lock:
+            self._stopped = True
+            if self._retry_timer:
+                self._retry_timer.cancel()
+                self._retry_timer = None
+            self._close()
+
+    def _retry(self) -> None:
+        """Connect again, on a timer thread, after a refused subscription."""
+        with self._lifecycle_lock:
+            if self._stopped:
+                return
+            self._close()
+            self._open()
+
+    def _close(self) -> None:
         if self._client:
             # Disconnect while the network loop still runs, so the DISCONNECT
             # packet is actually sent, then stop the loop thread.
@@ -217,8 +266,26 @@ class DreameMqttClient:
         # A connected client whose subscription the broker refused receives
         # nothing: keep the broker's answer for the diagnostics.
         self.subscription = [str(code) for code in reason_code_list]
-        if any(code.is_failure for code in reason_code_list):
-            _LOGGER.warning("Dreame MQTT subscription refused: %s", self.subscription)
+        if self._retry_timer:
+            self._retry_timer.cancel()
+            self._retry_timer = None
+        if not any(code.is_failure for code in reason_code_list):
+            self._refusals = 0
+            return
+        # Some of the servers behind the EU broker refuse a subscription that
+        # the others accept: a new connection may reach another one.
+        delay = min(RETRY_MIN_DELAY * 2 ** min(self._refusals, 10), RETRY_MAX_DELAY)
+        self._refusals += 1
+        _LOGGER.log(
+            logging.WARNING if self._refusals == 1 else logging.DEBUG,
+            "Dreame MQTT subscription refused: %s; retrying in %s seconds",
+            self.subscription,
+            delay,
+        )
+        timer = threading.Timer(delay, self._retry)
+        timer.daemon = True
+        self._retry_timer = timer
+        timer.start()
 
     def _on_disconnect(
         self, client, userdata, disconnect_flags, reason_code, properties

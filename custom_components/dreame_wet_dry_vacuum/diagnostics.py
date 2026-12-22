@@ -117,13 +117,23 @@ def _mqtt_history(mqtt: Any) -> list[dict[str, Any]]:
     ]
 
 
-def _mqtt_stats(mqtt: Any) -> dict[str, Any] | None:
+# The broker shared by the accounts of a region. Any other host is not shown.
+_APP_BROKER_RE = re.compile(r"^app\.mt\.[a-z]{2,3}\.iot\.[a-z]+\.[a-z]+$")
+
+
+def _mqtt_stats(mqtt: Any, coordinator: Any) -> dict[str, Any] | None:
     """Return what the MQTT client received, to tell why a history is empty."""
     if mqtt is None:
         return None
     last = getattr(mqtt, "last_message_at", None)
     ignored = getattr(mqtt, "ignored_messages", None)
+    host = str(getattr(mqtt, "host", None) or "")
+    account = getattr(coordinator.api, "uid", None)
+    owner = coordinator.device_info_raw.get("masterUid")
     return {
+        "broker": host if _APP_BROKER_RE.match(host) else "other",
+        # The account is part of the topic: a shared vacuum may stay silent.
+        "account_is_owner": str(account) == str(owner) if account and owner else None,
         "connections": getattr(mqtt, "connections", None),
         # The broker's answer to the subscription, e.g. "Granted QoS 0".
         "subscription": list(getattr(mqtt, "subscription", None) or []),
@@ -168,7 +178,7 @@ def build_diagnostics(
         # Recent MQTT messages, oldest first: shows which properties changed,
         # and in which order, while settings were changed in the app.
         "mqtt_history": _mqtt_history(mqtt),
-        "mqtt": _mqtt_stats(mqtt),
+        "mqtt": _mqtt_stats(mqtt, coordinator),
         "snapshot": redact(dict(coordinator.snapshot)),
         "device": redact(dict(coordinator.device_info_raw)),
     }

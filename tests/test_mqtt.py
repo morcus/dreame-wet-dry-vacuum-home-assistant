@@ -3,10 +3,14 @@ import json
 import logging
 from datetime import timedelta
 
+import pytest
+
+from custom_components.dreame_wet_dry_vacuum import dreame_mqtt
 from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import (
     HISTORY_SIZE,
     IGNORED_SIZE,
     DreameMqttClient,
+    app_broker_host,
     message_shape,
 )
 
@@ -455,5 +459,107 @@ class TestSubscription:
         client = make_client([])
         with caplog.at_level(logging.WARNING):
             client._on_subscribe(None, None, 1, [ReasonCode(9, identifier=0x80)], None)
+        client.stop()
         assert client.subscription == ["Unspecified error"]
         assert "subscription refused" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("device_host", "expected"),
+    [
+        ("10000.mt.eu.iot.dreame.tech", "app.mt.eu.iot.dreame.tech"),
+        ("20001.mt.us.iot.dreame.tech", "app.mt.us.iot.dreame.tech"),
+        ("app.mt.eu.iot.dreame.tech", "app.mt.eu.iot.dreame.tech"),
+        # Not the known layout: used as given.
+        ("eu.iot.dreame.tech", "eu.iot.dreame.tech"),
+        ("192.168.1.20", "192.168.1.20"),
+        ("mqtt.local", "mqtt.local"),
+        ("host", "host"),
+    ],
+)
+def test_app_broker_host(device_host, expected):
+    assert app_broker_host(device_host) == expected
+
+
+def test_client_uses_the_app_broker_and_the_port_of_the_device():
+    client = make_client([])
+    assert (client.host, client._port) == ("app.mt.eu.iot.dreame.tech", 19973)
+
+
+class TestRefusedSubscription:
+    """Some servers of the EU broker refuse what the others accept."""
+
+    @pytest.fixture
+    def timers(self, monkeypatch):
+        created: list = []
+
+        class FakeTimer:
+            def __init__(self, delay, function) -> None:
+                self.delay, self.function = delay, function
+                self.started = self.cancelled = False
+                created.append(self)
+
+            def start(self) -> None:
+                self.started = True
+
+            def cancel(self) -> None:
+                self.cancelled = True
+
+        monkeypatch.setattr(dreame_mqtt.threading, "Timer", FakeTimer)
+        return created
+
+    @staticmethod
+    def _client(monkeypatch):
+        client = make_client([])
+        calls: list = []
+        monkeypatch.setattr(client, "_open", lambda: calls.append("open"))
+        monkeypatch.setattr(client, "_close", lambda: calls.append("close"))
+        return client, calls
+
+    @staticmethod
+    def _answer(client, code):
+        from paho.mqtt.reasoncodes import ReasonCode
+
+        client._on_subscribe(None, None, 1, [ReasonCode(9, identifier=code)], None)
+
+    def test_connects_again_after_a_refusal(self, timers, monkeypatch):
+        client, calls = self._client(monkeypatch)
+        client.start()
+        self._answer(client, 0x80)
+        assert [(t.delay, t.started) for t in timers] == [(10, True)]
+        timers[0].function()
+        assert calls == ["open", "close", "open"]
+
+    def test_delay_grows_up_to_a_limit_and_restarts_after_success(
+        self, timers, monkeypatch, caplog
+    ):
+        client, _ = self._client(monkeypatch)
+        with caplog.at_level(logging.WARNING):
+            for _ in range(20):
+                self._answer(client, 0x80)
+        assert [t.delay for t in timers[:8]] == [10, 20, 40, 80, 160, 320, 600, 600]
+        assert timers[-1].delay == 600
+        # One warning, not one per attempt.
+        assert len(caplog.records) == 1
+        self._answer(client, 0)
+        assert len(timers) == 20
+        self._answer(client, 0x80)
+        assert timers[-1].delay == 10
+
+    def test_a_pending_retry_is_dropped_once_accepted(self, timers, monkeypatch):
+        client, _ = self._client(monkeypatch)
+        self._answer(client, 0x80)
+        # paho reconnected by itself before the delay: keep that connection.
+        self._answer(client, 0)
+        assert timers[0].cancelled
+        assert len(timers) == 1
+
+    def test_nothing_is_opened_after_stop(self, timers, monkeypatch):
+        client, calls = self._client(monkeypatch)
+        client.start()
+        self._answer(client, 0x80)
+        client.stop()
+        assert timers[0].cancelled
+        # The timer may already be running when stop() is called.
+        timers[0].function()
+        assert calls == ["open", "close"]

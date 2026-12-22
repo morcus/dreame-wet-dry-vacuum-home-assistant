@@ -3,6 +3,8 @@ import json
 import types
 from datetime import UTC, datetime
 
+import pytest
+
 from custom_components.dreame_wet_dry_vacuum.diagnostics import (
     REDACTED,
     build_diagnostics,
@@ -221,6 +223,8 @@ def test_mqtt_history_is_empty_without_an_mqtt_client() -> None:
 def test_mqtt_stats_tell_what_was_received() -> None:
     diag = build_diagnostics(_coordinator(mqtt=_FakeMqtt()), ENTRY_DATA)
     assert diag["mqtt"] == {
+        "broker": "other",
+        "account_is_owner": None,
         "connections": 2,
         "subscription": ["Granted QoS 0"],
         "messages_received": 5,
@@ -240,9 +244,40 @@ def test_mqtt_stats_with_an_older_client_object() -> None:
         _coordinator(mqtt=types.SimpleNamespace(connected=True)), ENTRY_DATA
     )
     assert diag["mqtt"] == {
+        "broker": "other",
+        "account_is_owner": None,
         "connections": None,
         "subscription": [],
         "messages_received": None,
         "last_message_at": None,
         "ignored_messages": [],
     }
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("app.mt.eu.iot.dreame.tech", "app.mt.eu.iot.dreame.tech"),
+        ("10000.mt.eu.iot.dreame.tech", "other"),
+        ("192.168.1.50", "other"),
+        ("app.mt.eu.iot.dreame.tech.home-of-someone.example", "other"),
+    ],
+)
+def test_mqtt_stats_show_only_a_shared_broker(host, expected) -> None:
+    diag = build_diagnostics(_coordinator(mqtt=types.SimpleNamespace(host=host)), ENTRY_DATA)
+    assert diag["mqtt"]["broker"] == expected
+
+
+@pytest.mark.parametrize(
+    ("account", "owner", "expected"),
+    [("uid-42", "uid-42", True), ("uid-42", "uid-7", False), (None, "uid-7", None)],
+)
+def test_mqtt_stats_tell_whether_the_account_owns_the_vacuum(account, owner, expected) -> None:
+    coordinator = _coordinator(mqtt=types.SimpleNamespace())
+    coordinator.api.uid = account
+    coordinator.device_info_raw["masterUid"] = owner
+    diag = build_diagnostics(coordinator, ENTRY_DATA)
+    assert diag["mqtt"]["account_is_owner"] is expected
+    dump = json.dumps(diag)
+    assert "uid-42" not in dump
+    assert "uid-7" not in dump
