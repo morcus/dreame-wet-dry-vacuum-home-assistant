@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "Générique (lecture seule)"
       }
     }
@@ -367,8 +368,16 @@
         "name": "Mode de nettoyage",
         "state": {
           "eco": "Mode éco",
+          "turbo": "Mode turbo",
           "wood_floor": "Mode soin parquet",
           "personalized": "Mode personnalisé"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "Mode d'autonettoyage",
+        "state": {
+          "smart": "Intelligent",
+          "steam": "Vapeur"
         }
       },
       "t16_suction": {

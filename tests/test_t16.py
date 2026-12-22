@@ -1149,6 +1149,7 @@ def test_t16_german_translations_cover_every_entity_and_h15_stays_untouched(comp
 
     assert de_entity["select"]["t16_cleaning_mode"]["state"] == {
         "eco": "Öko-Modus",
+        "turbo": "Turbomodus",
         "wood_floor": "Holzpflege-Modus",
         "personalized": "Personalisierter Modus",
     }
@@ -1195,7 +1196,8 @@ def test_profiles_carry_their_own_settings_tables(component):
     # The write plans look the tables up by profile key: both must agree.
     assert with_tables == models.PRO_HEAT_TABLES
     assert {key for key, p in models.PROFILES_BY_KEY.items() if p.is_t16} == {
-        "t16_pro_heat"
+        "t16_pro_heat",
+        "t16_pro_steam",
     }
 
 

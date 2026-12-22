@@ -61,6 +61,8 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
         ("dreame.hold.w2506x", "generic"),
         ("dreame.hold.w2625l", "t16_pro_heat"),
         ("DREAME.HOLD.W2625L", "t16_pro_heat"),
+        ("dreame.hold.w2619e", "t16_pro_steam"),
+        ("dreame.hold.w2619g", "generic"),
         ("dreame.hold.w2625a", "generic"),
         ("dreame.hold.hhr58a", "generic"),
         ("dreame.hold.w9999x", "generic"),
@@ -75,7 +77,15 @@ def test_get_profile_resolves_models(component, model, expected_key):
 
 @pytest.mark.parametrize(
     "override",
-    ["h14_pro", "h14_dual", "h15_pro_heat", "h15_mix", "t16_pro_heat", "generic"],
+    [
+        "h14_pro",
+        "h14_dual",
+        "h15_pro_heat",
+        "h15_mix",
+        "t16_pro_heat",
+        "t16_pro_steam",
+        "generic",
+    ],
 )
 def test_get_profile_override_wins_over_model(component, override):
     models = component["models"]
@@ -598,6 +608,7 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
         "h15_pro_heat",
         "h15_mix",
         "t16_pro_heat",
+        "t16_pro_steam",
         "generic",
     ]
     assert selector.config.translation_key == "profile"

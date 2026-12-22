@@ -18,6 +18,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
 | **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |
+| **T16 Pro Steam** | `dreame.hold.w2619e` | Full (beta: controls being tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
 
 The model is detected automatically. Other models start in **read-only** mode, so the integration never sends untested commands to a vacuum it does not know.
@@ -97,6 +98,19 @@ Controls are named as in the Dreamehome app and verified on `dreame.hold.w2625l`
 - **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; dirty water tank status; warnings and errors, with a single deduplicated alert binary sensor for each common one.
 
 The last known app settings are cached across Home Assistant restarts until the vacuum reports them again.
+
+</details>
+
+<details>
+<summary><strong>T16 Pro Steam</strong></summary>
+
+The same entities as the T16 Pro Heat, with these differences:
+
+- **Cleaning mode** also has Turbo Mode.
+- **Self-cleaning mode:** Smart or Steam. The self-cleaning switch starts the selected mode.
+- **Traction force** (Light, Balanced, Strong) and **light** (brush head light).
+
+The ambient light and stability balance settings of the app are not available. No live push has been seen from this model yet, so a change made on the vacuum or in the app can take about 5 minutes to appear, or longer while the vacuum sleeps.
 
 </details>
 

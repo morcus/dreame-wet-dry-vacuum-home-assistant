@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "通用（只读）"
       }
     }
@@ -367,8 +368,16 @@
         "name": "清洁模式",
         "state": {
           "eco": "节能模式",
+          "turbo": "强力模式",
           "wood_floor": "木地板护养模式",
           "personalized": "自定义模式"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "自清洁模式",
+        "state": {
+          "smart": "智能",
+          "steam": "蒸汽"
         }
       },
       "t16_suction": {

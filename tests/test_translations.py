@@ -17,12 +17,13 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     KNOWN_SELECT_PROPS,
     KNOWN_SWITCH_PROPS,
     KNOWN_TIME_PROPS,
+    PRO_HEAT_TABLES,
     T16_ALERT_TRANSLATION_KEYS,
     T16_BUTTON_TRANSLATION_KEYS,
     T16_DIRTY_TANK_STATUS_OPTIONS,
-    T16_SELECT_OPTIONS,
     T16_SENSOR_TRANSLATION_KEYS,
     T16_SETTING_TRANSLATION_KEYS,
+    T16_STEAM_SELECT_OPTIONS,
     T16_WORK_STATE_OPTIONS,
 )
 
@@ -51,7 +52,7 @@ EXPECTED: dict[str, set[str]] = {
     | {f"t16_schedule_day_{day}" for day in H15_SCHEDULE_DAYS},
     "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()} | {"h15_volume"},
     "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()}
-    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_SELECT_OPTIONS},
+    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SELECT_OPTIONS},
     "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()}
     | set(T16_BUTTON_TRANSLATION_KEYS.values()),
     "time": {m["key"] for m in KNOWN_TIME_PROPS.values()} | {"t16_schedule_time"},
@@ -126,7 +127,7 @@ EXPECTED_STATES: dict[tuple[str, str], set[str]] = (
     | {
         ("select", T16_SETTING_TRANSLATION_KEYS[k]): set(opts.values())
         | ({"custom_weekdays"} if k == (1, 77) else set())
-        for k, opts in T16_SELECT_OPTIONS.items()
+        for k, opts in T16_STEAM_SELECT_OPTIONS.items()
     }
     | {
         ("sensor", m["key"]): set(m["options"].values())
@@ -149,6 +150,14 @@ def test_all_option_states_translated(path: Path):
         assert set(states) == options, f"{path.name}: {platform}.{key} states {sorted(states)} != {sorted(options)}"
         for option in options:
             assert states[option], f"{path.name}: empty state label for {platform}.{key}.{option}"
+
+
+def test_t16_models_only_use_translated_options():
+    """The models of the T16 family share the select names and states."""
+    for tables in PRO_HEAT_TABLES.values():
+        for key, options in tables.select_options.items():
+            translated = EXPECTED_STATES[("select", T16_SETTING_TRANSLATION_KEYS[key])]
+            assert set(options.values()) <= translated, (tables.name, key)
 
 
 def test_option_keys_are_valid_translation_keys():

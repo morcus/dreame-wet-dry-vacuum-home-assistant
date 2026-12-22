@@ -17,6 +17,7 @@ from .const import (
     H15_PRO_HEAT_MODELS,
     PRO_HEAT_TABLES,
     T16_PRO_HEAT_MODEL,
+    T16_PRO_STEAM_MODEL,
     SettingsTables,
 )
 
@@ -104,6 +105,18 @@ T16_PRO_HEAT = ModelProfile(
     settings=PRO_HEAT_TABLES["t16_pro_heat"],
 )
 
+# T16 Pro Steam (dreame.hold.w2619e): mapped from diagnostics and app
+# screenshots; its controls still need a check on a real device. No MQTT message
+# was seen from this model, so its state comes from the regular polling.
+T16_PRO_STEAM = ModelProfile(
+    key="t16_pro_steam",
+    name="T16 Pro Steam",
+    tested=False,
+    writable=True,
+    platforms=T16_PRO_HEAT.platforms,
+    settings=PRO_HEAT_TABLES["t16_pro_steam"],
+)
+
 GENERIC = ModelProfile(
     key="generic",
     name="Generic (read-only)",
@@ -117,7 +130,15 @@ GENERIC = ModelProfile(
 
 PROFILES_BY_KEY: dict[str, ModelProfile] = {
     profile.key: profile
-    for profile in (H14_PRO, H14_DUAL, H15_PRO_HEAT, H15_MIX, T16_PRO_HEAT, GENERIC)
+    for profile in (
+        H14_PRO,
+        H14_DUAL,
+        H15_PRO_HEAT,
+        H15_MIX,
+        T16_PRO_HEAT,
+        T16_PRO_STEAM,
+        GENERIC,
+    )
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
@@ -126,6 +147,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
     **{model: H15_MIX for model in H15_MIX_MODELS},
     T16_PRO_HEAT_MODEL: T16_PRO_HEAT,
+    T16_PRO_STEAM_MODEL: T16_PRO_STEAM,
 }
 
 

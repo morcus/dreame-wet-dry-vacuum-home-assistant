@@ -1,0 +1,248 @@
+"""Tests for the T16 Pro Steam profile (dreame.hold.w2619e, issue #17)."""
+import asyncio
+import types
+
+import pytest
+from test_t16 import _make_t16_coordinator, _run_t16_setup
+
+from custom_components.dreame_wet_dry_vacuum.const import (
+    PRO_HEAT_TABLES,
+    T16_LIVE_CONTROL_KEYS,
+    T16_PRIMARY_SELECT_KEYS,
+    build_h15_command_plan,
+    build_h15_write_plan,
+)
+from custom_components.dreame_wet_dry_vacuum.diagnostics import build_diagnostics
+
+STEAM = "t16_pro_steam"
+MODEL = "dreame.hold.w2619e"
+
+# Settings and states from the first diagnostics of issue #17, with
+# self-cleaning set to Steam (Dampf) and cleaning to Turbo (Turbomodus).
+STEAM_PROPS = {
+    (1, 3): 1, (1, 4): 0, (1, 7): 0, (1, 8): 6, (1, 9): 0, (1, 10): 1,
+    (1, 14): 60, (1, 17): 3, (1, 28): 15, (1, 53): 10, (1, 54): 2,
+    (1, 67): 2, (1, 75): 6, (1, 76): 0, (1, 77): 0, (1, 81): 6, (1, 82): 1,
+    (1, 83): 1, (2, 1): 15, (3, 1): 100, (4, 1): 0, (4, 2): 0, (4, 6): 0,
+    (6, 6): 3600, (6, 7): 3577, (16, 1): 2, (16, 2): 3, (16, 6): 1,
+    (16, 7): 3, (16, 8): 2, (19, 2): 3600, (19, 3): 3582, (23, 1): 0,
+    (24, 1): 0, (26, 1): 1,
+}
+
+
+def _make_steam_coordinator(component):
+    coordinator = _make_t16_coordinator(
+        component, model=MODEL, display_name="Dreame T16 Pro Steam"
+    )
+    coordinator.props.clear()
+    coordinator.props.update(STEAM_PROPS)
+    coordinator.data = coordinator._build_data()
+    return coordinator
+
+
+def _setup(component, platform, coordinator):
+    entities = []
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    asyncio.run(component[platform].async_setup_entry(None, entry, entities.extend))
+    return entities
+
+
+def _written(coordinator):
+    return coordinator.api.set_h15_properties.call_args.args[1]
+
+
+def test_steam_model_gets_its_own_profile(component):
+    models = component["models"]
+    for model in (MODEL, MODEL.upper()):
+        assert models.get_profile(model) == models.T16_PRO_STEAM
+    assert models.T16_PRO_STEAM.is_t16 is True
+    assert models.T16_PRO_STEAM.platforms == models.T16_PRO_HEAT.platforms
+    # Close variants stay read-only until somebody checks them.
+    assert models.get_profile("dreame.hold.w2619g") == models.GENERIC
+    # A forced profile still wins (the reporter ran t16_pro_heat before).
+    assert models.get_profile(MODEL, "t16_pro_heat") == models.T16_PRO_HEAT
+
+
+def test_steam_entities_are_the_t16_ones_plus_the_extra_controls(component):
+    steam = _make_steam_coordinator(component)
+    heat = _make_t16_coordinator(component)
+
+    selects = {s._key: s for s in _setup(component, "select", steam)}
+    assert set(selects) == T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1)}
+    switches = _setup(component, "switch", steam)
+    keys = {s._key for s in switches if hasattr(s, "_key")}
+    assert keys == {(1, 7), (1, 9), (1, 4), (16, 6), (1, 3), (1, 77)}
+    assert all("_attr_name" not in e.__dict__ for e in (*selects.values(), *switches))
+
+    # Same IDs and platforms as the T16 Pro Heat for everything they share.
+    def ids(coordinator, platform):
+        return {e._attr_unique_id for e in _setup(component, platform, coordinator)}
+
+    prefix = "t16-device_h15_setting_"
+    assert ids(steam, "select") - ids(heat, "select") == {
+        prefix + "1_8",
+        prefix + "23_1",
+    }
+    assert ids(steam, "switch") - ids(heat, "switch") == {prefix + "1_3"}
+    for platform in ("button", "number", "binary_sensor", "update"):
+        assert ids(steam, platform) == ids(heat, platform)
+
+
+def test_steam_shows_the_values_reported_in_issue_17(component):
+    coord = _make_steam_coordinator(component)
+    selects = {s._key: s for s in _setup(component, "select", coord)}
+    assert {key: s.current_option for key, s in selects.items()} == {
+        (1, 8): "steam",
+        (16, 7): "turbo",
+        (23, 1): "balanced",
+        (16, 1): "standard",
+        (16, 2): "high",
+        (1, 10): "high_speed",
+        (1, 67): "intelligent",
+        (1, 77): "off",
+        (1, 17): "german",
+    }
+    assert selects[(1, 8)].options == ["smart", "steam"]
+    assert selects[(16, 7)].options == ["eco", "turbo", "wood_floor", "personalized"]
+    assert selects[(23, 1)].options == ["light", "balanced", "strong"]
+    labels = component["sensor"].DreameH15PropertySensor
+    assert labels(coord, (16, 7)).native_value == "Turbo Mode"
+    assert labels(coord, (1, 8)).native_value == "Steam"
+
+    # Second diagnostics: Smart and Holzpflege-Modus.
+    coord.props.update({(1, 8): 4, (16, 7): 8})
+    coord.data = coord._build_data()
+    assert selects[(1, 8)].current_option == "smart"
+    assert selects[(16, 7)].current_option == "wood_floor"
+
+    light = component["switch"].DreameH15Switch(coord, (1, 3))
+    assert light.is_on is True
+    assert light._attr_translation_key == "light_control"
+
+
+@pytest.mark.parametrize(
+    ("option", "raw"), [("eco", 1), ("turbo", 3), ("wood_floor", 8), ("personalized", 4)]
+)
+def test_steam_cleaning_mode_leaves_suction_and_water_alone(component, option, raw):
+    coord = _make_steam_coordinator(component)
+    mode = component["select"].DreameH15Select(coord, (16, 7))
+    asyncio.run(mode.async_select_option(option))
+    assert _written(coord) == {(16, 7): raw, (16, 6): 1}
+
+
+def test_steam_light_and_traction_writes(component):
+    coord = _make_steam_coordinator(component)
+    light = component["switch"].DreameH15Switch(coord, (1, 3))
+    asyncio.run(light.async_turn_off())
+    assert _written(coord) == {(1, 3): 0}
+    asyncio.run(light.async_turn_on())
+    assert _written(coord) == {(1, 3): 1}
+    traction = component["select"].DreameH15Select(coord, (23, 1))
+    for option, raw in (("light", 1), ("balanced", 0), ("strong", 2)):
+        asyncio.run(traction.async_select_option(option))
+        assert _written(coord) == {(23, 1): raw}
+
+
+@pytest.mark.parametrize(("option", "raw"), [("smart", 4), ("steam", 6)])
+def test_steam_self_clean_mode_keeps_the_drying_mode(component, option, raw):
+    coord = _make_steam_coordinator(component)
+    mode = component["select"].DreameH15Select(coord, (1, 8))
+    asyncio.run(mode.async_select_option(option))
+    assert _written(coord) == {
+        (1, 8): raw, (1, 81): raw, (1, 75): raw,
+        (1, 10): 1, (1, 82): 1, (1, 83): 1,
+    }
+
+
+def test_drying_mode_can_change_while_steam_is_selected():
+    plan = build_h15_write_plan((1, 10), 3, STEAM_PROPS, profile_key=STEAM)
+    assert plan == {
+        (1, 8): 6, (1, 81): 6, (1, 75): 6,
+        (1, 10): 3, (1, 82): 3, (1, 83): 3,
+    }
+    # The T16 Pro Heat has no steam mode: it still refuses the unknown value.
+    with pytest.raises(ValueError, match="companion"):
+        build_h15_write_plan((1, 10), 3, STEAM_PROPS, profile_key="t16_pro_heat")
+
+
+@pytest.mark.parametrize(
+    ("profile", "mode", "command"),
+    [
+        (STEAM, 6, 6),
+        (STEAM, 4, 4),
+        # Unknown mode: Smart, the app default.
+        (STEAM, None, 4),
+        (STEAM, 99, 4),
+        # Never start a steam cycle on a model without steam.
+        ("t16_pro_heat", 6, 4),
+        ("h15_pro_heat", 6, 4),
+    ],
+)
+def test_start_self_clean_uses_the_selected_mode(profile, mode, command):
+    props = {**STEAM_PROPS, (1, 8): mode}
+    plan = build_h15_command_plan("start_self_clean", props, profile_key=profile)
+    assert plan == {(1, 1): command}
+
+
+@pytest.mark.parametrize("profile", ["t16_pro_heat", "h15_pro_heat"])
+@pytest.mark.parametrize("setting", [((1, 8), 6), ((1, 3), 0)])
+def test_steam_settings_are_refused_on_other_models(profile, setting):
+    key, value = setting
+    with pytest.raises(ValueError):
+        build_h15_write_plan(key, value, STEAM_PROPS, profile_key=profile)
+
+
+def test_steam_reads_and_keeps_its_extra_settings(component):
+    tables = PRO_HEAT_TABLES[STEAM]
+    extra = {(1, 3), (23, 1)}
+    assert set(tables.live_control_keys) == set(T16_LIVE_CONTROL_KEYS) | extra
+    assert len(tables.live_control_keys) == len(set(tables.live_control_keys))
+    coord = _make_steam_coordinator(component)
+    heat = _make_t16_coordinator(component)
+    for key in (*extra, (1, 8)):
+        assert coord._h15_is_persisted(key) is True
+        assert heat._h15_is_persisted(key) is False
+
+
+def test_steam_diagnostics(component):
+    diag = build_diagnostics(_make_steam_coordinator(component), {})
+    assert diag["profile"]["key"] == STEAM
+    assert diag["h15_pro_heat_profile"] is False
+    assert "t16" in diag and "h15" not in diag
+
+
+def test_steam_upgrade_from_generic_cleans_up_once(component, monkeypatch, caplog):
+    def entity(entity_id, unique_id):
+        return types.SimpleNamespace(
+            entity_id=entity_id,
+            domain=entity_id.split(".")[0],
+            unique_id=unique_id,
+            disabled_by=None,
+        )
+
+    entries = [
+        entity("sensor.status", "dev1_2.1"),
+        entity("sensor.battery", "dev1_3.1"),
+        entity("binary_sensor.online", "dev1_online"),
+        entity("binary_sensor.charging", "dev1_charging"),
+        entity("select.suction", "dev1_h15_setting_16_1"),
+    ]
+    module, hass, entry, created, _, removed = _run_t16_setup(
+        component,
+        monkeypatch,
+        model=MODEL,
+        display_name="Dreame T16 Pro Steam",
+        entries=entries,
+        entry_data={"_profile_schema": 1},
+        module_name="t16_steam_from_generic",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert created[0].profile == component["models"].T16_PRO_STEAM
+    assert "loaded read-only" not in caplog.text
+    assert set(removed) == {"sensor.status", "sensor.battery"}
+    assert entry.data["_t16_entity_schema"] == 1
+
+    entries.append(entity("sensor.kept", "dev1_2.1"))
+    removed.clear()
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []

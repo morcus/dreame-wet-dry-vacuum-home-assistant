@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "जेनेरिक (केवल पढ़ने योग्य)"
       }
     }
@@ -367,8 +368,16 @@
         "name": "सफ़ाई मोड",
         "state": {
           "eco": "इको मोड",
+          "turbo": "टर्बो मोड",
           "wood_floor": "लकड़ी के फ़र्श देखभाल मोड",
           "personalized": "व्यक्तिगत मोड"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "स्व-सफ़ाई मोड",
+        "state": {
+          "smart": "स्मार्ट",
+          "steam": "भाप"
         }
       },
       "t16_suction": {

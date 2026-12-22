@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "일반 (읽기 전용)"
       }
     }
@@ -367,8 +368,16 @@
         "name": "청소 모드",
         "state": {
           "eco": "에코 모드",
+          "turbo": "터보 모드",
           "wood_floor": "원목 마루 관리 모드",
           "personalized": "맞춤 설정 모드"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "자동 세척 모드",
+        "state": {
+          "smart": "스마트",
+          "steam": "스팀"
         }
       },
       "t16_suction": {

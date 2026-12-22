@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "Общий (только чтение)"
       }
     }
@@ -367,8 +368,16 @@
         "name": "Режим уборки",
         "state": {
           "eco": "Эко-режим",
+          "turbo": "Турборежим",
           "wood_floor": "Уход за деревянным полом",
           "personalized": "Персональный режим"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "Режим самоочистки",
+        "state": {
+          "smart": "Умная",
+          "steam": "Паром"
         }
       },
       "t16_suction": {

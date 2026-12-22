@@ -59,6 +59,7 @@
         "h15_pro_heat": "H15 Pro Heat",
         "h15_mix": "H15 Mix",
         "t16_pro_heat": "T16 Pro Heat",
+        "t16_pro_steam": "T16 Pro Steam",
         "generic": "பொதுவானது (படிக்க மட்டும்)"
       }
     }
@@ -367,8 +368,16 @@
         "name": "சுத்தம் செய்யும் முறை",
         "state": {
           "eco": "சிக்கன முறை",
+          "turbo": "டர்போ முறை",
           "wood_floor": "மரத்தரை பராமரிப்பு முறை",
           "personalized": "தனிப்பயன் முறை"
+        }
+      },
+      "t16_self_clean_mode": {
+        "name": "தானியங்கி சுத்த முறை",
+        "state": {
+          "smart": "திறன்மிகு",
+          "steam": "நீராவி"
         }
       },
       "t16_suction": {

@@ -152,7 +152,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
             hass.config_entries.async_update_entry(entry, data=new_data)
 
     profile = get_profile(model, entry.options.get(CONF_PROFILE))
-    if not profile.tested:
+    if not profile.tested and not profile.writable:
         _LOGGER.warning(
             "Dreame model %s is not supported yet; it is loaded read-only "
             "(profile %s). Download the diagnostics of this entry and attach "
