@@ -110,7 +110,7 @@ The same entities as the T16 Pro Heat, with these differences:
 - **Self-cleaning mode:** Smart or Steam. The self-cleaning switch starts the selected mode.
 - **Traction force** (Light, Balanced, Strong) and **light** (brush head light).
 
-The ambient light and stability balance settings of the app are not available. No live push has been seen from this model yet, so a change made on the vacuum or in the app can take about 5 minutes to appear, or longer while the vacuum sleeps.
+The ambient light and stability balance settings of the app are not available. Live changes are still being checked on this model: if they do not arrive, a change made on the vacuum or in the app can take about 5 minutes to appear, or longer while the vacuum sleeps.
 
 </details>
 
