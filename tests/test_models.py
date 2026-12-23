@@ -588,6 +588,51 @@ def test_config_flow_marks_new_entry_with_profile_schema(config_flow_module):
     assert result["data"]["_profile_schema"] == 1
 
 
+_ROBOT = {"did": "robot", "model": "dreame.vacuum.r2416a"}
+_H14 = {"did": "h14", "model": "dreame.hold.w2306f"}
+_NEW_STICK = {"did": "new", "model": "DREAME.HOLD.W9999X"}
+
+
+def _run_user_step(config_flow_module, devices):
+    flow = config_flow_module.DreameWetDryConfigFlow()
+    flow.hass = types.SimpleNamespace(config=types.SimpleNamespace(country="FR"))
+    flow.async_set_unique_id = AsyncMock()
+    flow._abort_if_unique_id_configured = lambda: None
+    flow._async_abort_entries_match = lambda data: None
+    api = types.SimpleNamespace(
+        login=AsyncMock(), get_devices=AsyncMock(return_value=devices)
+    )
+    flow._api = lambda *args: api
+    result = asyncio.run(
+        flow.async_step_user(
+            {"username": "u@example.com", "password": "pw", "region": "auto"}
+        )
+    )
+    return flow, result
+
+
+def test_config_flow_skips_other_dreame_devices(config_flow_module):
+    # A single wet & dry vacuum is added directly, even next to a robot.
+    _, result = _run_user_step(config_flow_module, [_ROBOT, _H14])
+    assert result["data"]["device_id"] == "h14"
+
+
+def test_config_flow_offers_every_wet_dry_model(config_flow_module):
+    # A model without a profile yet is offered too (read-only generic profile).
+    flow, result = _run_user_step(config_flow_module, [_H14, _ROBOT, _NEW_STICK])
+    assert result["step_id"] == "device"
+    assert [device["did"] for device in flow._devices] == ["h14", "new"]
+
+
+@pytest.mark.parametrize("devices", [[], [_ROBOT], [{"did": "x"}], [{"did": "x", "model": None}]])
+def test_config_flow_reports_an_account_without_wet_dry_vacuum(
+    config_flow_module, devices
+):
+    _, result = _run_user_step(config_flow_module, devices)
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "no_devices"}
+
+
 def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
     entry = types.SimpleNamespace(options={})
     options_flow = config_flow_module.DreameWetDryConfigFlow.async_get_options_flow(

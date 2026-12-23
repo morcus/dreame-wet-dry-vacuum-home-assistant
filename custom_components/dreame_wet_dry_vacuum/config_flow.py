@@ -30,6 +30,7 @@ from .const import (
     LEGACY_COUNTRY,
     PROFILE_SCHEMA_KEY,
     REGIONS,
+    WET_DRY_MODEL_PREFIX,
 )
 from .models import PROFILE_AUTO, PROFILES_BY_KEY
 
@@ -48,6 +49,12 @@ def _user_schema(default_country: str | None) -> vol.Schema:
     return vol.Schema(fields)
 
 STEP_REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): str})
+
+
+def _is_wet_dry(device: dict[str, Any]) -> bool:
+    """Return whether a device-list record is a wet & dry stick vacuum."""
+    model = str(device.get("model") or "").strip().lower()
+    return model.startswith(WET_DRY_MODEL_PREFIX)
 
 
 def _device_name(device: dict[str, Any]) -> str:
@@ -100,7 +107,9 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             try:
                 await api.login()
-                self._devices = await api.get_devices()
+                self._devices = [
+                    device for device in await api.get_devices() if _is_wet_dry(device)
+                ]
             except DreameAuthError:
                 errors["base"] = "invalid_auth"
             except DreameAPIError:

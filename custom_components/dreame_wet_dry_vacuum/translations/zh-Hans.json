@@ -29,7 +29,7 @@
     "error": {
       "invalid_auth": "电子邮箱或密码无效。",
       "cannot_connect": "无法连接到追觅云端。",
-      "no_devices": "此账号下未找到设备。"
+      "no_devices": "此账号下未找到洗地机。"
     },
     "abort": {
       "already_configured": "设备已配置。",

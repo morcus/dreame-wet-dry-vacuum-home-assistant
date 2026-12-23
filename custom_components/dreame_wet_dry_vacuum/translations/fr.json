@@ -29,7 +29,7 @@
     "error": {
       "invalid_auth": "Adresse e-mail ou mot de passe incorrect.",
       "cannot_connect": "Impossible de se connecter au cloud Dreame.",
-      "no_devices": "Aucun appareil trouvé sur ce compte."
+      "no_devices": "Aucun aspirateur laveur trouvé sur ce compte."
     },
     "abort": {
       "already_configured": "Cet appareil est déjà configuré.",

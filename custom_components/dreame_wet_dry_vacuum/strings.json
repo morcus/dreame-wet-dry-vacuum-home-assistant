@@ -29,7 +29,7 @@
     "error": {
       "invalid_auth": "Invalid email or password.",
       "cannot_connect": "Cannot connect to Dreame cloud. Check your internet connection.",
-      "no_devices": "No devices found on this account."
+      "no_devices": "No wet & dry vacuum found on this account."
     },
     "abort": {
       "already_configured": "Device is already configured.",

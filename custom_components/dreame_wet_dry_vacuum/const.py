@@ -385,6 +385,10 @@ REGIONS = {
 }
 
 
+# Every wet & dry stick vacuum has a model ID starting with this. A Dreame
+# account can also hold robot vacuums and other devices.
+WET_DRY_MODEL_PREFIX = "dreame.hold."
+
 # Model-specific definitions; legacy H14 tables above are unchanged.
 H14_PRO_MODEL = "dreame.hold.w2306e"
 # Same settings and polarities, checked against the app by Vinsdef87; also

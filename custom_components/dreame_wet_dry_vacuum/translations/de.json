@@ -29,7 +29,7 @@
     "error": {
       "invalid_auth": "Ungültige E-Mail-Adresse oder ungültiges Passwort.",
       "cannot_connect": "Verbindung zur Dreame-Cloud nicht möglich. Prüfe deine Internetverbindung.",
-      "no_devices": "In diesem Konto wurden keine Geräte gefunden."
+      "no_devices": "In diesem Konto wurde kein Nass- und Trockensauger gefunden."
     },
     "abort": {
       "already_configured": "Das Gerät ist bereits eingerichtet.",
