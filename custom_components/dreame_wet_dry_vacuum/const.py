@@ -1230,6 +1230,16 @@ def _current(props: dict[tuple[int, int], Any], key: tuple[int, int]) -> int:
         raise ValueError(f"Current H15 property {key[0]}.{key[1]} is unknown; refresh the device first") from err
 
 
+def h15_hot_water_or_off(raw: Any) -> Any:
+    """Return the hot water mode (16.8), or 0 (off) when never reported.
+
+    Some H15 Pro Heat units never report 16.8 (found by fclairamb). A value
+    seen once is kept across restarts, so a missing one is not just a sleeping
+    device: there is no hot water mode that could lock the suction power.
+    """
+    return 0 if raw in (None, -1, "-1") else raw
+
+
 def build_h15_write_plan(
     key: tuple[int, int],
     value: int,
@@ -1349,7 +1359,11 @@ def build_h15_write_plan(
             return {(16, 1): power, (16, 2): water, (16, 7): 4, (16, 6): 1}
         if key == (16, 8) and value == 0:
             return {key: value}
-        hot = value if key == (16, 8) else _current(props, (16, 8))
+        hot = (
+            value
+            if key == (16, 8)
+            else _current({(16, 8): h15_hot_water_or_off(props.get((16, 8)))}, (16, 8))
+        )
         if hot not in H15_HOT_WATER_MAP:
             raise ValueError("Unknown H15 hot water setting")
         if key == (16, 1) and hot:

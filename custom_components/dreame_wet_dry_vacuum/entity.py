@@ -17,6 +17,7 @@ from .const import (
     MANUFACTURER,
     MODEL,
     T16_SETTING_TRANSLATION_KEYS,
+    h15_hot_water_or_off,
     h15_setting_name,
 )
 from .coordinator import DreameWetDryCoordinator
@@ -137,7 +138,8 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
             if self._key in {(16, 1), (16, 2)} and self.coordinator.data.get("16.7") not in (4, "4"):
                 return False
             if self._key == (16, 1):
-                return self.coordinator.data.get("16.8") in (0, "0")
+                hot_water = h15_hot_water_or_off(self.coordinator.data.get("16.8"))
+                return hot_water in (0, "0")
         return True
 
     @property

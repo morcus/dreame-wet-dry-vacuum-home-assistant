@@ -179,6 +179,33 @@ def test_suction_unavailable_while_hot_and_arm_unavailable_if_unknown(component)
     assert arm.is_on is None
 
 
+def test_suction_works_when_the_unit_never_reports_hot_water(component):
+    coordinator = make_coordinator(component)
+    del coordinator.props[(16, 8)]
+    coordinator.data = coordinator._build_data()
+    suction = component["select"].DreameH15Select(coordinator, (16, 1))
+    hot_water = component["select"].DreameH15Select(coordinator, (16, 8))
+    assert suction.available
+    asyncio.run(coordinator.async_set_h15_setting((16, 1), 3))
+    assert coordinator.api.set_h15_properties.call_args.args[1] == {
+        (16, 1): 3, (16, 2): 2, (16, 7): 4, (16, 6): 1,
+    }
+    # The mode itself stays unknown: no value is made up for it.
+    assert (16, 8) not in coordinator.props
+    assert hot_water.current_option is None
+
+
+def test_live_hot_water_answer_still_blocks_suction(component):
+    coordinator = make_coordinator(component)
+    del coordinator.props[(16, 8)]
+    coordinator.api.get_properties.return_value = [
+        {"siid": 16, "piid": 8, "code": 0, "value": 1}
+    ]
+    with pytest.raises(ValueError):
+        asyncio.run(coordinator.async_set_h15_setting((16, 1), 3))
+    coordinator.api.set_h15_properties.assert_not_called()
+
+
 def test_concurrent_arm_switches_preserve_each_other(component):
     coordinator = make_coordinator(component)
     calls = []

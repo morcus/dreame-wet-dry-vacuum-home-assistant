@@ -39,6 +39,26 @@ def test_incompatible_suction_or_preset_is_rejected_while_hot(key, value):
         build_h15_write_plan(key, value, {(16, 8): 1})
 
 
+@pytest.mark.parametrize("unreported", [{}, {(16, 8): None}, {(16, 8): -1}, {(16, 8): "-1"}])
+def test_unreported_hot_water_mode_does_not_block_cleaning_settings(unreported):
+    props = {(16, 1): 2, (16, 2): 2, **unreported}
+    # 16.8 is only assumed to be off: it is never written.
+    assert build_h15_write_plan((16, 1), 3, props) == {
+        (16, 1): 3, (16, 2): 2, (16, 7): 4, (16, 6): 1,
+    }
+    assert build_h15_write_plan((16, 2), 3, props) == {
+        (16, 1): 2, (16, 2): 3, (16, 7): 4, (16, 6): 1,
+    }
+    assert build_h15_write_plan((16, 7), 3, props) == {
+        (16, 7): 3, (16, 1): 3, (16, 2): 3, (16, 6): 1,
+    }
+
+
+def test_unknown_hot_water_value_is_still_rejected():
+    with pytest.raises(ValueError):
+        build_h15_write_plan((16, 1), 3, {(16, 1): 2, (16, 2): 2, (16, 8): 9})
+
+
 @pytest.mark.parametrize("mode,power,water", [(1, 1, 2), (3, 3, 3), (4, 2, 2)])
 def test_cleaning_preset_sets_matching_power_and_water(mode, power, water):
     assert build_h15_write_plan((16, 7), mode, {(16, 8): 0}) == {
