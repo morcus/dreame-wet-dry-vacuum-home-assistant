@@ -397,8 +397,9 @@ def _run_h14_migration_setup(component, monkeypatch, *, model, entries, entry_da
     return module, hass, entry, removed, disabled
 
 
+@pytest.mark.parametrize("model", ["dreame.hold.w2306e", "dreame.hold.w2306f"])
 def test_h14_layout_migration_removes_ghosts_disables_diagnostics_and_is_idempotent(
-    component, monkeypatch, caplog
+    component, monkeypatch, caplog, model
 ):
     entries = [
         # Removed sensors (9)
@@ -440,7 +441,7 @@ def test_h14_layout_migration_removes_ghosts_disables_diagnostics_and_is_idempot
     ]
 
     module, hass, entry, removed, disabled = _run_h14_migration_setup(
-        component, monkeypatch, model="dreame.hold.w2306e", entries=entries, module_name="h14_mig_ok"
+        component, monkeypatch, model=model, entries=entries, module_name="h14_mig_ok"
     )
 
     with caplog.at_level(logging.INFO):

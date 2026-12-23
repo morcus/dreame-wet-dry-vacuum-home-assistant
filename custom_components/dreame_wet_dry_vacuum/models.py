@@ -12,7 +12,7 @@ from homeassistant.const import Platform
 from .const import (
     FAMILY_T16,
     H14_DUAL_MODELS,
-    H14_PRO_MODEL,
+    H14_PRO_MODELS,
     H15_MIX_MODELS,
     H15_PRO_HEAT_MODELS,
     PRO_HEAT_TABLES,
@@ -142,7 +142,7 @@ PROFILES_BY_KEY: dict[str, ModelProfile] = {
 }
 
 MODEL_PROFILES: dict[str, ModelProfile] = {
-    H14_PRO_MODEL: H14_PRO,
+    **{model: H14_PRO for model in H14_PRO_MODELS},
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
     **{model: H15_MIX for model in H15_MIX_MODELS},

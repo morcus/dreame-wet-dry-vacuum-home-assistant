@@ -387,6 +387,10 @@ REGIONS = {
 
 # Model-specific definitions; legacy H14 tables above are unchanged.
 H14_PRO_MODEL = "dreame.hold.w2306e"
+# Same settings and polarities, checked against the app by Vinsdef87; also
+# reported by Loul43210 (rickylabs/dreame-wet-dry-vacuum-home-assistant#2).
+H14_PRO_MODEL_ALT = "dreame.hold.w2306f"
+H14_PRO_MODELS = frozenset({H14_PRO_MODEL, H14_PRO_MODEL_ALT})
 # H14 Dual: same property layout as the H14 Pro (checked against live exports
 # on w2318b and w2318e) plus a second roller brush reported as 7.7.
 H14_DUAL_MODEL = "dreame.hold.w2318b"

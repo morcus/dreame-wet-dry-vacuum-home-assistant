@@ -48,6 +48,9 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
     [
         ("dreame.hold.w2306e", "h14_pro"),
         ("DREAME.HOLD.W2306E", "h14_pro"),
+        ("dreame.hold.w2306f", "h14_pro"),
+        ("DREAME.HOLD.W2306F", "h14_pro"),
+        ("dreame.hold.w2306g", "generic"),
         ("dreame.hold.w2318b", "h14_dual"),
         ("DREAME.HOLD.W2318B", "h14_dual"),
         ("dreame.hold.w2318e", "h14_dual"),
