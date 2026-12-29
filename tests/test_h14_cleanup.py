@@ -515,6 +515,74 @@ def test_h14_entry_skips_h15_mapping_button_cleanup(component, monkeypatch):
     assert "_h15_mapping_button_removed" not in entry.data
 
 
+_WATER_ALERT_ENTRIES = (
+    ("binary_sensor.clean_water_tank_empty", "binary_sensor", "dev1_h15_warn_0_1"),
+    ("binary_sensor.clean_water_tank_empty_2", "binary_sensor", "dev1_h15_error_23_1"),
+    # Same unique ID in another domain, and another vacuum: never removed.
+    ("sensor.same_unique_id", "sensor", "dev1_h15_error_23_1"),
+    ("binary_sensor.other_vacuum", "binary_sensor", "dev2_h15_error_23_1"),
+)
+
+
+def _water_alert_entries():
+    return [
+        types.SimpleNamespace(entity_id=entity_id, domain=domain, unique_id=unique_id, disabled_by=None)
+        for entity_id, domain, unique_id in _WATER_ALERT_ENTRIES
+    ]
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2449g", "dreame.hold.w2449n"])
+def test_h15_second_clean_water_alert_is_removed_once(component, monkeypatch, model):
+    entries = _water_alert_entries()
+    module, hass, entry, removed, disabled = _run_h14_migration_setup(
+        component,
+        monkeypatch,
+        model=model,
+        entries=entries,
+        entry_data={
+            "_h15_entity_schema": 2, "_h15_controls_schema": 2, "_h15_layout_schema": 2,
+            "_h15_mapping_button_removed": 1,
+        },
+        module_name="h15_water_alert",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == ["binary_sensor.clean_water_tank_empty_2"]
+    assert disabled == []
+    assert entry.data["_h15_water_alert_merged"] == 1
+
+    # The flag stops the cleanup from running again.
+    entries.append(_water_alert_entries()[1])
+    removed.clear()
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []
+
+
+@pytest.mark.parametrize(
+    ("model", "extra_data"),
+    [
+        ("dreame.hold.w2306e", {"_h14_layout_schema": 1}),
+        ("dreame.hold.w2318b", {}),
+        ("dreame.hold.w2506", {}),
+        ("dreame.hold.w2515e", {}),
+        ("dreame.hold.w2625l", {"_t16_entity_schema": 1}),
+        ("dreame.hold.w2619e", {"_t16_entity_schema": 1}),
+        ("dreame.hold.w9999x", {"_profile_schema": 1}),
+    ],
+)
+def test_other_models_skip_the_clean_water_alert_cleanup(component, monkeypatch, model, extra_data):
+    module, hass, entry, removed, _disabled = _run_h14_migration_setup(
+        component,
+        monkeypatch,
+        model=model,
+        entries=_water_alert_entries(),
+        entry_data=extra_data,
+        module_name="no_water_alert_cleanup",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []
+    assert "_h15_water_alert_merged" not in entry.data
+
+
 @pytest.mark.parametrize(
     ("model", "extra_data"),
     [

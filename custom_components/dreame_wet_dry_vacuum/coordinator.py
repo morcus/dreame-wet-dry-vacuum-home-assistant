@@ -460,7 +460,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if key in {(1, 76), (1, 77)}:
                 await self._async_read_control_properties({(1, 76), (1, 77)})
             plan = build_h15_write_plan(
-                key, value, self.props, arm_bit=arm_bit, profile_key=self.profile.key
+                key, value, self.props, arm_bit=arm_bit, tables=self.profile.settings
             )
             ok = await self._async_send_h15_batch(plan)
             if not ok:

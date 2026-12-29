@@ -15,7 +15,7 @@ Model `dreame.hold.w2449e`; app common plugin 728, resource 7, firmware snapshot
 | Water / tank / brush / filter alerts | 28 field-specific binary alerts; raw warn/error retained | App warnVersion=2; dirty-tank-full bit 4096 now live-confirmed; clean-tank capture still needed |
 | GlideWheel / lifting arm / smart drying | Selects and switches with preserved arm bits | App definitions; live writes pending |
 | Default hot-water temperature | Select 25.1=1/2/3 | App PopHotWater |
-| Voice language | Installed languages 2/3/4/6/7/16/17 | Resource holdPluginVoiceType=4 / DATA_VOICE4 |
+| Voice language | Installed languages 2/3/4/6/7/16/17; `w2449n`: 2/15/20/21 | Resource holdPluginVoiceType=4 / DATA_VOICE4; `w2449n`: 13 / DATA_VOICE13 |
 | Voice volume | Three-position slider: 0 Silent / 1 Low / 2 High → raw 0/30/60 | Actual VoiceSettingPage slider levels |
 | Wash/dry schedule | Time in minutes after midnight, presets and seven weekday switches | App decimal weekday encoding; device timezone; live writes pending |
 | Forward / backward | 0.3 s pulse, explicit stop, horizontal + online guards | isSupportControlS=true; live test pending |
@@ -55,7 +55,7 @@ Warning/error fields use the exact app table and JavaScript integer-key iteratio
 | `1.12` | Scheduled drying time raw | plugin | Raw |
 | `1.13` | Scheduled drying repeat raw | plugin | Raw |
 | `1.14` | Voice volume | plugin | % |
-| `1.17` | Voice language pack | plugin | 2=English; 3=German; 4=French; 6=Italian; 7=Spanish; 16=Dutch; 17=Portuguese |
+| `1.17` | Voice language pack | plugin | 2=English; 3=German; 4=French; 6=Italian; 7=Spanish; 16=Dutch; 17=Portuguese. `w2449n`: 2=English; 15=Polish; 20=Swedish; 21=Norwegian |
 | `1.28` | Work state | confirmed | 1=Power on; 2=Power off; 3=Standby; 4=Charging; 5=Self-cleaning; 6=Self-drying; 7=Sleeping; 8=Convenient; 9=Adding clean water; 10=Washing paused; 11=Cleaning paused; 12=Drying paused; 13=OTA upgrading; 14=Voice upgrading; 15=Charging complete; 16=Auto cleaning; 17=Degerming; 18=Water suction; 19=Quiet cleaning; 20=Quick cleaning; 21=Strong cleaning; 22=Personalized cleaning; 23=Fast drying; 24=Faster drying; 25=Quiet drying; 26=Fast self-cleaning; 27=Deep self-cleaning; 28=Smart self-cleaning; 29=Convenient paused; 30=Fast self-cleaning paused; 31=Deep self-cleaning paused; 32=Fast self-cleaning drying; 33=Deep self-cleaning drying; 34=Smart self-cleaning drying; 35=Retry drying; 36=Retry self-cleaning; 37=Smart self-cleaning paused; 40=Power mode; 41=Hot water cleaning; 42=Hot water self-cleaning; 43=Hot water self-cleaning paused |
 | `1.29` | Self-cleaning progress | plugin | % |
 | `1.30` | Self-drying progress | plugin | % |

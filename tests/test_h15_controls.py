@@ -1304,3 +1304,61 @@ def test_h14_switch_polarity_matches_the_app(component, key, inverted):
     coordinator.async_set_prop.assert_awaited_with(key[0], key[1], on)
     asyncio.run(sw.async_turn_off())
     coordinator.async_set_prop.assert_awaited_with(key[0], key[1], off)
+
+
+W2449N_VOICES = {"English": 2, "Polish": 15, "Swedish": 20, "Norwegian": 21}
+
+
+def test_w2449n_offers_its_own_voice_languages(component):
+    coordinator = make_coordinator(component, "dreame.hold.w2449n")
+    coordinator.props[(1, 17)] = 15
+    coordinator.data = coordinator._build_data()
+    select = component["select"].DreameH15Select(coordinator, (1, 17))
+    assert select._attr_unique_id == "test-device_h15_setting_1_17"
+    assert select.options == list(W2449N_VOICES)
+    assert select.current_option == "Polish"
+    sensor = component["sensor"].DreameH15PropertySensor(coordinator, (1, 17))
+    assert sensor.native_value == "Polish"
+    for option, raw in W2449N_VOICES.items():
+        asyncio.run(select.async_select_option(option))
+        assert coordinator.api.set_h15_properties.call_args.args[1] == {(1, 17): raw}
+    # A language of the other models is neither offered nor sent.
+    sent = coordinator.api.set_h15_properties.call_count
+    with pytest.raises(component["error"]):
+        asyncio.run(select.async_select_option("French"))
+    with pytest.raises(ValueError):
+        asyncio.run(coordinator.async_set_h15_setting((1, 17), 4))
+    assert coordinator.api.set_h15_properties.call_count == sent
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2449g"])
+def test_other_h15_models_keep_their_voice_languages(component, model):
+    coordinator = make_coordinator(component, model)
+    coordinator.props[(1, 17)] = 4
+    coordinator.data = coordinator._build_data()
+    select = component["select"].DreameH15Select(coordinator, (1, 17))
+    assert select.options == [
+        "English", "German", "French", "Italian", "Spanish", "Dutch", "Portuguese"
+    ]
+    assert select.current_option == "French"
+    assert component["sensor"].DreameH15PropertySensor(coordinator, (1, 17)).native_value == "French"
+    with pytest.raises(ValueError):
+        asyncio.run(coordinator.async_set_h15_setting((1, 17), 15))
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2449n"])
+def test_h15_has_one_clean_water_alert_for_the_warning_and_the_fault(component, model):
+    coordinator = make_coordinator(component, model)
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    entities = []
+    asyncio.run(component["binary_sensor"].async_setup_entry(None, entry, entities.extend))
+    alerts = [e for e in entities if getattr(e, "_attr_name", None) == "Clean water tank empty"]
+    assert [a._attr_unique_id for a in alerts] == ["test-device_h15_warn_0_1"]
+    alert = alerts[0]
+    for warn, error, expected in [
+        (None, None, None), (0, None, False), (None, 0, False), (0, 0, False),
+        (1, 0, True), (0, 1 << 23, True), (None, 1 << 23, True), (1, 1 << 23, True),
+        (0, 1 << 12, False),
+    ]:
+        coordinator.data["4.1"], coordinator.data["4.2"] = warn, error
+        assert alert.is_on is expected, (warn, error)

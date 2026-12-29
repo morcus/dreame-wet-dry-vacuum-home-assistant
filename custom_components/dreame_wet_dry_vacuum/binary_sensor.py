@@ -39,20 +39,13 @@ async def async_setup_entry(
 
     if coordinator.is_pro_heat:
         # Use the Pro Heat app warning table; keep legacy H14 masks separate.
-        # On T16 Pro Heat, merge 4.1 bit 0 + 4.2 bit 23 into a single
-        # "Clean water tank empty" entity instead of creating a _2 duplicate.
-        alert_keys = (
-            H15_PRIMARY_ALERT_KEYS - {"h15_error_23_1"}
-            if coordinator.is_t16
-            else H15_PRIMARY_ALERT_KEYS
-        )
         async_add_entities([
             DreameWetDryOnlineSensor(coordinator),
             DreameWetDryChargingSensor(coordinator),
             *(
                 DreameWetDryMappedAlert(coordinator, meta)
                 for meta in H15_ALERT_BINARY_SENSORS
-                if meta["key"] in alert_keys
+                if meta["key"] in H15_PRIMARY_ALERT_KEYS
             ),
         ])
         return
@@ -246,10 +239,9 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
             self._meta["field_mask"],
             self._meta["field_values"],
         )
-        if (
-            self.coordinator.is_t16
-            and self._meta["key"] == "h15_warn_0_1"
-        ):
+        if self._meta["key"] == "h15_warn_0_1":
+            # "Clean water tank empty" is reported as a warning (4.1 bit 0) or
+            # as a fault (4.2 bit 23): one entity covers both.
             fault = self._check_field("4.2", 23, 1, (1,))
             if primary is True or fault is True:
                 return True

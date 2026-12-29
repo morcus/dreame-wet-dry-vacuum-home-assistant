@@ -1,5 +1,6 @@
 """Tests for per-model profiles, generic read-only mode, migration, and options."""
 import asyncio
+import dataclasses
 import importlib
 import logging
 import sys
@@ -683,3 +684,27 @@ def test_config_flow_hides_the_password_while_typing(config_flow_module, step):
         "reauth": config_flow_module.STEP_REAUTH_SCHEMA,
     }[step]
     assert schema.schema["password"].config.type == "password"
+
+
+def test_w2449n_variant_only_changes_the_voice_languages(component) -> None:
+    models = component["models"]
+    base = models.H15_PRO_HEAT
+    variant = models.get_profile("dreame.hold.w2449n")
+    # Also when the user chose the H15 Pro Heat profile by hand.
+    assert models.get_profile("DREAME.HOLD.W2449N", "h15_pro_heat") is variant
+    changed = [f.name for f in dataclasses.fields(base) if getattr(base, f.name) != getattr(variant, f.name)]
+    assert changed == ["settings"]
+    settings = [
+        f.name for f in dataclasses.fields(base.settings)
+        if getattr(base.settings, f.name) != getattr(variant.settings, f.name)
+    ]
+    assert settings == ["select_settings"]
+    assert {
+        key for key, options in variant.settings.select_settings.items()
+        if base.settings.select_settings[key] != options
+    } == {(1, 17)}
+    # Any other choice, or any other model, keeps the profile as it is.
+    assert models.get_profile("dreame.hold.w2449n", "generic") is models.GENERIC
+    assert models.get_profile("dreame.hold.w2449e") is base
+    assert models.get_profile("dreame.hold.w2449g") is base
+    assert models.get_profile("dreame.hold.w9999x", "h15_pro_heat") is base

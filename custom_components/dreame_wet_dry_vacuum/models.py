@@ -5,7 +5,7 @@ Idea adapted from the rickylabs fork
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from homeassistant.const import Platform
 
@@ -15,7 +15,9 @@ from .const import (
     H14_PRO_MODELS,
     H15_FOAMWASH_MODELS,
     H15_MIX_MODELS,
+    H15_PRO_HEAT_MODEL_N,
     H15_PRO_HEAT_MODELS,
+    H15_VOICE_LANGUAGE_MAP_N,
     PRO_HEAT_TABLES,
     T16_PRO_HEAT_MODEL,
     T16_PRO_STEAM_MODEL,
@@ -164,9 +166,26 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
 }
 
 
+# Models whose settings differ slightly from the other models of their profile.
+MODEL_VARIANTS: dict[tuple[str, str], ModelProfile] = {
+    (H15_PRO_HEAT.key, H15_PRO_HEAT_MODEL_N): replace(
+        H15_PRO_HEAT,
+        settings=replace(
+            H15_PRO_HEAT.settings,
+            select_settings={
+                **H15_PRO_HEAT.settings.select_settings,
+                (1, 17): H15_VOICE_LANGUAGE_MAP_N,
+            },
+        ),
+    ),
+}
+
+
 def get_profile(model: str | None, override: str | None = None) -> ModelProfile:
     """Resolve the profile for a Dreame model, honoring an explicit override."""
-    if override and override in PROFILES_BY_KEY:
-        return PROFILES_BY_KEY[override]
     normalized = (model or "").strip().lower()
-    return MODEL_PROFILES.get(normalized, GENERIC)
+    if override and override in PROFILES_BY_KEY:
+        profile = PROFILES_BY_KEY[override]
+    else:
+        profile = MODEL_PROFILES.get(normalized, GENERIC)
+    return MODEL_VARIANTS.get((profile.key, normalized), profile)

@@ -413,7 +413,9 @@ class DreameH15PropertySensor(
 
     def _value_map(self) -> dict[int, str] | None:
         """Return the labels of the raw values, from the model's own tables."""
-        if self.coordinator.is_t16 and self._key in {(1, 8), (1, 67), (16, 7)}:
+        if self._key == (1, 17) or (
+            self.coordinator.is_t16 and self._key in {(1, 8), (1, 67), (16, 7)}
+        ):
             labels = self.coordinator.profile.settings.select_settings
             if self._key in labels:
                 return labels[self._key]

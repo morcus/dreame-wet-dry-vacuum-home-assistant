@@ -1311,11 +1311,13 @@ def build_h15_write_plan(
     *,
     arm_bit: int | None = None,
     profile_key: str = "h15_pro_heat",
+    tables: SettingsTables | None = None,
 ) -> dict[tuple[int, int], int]:
     """Validate a setting and preserve the app's coupled setting behavior.
 
     Never write status/telemetry, unknown enums, schedule encodings or H14
-    controls. The arm is read-modify-write with inverted bits.
+    controls. The arm is read-modify-write with inverted bits. "tables" are the
+    model's own settings, when they differ from the ones of its profile.
     """
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError("H15 setting values must be integers")  # noqa: TRY004 -- user-facing validation
@@ -1328,7 +1330,7 @@ def build_h15_write_plan(
         updated = current & ~(1 << arm_bit) if value else current | (1 << arm_bit)
         return {key: updated}
 
-    tables = PRO_HEAT_TABLES[profile_key]
+    tables = tables or PRO_HEAT_TABLES[profile_key]
     select_settings = tables.select_settings
     switch_settings = tables.switch_settings
     if key in select_settings:
@@ -1672,9 +1674,11 @@ H15_TARGETED_KEYS = tuple(dict.fromkeys((*H15_TARGETED_KEYS, (4, 83))))
 
 # w2449e holdPluginVoiceType=4 selects DATA_VOICE4, not the common default list.
 H15_VOICE_LANGUAGE_MAP = {2: "English", 3: "German", 4: "French", 6: "Italian", 7: "Spanish", 16: "Dutch", 17: "Portuguese"}
+# w2449n has holdPluginVoiceType=13 (DATA_VOICE13); see MODEL_VARIANTS in models.py.
+H15_VOICE_LANGUAGE_MAP_N = {2: "English", 15: "Polish", 20: "Swedish", 21: "Norwegian"}
 H15_SELECT_SETTINGS[(1, 17)] = H15_VOICE_LANGUAGE_MAP
 H15_CONTROL_KEYS.add((1, 17))
-H15_PROPERTY_META[(1, 17)].update(value_map=H15_VOICE_LANGUAGE_MAP, confidence="plugin", note="VoiceSettingPage DATA_VOICE4 for w2449e: select an installed voice ID with set_properties; physical verification pending.")
+H15_PROPERTY_META[(1, 17)].update(value_map=H15_VOICE_LANGUAGE_MAP, confidence="plugin", note="VoiceSettingPage: select an installed voice ID with set_properties. The list depends on the model (DATA_VOICE4 for w2449e, DATA_VOICE13 for w2449n); physical verification pending.")
 H15_PROPERTY_META[(1, 14)]["note"] = "VoiceSettingPage app slider uses 0/30/60. HA writes these app-supported levels; exact raw telemetry is retained."
 H15_PROPERTY_META[(1, 53)].update(name="Total working time", unit="min", device_class="duration", note="CleanLog displays PropTotalTime / 60 as hours, so this property is minutes.")
 H15_PROPERTY_META[(1, 55)].update(name="Start time", device_class="timestamp", timestamp=True, note="CleanLog converts PropStartTime seconds to milliseconds (value * 1000).")
@@ -1910,9 +1914,10 @@ H15_PRIMARY_SELECT_KEYS = set(H15_SELECT_SETTINGS) - {(1, 75), (1, 81), (1, 82),
 
 # Separate entities only for tank, wear and routine maintenance indicators.
 # All other decoded warnings/errors remain on the aggregate alert sensors.
+# "Clean water tank empty" (h15_warn_0_1) also covers the fault h15_error_23_1.
 H15_PRIMARY_ALERT_KEYS = {"h15_warn_0_1", "h15_warn_1_1", "h15_warn_2_3",
                           "h15_warn_4_1", "h15_warn_6_1", "h15_warn_7_1", "h15_warn_8_1",
-                          "h15_error_11_1", "h15_error_12_1", "h15_error_23_1", "h15_error_28_1"}
+                          "h15_error_11_1", "h15_error_12_1", "h15_error_28_1"}
 
 
 # ---------------------------------------------------------------------------

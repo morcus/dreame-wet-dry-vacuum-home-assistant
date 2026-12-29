@@ -202,7 +202,7 @@ def test_t16_platforms_create_full_entities(component):
     asyncio.run(
         component["binary_sensor"].async_setup_entry(None, entry, binaries.extend)
     )
-    assert len(binaries) == 2 + len(H15_PRIMARY_ALERT_KEYS) - 1 == 12
+    assert len(binaries) == 2 + len(H15_PRIMARY_ALERT_KEYS) == 12
     clean_empty = [
         b for b in binaries if getattr(b, "_attr_translation_key", None) == "clean_water_empty"
     ]
