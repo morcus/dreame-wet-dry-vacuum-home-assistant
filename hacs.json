@@ -2,5 +2,7 @@
   "name": "Dreame Wet & Dry Vacuum",
   "content_in_root": false,
   "render_readme": true,
+  "zip_release": true,
+  "filename": "dreame_wet_dry_vacuum.zip",
   "homeassistant": "2025.1.0"
 }

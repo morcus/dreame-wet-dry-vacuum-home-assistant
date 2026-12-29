@@ -36,7 +36,8 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 1. Bump `version` in `custom_components/dreame_wet_dry_vacuum/manifest.json`.
 2. Commit `Release x.y.z`, tag `vx.y.z`, push `main` and the tag.
 3. Wait until `Validate` is green on `main` and on the tag.
-4. Only then create the GitHub release (`gh release create vx.y.z --verify-tag`). HACS requires the release to come after successful validation.
+4. Build the file HACS installs, from the tag and with the component's files at the root of the archive: `git -c core.autocrlf=false archive --format=zip -o dreame_wet_dry_vacuum.zip vx.y.z:custom_components/dreame_wet_dry_vacuum`.
+5. Only then create the GitHub release with that file: `gh release create vx.y.z dreame_wet_dry_vacuum.zip --verify-tag`. HACS requires the release to come after successful validation. A release without this file cannot be installed (`zip_release` in `hacs.json`), so never add it afterwards. GitHub counts its downloads.
 
 Versioning: minor for a new model or feature, patch for fixes and documentation. Release title `vx.y.z — <short summary>`. Notes in English: what changed for users, which models are affected (say explicitly when one is not), any action users must take, and thanks to contributors.
 
