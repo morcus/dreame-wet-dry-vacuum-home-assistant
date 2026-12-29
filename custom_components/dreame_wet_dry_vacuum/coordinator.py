@@ -25,6 +25,8 @@ from .const import (
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
     H15_DRY_STATES,
+    H15_FOAMWASH_BINARY_PROPS,
+    H15_FOAMWASH_EXTRA_KEYS,
     H15_FOAMWASH_STATUS,
     H15_MIX_SENSOR_KEYS,
     H15_MIX_STATUS,
@@ -77,6 +79,10 @@ _H15_MIX_POLL_KEYS = {
     f"{s}.{p}": (s, p)
     for s, p in (*H15_MIX_SENSOR_KEYS, (4, 2), (6, 6), (19, 2))
     if (s, p) not in MQTT_ONLY_KEYS
+}
+_H15_FOAMWASH_POLL_KEYS = {
+    **_H15_MIX_POLL_KEYS,
+    **{f"{s}.{p}": (s, p) for s, p in H15_FOAMWASH_EXTRA_KEYS},
 }
 
 # Expanded H15 discovery.
@@ -739,7 +745,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Never apply the inherited H14 status-group table to H15 / T16.
         if self.has_mix_layout:
-            for key in ("2.1", "4.2"):
+            for key in ("2.1", "4.1", "4.2"):
                 if type(data.get(key)) is not int or data[key] < 0:
                     data[key] = None
             activity = self.mix_status_table.get(data["2.1"])
@@ -1252,12 +1258,19 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._is_pro_heat:
                 await self._async_poll_h15_properties()
             elif self.has_mix_layout:
-                values = await self.api.get_status_props(self.device_id, list(_H15_MIX_POLL_KEYS))
+                poll_keys = (
+                    _H15_FOAMWASH_POLL_KEYS if self.is_h15_foamwash else _H15_MIX_POLL_KEYS
+                )
+                values = await self.api.get_status_props(self.device_id, list(poll_keys))
                 # Some responses only include activity in the device snapshot.
                 # Prefer the property and any live push received during this poll.
                 if snapshot:
                     values = {"2.1": snapshot.get("status"), "3.1": snapshot.get("battery"), **values}
-                for key, pair in _H15_MIX_POLL_KEYS.items():
+                for key, pair in poll_keys.items():
+                    # The cache can keep an old setting: once the vacuum has
+                    # pushed the real value, only another push replaces it.
+                    if pair in H15_FOAMWASH_BINARY_PROPS and pair in self._trusted_keys:
+                        continue
                     if pair not in self._mix_seen and values.get(key) is not None:
                         self.props[pair] = values[key]
                         self._mix_seen.add(pair)

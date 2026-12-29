@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "滤芯 — 剩余小时数"
       },
+      "consumable_detergent": {
+        "name": "清洁液 — 剩余小时数"
+      },
       "consumable_front_brush": {
         "name": "前滚刷 — 剩余小时数"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "滤芯剩余寿命"
       },
+      "consumable_detergent_percent": {
+        "name": "清洁液剩余量"
+      },
       "t16_work_state": {
         "name": "工作状态",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "清水箱已空"
+      },
+      "cleaning_solution_injection": {
+        "name": "清洁液注入"
       },
       "detergent_empty": {
         "name": "清洁液已用尽"

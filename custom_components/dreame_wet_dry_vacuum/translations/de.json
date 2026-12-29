@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "Filter – verbleibende Stunden"
       },
+      "consumable_detergent": {
+        "name": "Reinigungsmittel – verbleibende Stunden"
+      },
       "consumable_front_brush": {
         "name": "Vordere Walzenbürste – verbleibende Stunden"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "Filter – verbleibend"
       },
+      "consumable_detergent_percent": {
+        "name": "Reinigungsmittel – verbleibend"
+      },
       "t16_work_state": {
         "name": "Betriebsstatus",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "Frischwassertank leer"
+      },
+      "cleaning_solution_injection": {
+        "name": "Reinigungslösung-Injektion"
       },
       "detergent_empty": {
         "name": "Reinigungsmittel leer"

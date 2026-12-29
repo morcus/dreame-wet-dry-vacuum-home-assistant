@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "Filter — hours left"
       },
+      "consumable_detergent": {
+        "name": "Detergent — hours left"
+      },
       "consumable_front_brush": {
         "name": "Front roller brush — hours left"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "Filter remaining"
       },
+      "consumable_detergent_percent": {
+        "name": "Detergent remaining"
+      },
       "t16_work_state": {
         "name": "Work state",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "Clean water tank empty"
+      },
+      "cleaning_solution_injection": {
+        "name": "Cleaning solution injection"
       },
       "detergent_empty": {
         "name": "Detergent empty"

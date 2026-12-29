@@ -15,6 +15,7 @@ from .const import (
     ALERT_BINARY_SENSORS,
     DIRTY_TANK_FULL,
     H15_ALERT_BINARY_SENSORS,
+    H15_FOAMWASH_BINARY_PROPS,
     H15_PRIMARY_ALERT_KEYS,
     KNOWN_BINARY_PROPS,
     T16_ALERT_TRANSLATION_KEYS,
@@ -63,6 +64,14 @@ async def async_setup_entry(
         ]
         if coordinator.is_h15_mix:
             entities.append(DreameWetDryAlertBinary(coordinator, DIRTY_TANK_FULL))
+        elif coordinator.is_h15_foamwash:
+            entities.extend(
+                DreameWetDryPropBinary(coordinator, key, meta)
+                for key, meta in H15_FOAMWASH_BINARY_PROPS.items()
+            )
+            entities.extend(
+                DreameWetDryAlertBinary(coordinator, meta) for meta in ALERT_BINARY_SENSORS
+            )
         async_add_entities(entities)
         return
 
@@ -86,6 +95,7 @@ class DreameWetDryPropBinary(CoordinatorEntity[DreameWetDryCoordinator], BinaryS
         super().__init__(coordinator)
         self._data_key = f"{key[0]}.{key[1]}"
         self._bit_mask = meta.get("bit_mask")
+        self._inverted = meta.get("inverted", False)
         self._attr_unique_id = f"{coordinator.device_id}_{meta['key']}"
         self._attr_translation_key = meta["key"]
         self._attr_icon = meta.get("icon")
@@ -104,6 +114,8 @@ class DreameWetDryPropBinary(CoordinatorEntity[DreameWetDryCoordinator], BinaryS
             ival = int(val)
         except (ValueError, TypeError):
             return None
+        if self._inverted:
+            return {0: True, 1: False}.get(ival)
         if self._bit_mask is not None:
             return (ival & self._bit_mask) != 0
         return ival != 0

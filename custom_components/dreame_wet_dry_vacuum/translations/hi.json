@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "फ़िल्टर — शेष घंटे"
       },
+      "consumable_detergent": {
+        "name": "डिटर्जेंट — शेष घंटे"
+      },
       "consumable_front_brush": {
         "name": "अगला रोलर ब्रश — शेष घंटे"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "फ़िल्टर — शेष"
       },
+      "consumable_detergent_percent": {
+        "name": "डिटर्जेंट — शेष"
+      },
       "t16_work_state": {
         "name": "कार्य स्थिति",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "साफ़ पानी की टंकी खाली है"
+      },
+      "cleaning_solution_injection": {
+        "name": "सफ़ाई घोल इंजेक्शन"
       },
       "detergent_empty": {
         "name": "डिटर्जेंट खाली है"

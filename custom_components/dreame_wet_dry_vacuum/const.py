@@ -155,6 +155,13 @@ CONSUMABLE_SENSORS: list[dict] = [
      "full_life_min": 3600, "icon": "mdi:air-filter"},
 ]
 
+# Cleaning solution of the H15 Pro FoamWash, in minutes: 1165 of 1200 matched the
+# app's 97 % and 19 h (issue #19). No default life: without 17.9, no percentage.
+H15_FOAMWASH_DETERGENT = {
+    "key": "detergent", "name": "Detergent", "left": "17.10", "max": "17.9",
+    "full_life_min": 0, "icon": "mdi:bottle-tonic-outline",
+}
+
 # Applies to the H14 Pro only: the H14 Dual has a real second roller (7.7).
 H14_SKIPPED_CONSUMABLES: frozenset[str] = frozenset({"back_brush"})
 
@@ -233,6 +240,15 @@ KNOWN_BINARY_PROPS: dict[tuple[int, int], dict] = {
     # 17.8 = automatic detergent state (1=enabled, 0=disabled).
     (17, 8): {"key": "auto_detergent_17", "name": "Auto detergent (sensor)", "icon": "mdi:bottle-tonic-plus", "diagnostic": True},
 }
+
+# H15 Pro FoamWash: automatic foam, "Cleaning Solution Injection" in the app,
+# which reads it as `state === 0`. Toggled on a real device (issue #19).
+H15_FOAMWASH_BINARY_PROPS: dict[tuple[int, int], dict] = {
+    (1, 84): {"key": "cleaning_solution_injection", "name": "Cleaning solution injection",
+              "icon": "mdi:chart-bubble", "diagnostic": True, "inverted": True},
+}
+# Read for the FoamWash in addition to the H15 Mix properties.
+H15_FOAMWASH_EXTRA_KEYS = ((1, 84), (4, 1), (17, 9), (17, 10))
 
 # ---------------------------------------------------------------------------
 # Writable controls (set_properties)
@@ -432,6 +448,7 @@ H15_MIX_STATUS = {
 # H15 Pro FoamWash: same telemetry layout as the H15 Mix (diagnostics of a
 # w2515e). Status table from the model's keyDefine v6; 28 and 34 were also
 # observed on the device. No command has been tested: read-only.
+# The app's alert table for this model has the same bits as ALERT_BINARY_SENSORS.
 H15_FOAMWASH_MODELS = frozenset({"dreame.hold.w2515e"})
 H15_FOAMWASH_STATUS = {
     **dict.fromkeys((1, 16, 17, 18, 19, 20, 21, 22, 40, 41), "mopping"),

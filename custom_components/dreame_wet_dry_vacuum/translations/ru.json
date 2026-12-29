@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "Фильтр — осталось часов"
       },
+      "consumable_detergent": {
+        "name": "Моющее средство — осталось часов"
+      },
       "consumable_front_brush": {
         "name": "Передняя роликовая щётка — осталось часов"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "Фильтр — остаток"
       },
+      "consumable_detergent_percent": {
+        "name": "Моющее средство — остаток"
+      },
       "t16_work_state": {
         "name": "Состояние работы",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "Бак чистой воды пуст"
+      },
+      "cleaning_solution_injection": {
+        "name": "Впрыск моющего средства"
       },
       "detergent_empty": {
         "name": "Моющее средство закончилось"

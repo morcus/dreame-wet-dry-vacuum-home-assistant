@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "Filtre — heures restantes"
       },
+      "consumable_detergent": {
+        "name": "Détergent — heures restantes"
+      },
       "consumable_front_brush": {
         "name": "Brosse rouleau avant — heures restantes"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "Durée de vie restante du filtre"
       },
+      "consumable_detergent_percent": {
+        "name": "Détergent restant"
+      },
       "t16_work_state": {
         "name": "État de fonctionnement",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "Réservoir d'eau propre vide"
+      },
+      "cleaning_solution_injection": {
+        "name": "Injection de solution de nettoyage"
       },
       "detergent_empty": {
         "name": "Détergent vide"

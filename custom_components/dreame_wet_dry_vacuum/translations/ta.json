@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "வடிகட்டி — மீதமுள்ள மணிநேரங்கள்"
       },
+      "consumable_detergent": {
+        "name": "சவர்க்காரம் — மீதமுள்ள மணிநேரங்கள்"
+      },
       "consumable_front_brush": {
         "name": "முன்புற உருளைத் தூரிகை — மீதமுள்ள மணிநேரங்கள்"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "வடிகட்டி — மீதம்"
       },
+      "consumable_detergent_percent": {
+        "name": "சவர்க்காரம் — மீதம்"
+      },
       "t16_work_state": {
         "name": "செயல் நிலை",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "சுத்தமான நீர்த் தொட்டி காலியாக உள்ளது"
+      },
+      "cleaning_solution_injection": {
+        "name": "சுத்தம் செய்யும் கரைசல் உட்செலுத்துதல்"
       },
       "detergent_empty": {
         "name": "சவர்க்காரம் தீர்ந்துவிட்டது"

@@ -93,8 +93,9 @@ Before starting, fill the clean water tank and empty and refit the dirty water t
 Read-only for now: no command has been tested on this model.
 
 - **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
-- **Consumables** show hours left for the front roller brush and filter. Work mode and the raw minutes remaining are disabled by default.
-- **Binary sensors** show online and charging.
+- **Consumables** show hours left for the front roller brush and filter, and the detergent left (% and hours). Work mode and the raw minutes remaining are disabled by default.
+- **Binary sensors** show online, charging and whether the automatic cleaning solution injection (foam) is on.
+- **Alerts:** clean water tank empty, detergent empty, self-cleaning recommended, dirty water tank full, missing or needing cleaning.
 
 </details>
 

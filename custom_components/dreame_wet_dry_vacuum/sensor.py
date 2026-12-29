@@ -23,6 +23,7 @@ from .const import (
     ERROR_DECODE,
     H14_SKIPPED_CONSUMABLES,
     H15_ERROR_FIELDS,
+    H15_FOAMWASH_DETERGENT,
     H15_GENERAL_SENSOR_KEYS,
     H15_MIX_SENSOR_KEYS,
     H15_PROPERTY_META,
@@ -89,6 +90,11 @@ async def async_setup_entry(
             *(DreameWetDryConsumableSensor(coordinator, meta)
               for meta in CONSUMABLE_SENSORS if meta["key"] in {"front_brush", "filter"}),
         ])
+        if coordinator.is_h15_foamwash:
+            async_add_entities(
+                DreameWetDryConsumableSensor(coordinator, H15_FOAMWASH_DETERGENT, percentage=percentage)
+                for percentage in (True, False)
+            )
         return
 
     if coordinator.is_generic:
@@ -645,7 +651,9 @@ class DreameWetDryConsumableSensor(
 
     def __init__(self, coordinator: DreameWetDryCoordinator, meta: dict, *, percentage: bool = False) -> None:
         super().__init__(coordinator)
-        self._percentage = percentage and coordinator.is_pro_heat
+        # Models whose percentages are rounded down, as in the app.
+        self._app_rounding = coordinator.is_pro_heat or coordinator.is_h15_foamwash
+        self._percentage = percentage and self._app_rounding
         self._left_key = meta["left"]
         self._max_key = meta["max"]
         # H15 / T16 do not report maximum life (6.6 / 19.2) in the cloud cache.
@@ -668,7 +676,7 @@ class DreameWetDryConsumableSensor(
     def _left_minutes(self) -> int | None:
         try:
             value = int(self.coordinator.data.get(self._left_key))
-            return None if self.coordinator.is_pro_heat and value < 0 else value
+            return None if self._app_rounding and value < 0 else value
         except (ValueError, TypeError):
             return None
 
@@ -700,13 +708,14 @@ class DreameWetDryConsumableSensor(
             "full_life_hours": round(full / 60, 1),
             "full_life_source": "device" if from_device else "default (60 h)",
         }
-        if full <= 0 and self.coordinator.is_pro_heat:
+        if full <= 0 and self._app_rounding:
             attrs.pop("full_life_hours")
+            attrs.pop("full_life_source")
         if full > 0:
             # H15 / T16: same float expression as Dreamehome MaterialPage
             # (parseInt(left / max * 100)), so the value always equals the app.
             attrs["percent_remaining"] = max(
-                0, min(100, int(left / full * 100) if self.coordinator.is_pro_heat
+                0, min(100, int(left / full * 100) if self._app_rounding
                        else round(left / full * 100))
             )
             if self.coordinator.is_pro_heat:

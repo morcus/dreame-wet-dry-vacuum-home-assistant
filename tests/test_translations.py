@@ -8,6 +8,8 @@ import pytest
 from custom_components.dreame_wet_dry_vacuum.const import (
     ALERT_BINARY_SENSORS,
     CONSUMABLE_SENSORS,
+    H15_FOAMWASH_BINARY_PROPS,
+    H15_FOAMWASH_DETERGENT,
     H15_MIX_STATUS,
     H15_SCHEDULE_DAYS,
     KNOWN_BINARY_PROPS,
@@ -34,8 +36,8 @@ COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry
 EXPECTED: dict[str, set[str]] = {
     "sensor": {m["key"] for m in KNOWN_MQTT_PROPS.values()}
     | {"h15_mix_status"}
-    | {f"consumable_{m['key']}" for m in CONSUMABLE_SENSORS}
-    | {f"consumable_{m['key']}_percent" for m in CONSUMABLE_SENSORS}
+    | {f"consumable_{m['key']}" for m in (*CONSUMABLE_SENSORS, H15_FOAMWASH_DETERGENT)}
+    | {f"consumable_{m['key']}_percent" for m in (*CONSUMABLE_SENSORS, H15_FOAMWASH_DETERGENT)}
     | set(T16_SENSOR_TRANSLATION_KEYS.values())
     | {
         "t16_clean_time_today",
@@ -47,6 +49,7 @@ EXPECTED: dict[str, set[str]] = {
     "binary_sensor": {"online", "charging"}
     | {m["key"] for m in KNOWN_BINARY_PROPS.values()}
     | {m["key"] for m in ALERT_BINARY_SENSORS}
+    | {m["key"] for m in H15_FOAMWASH_BINARY_PROPS.values()}
     | set(T16_ALERT_TRANSLATION_KEYS.values()),
     "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()}
     | {"t16_self_cleaning", "t16_drying"}

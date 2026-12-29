@@ -76,6 +76,9 @@
       "consumable_filter": {
         "name": "필터 — 남은 시간(시간)"
       },
+      "consumable_detergent": {
+        "name": "세제 — 남은 시간(시간)"
+      },
       "consumable_front_brush": {
         "name": "앞쪽 롤러 브러시 — 남은 시간(시간)"
       },
@@ -176,6 +179,9 @@
       "consumable_filter_percent": {
         "name": "필터 잔여량"
       },
+      "consumable_detergent_percent": {
+        "name": "세제 잔여량"
+      },
       "t16_work_state": {
         "name": "작동 상태",
         "state": {
@@ -245,6 +251,9 @@
       },
       "clean_water_empty": {
         "name": "깨끗한 물통이 비어 있음"
+      },
+      "cleaning_solution_injection": {
+        "name": "세정액 주입"
       },
       "detergent_empty": {
         "name": "세제가 부족함"
