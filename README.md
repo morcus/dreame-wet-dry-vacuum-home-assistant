@@ -13,14 +13,14 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 
 | Model | Dreame model ID | Features | Status |
 |---|---|---|---|
-| **H14 Pro** | `w2306e`, `w2306f` | Sensors and controls | ✅ Supported |
-| **H14 Dual** | `w2318b`, `w2318e` | Sensors and controls | ✅ Supported |
-| **H15 Pro Heat** | `w2449e`, `w2449g` | Sensors and controls | ✅ Supported |
-| **H15 Pro Heat** | `w2449n` | Sensors and controls | 🧪 Experimental |
-| **H15 Pro FoamWash** | `w2515e` | Sensors and controls | 🧪 Experimental |
-| **H15 Mix** | `w2506`, `w2506f` | Sensors, start self-cleaning | ✅ Supported |
-| **T16 Pro Heat** | `w2625l` | Sensors and controls | ✅ Supported |
-| **T16 Pro Steam** | `w2619e` | Sensors and controls | 🧪 Experimental |
+| **H14 Pro** | `w2306e`, `w2306f` | Sensors, settings, self-cleaning, drying | ✅ Supported |
+| **H14 Dual** | `w2318b`, `w2318e` | Sensors, settings, self-cleaning, drying | ✅ Supported |
+| **H15 Pro Heat** | `w2449e`, `w2449g` | Sensors, settings, self-cleaning, drying | ✅ Supported |
+| **H15 Pro Heat** | `w2449n` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
+| **H15 Pro FoamWash** | `w2515e` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
+| **H15 Mix** | `w2506`, `w2506f` | Sensors, self-cleaning | ✅ Supported |
+| **T16 Pro Heat** | `w2625l` | Sensors, settings, self-cleaning, drying | ✅ Supported |
+| **T16 Pro Steam** | `w2619e` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
 | **Other models** | Any other ID | State, battery, online, charging | 👁️ Read-only |
 
 The full model ID starts with `dreame.hold.`, for example `dreame.hold.w2306e`.
