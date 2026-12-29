@@ -890,7 +890,7 @@ def test_concurrent_mapping_refresh_is_rejected(component):
     async def slow_scan():
         started.set()
         await release.wait()
-        return {"3.1": 100}
+        return {"3.1": 100}, {}
 
     coordinator._read_full_h15_profile = slow_scan
 
@@ -1139,7 +1139,7 @@ def test_h15_discovery_shares_mapping_lock_with_manual_refresh(component):
     async def slow_scan():
         started.set()
         await release.wait()
-        return {"3.1": 100}
+        return {"3.1": 100}, {}
 
     coordinator._read_full_h15_profile = slow_scan
 

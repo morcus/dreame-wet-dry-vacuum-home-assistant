@@ -168,11 +168,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._prop_seq = 0
         self._prop_updated_seq: dict[tuple[int, int], int] = {}
         self._mqtt_state_at: dict[tuple[int, int], datetime] = {}
-        # H14 settings whose value came from the device (direct read or MQTT)
-        # or from a write accepted through HA. The cloud cache keeps stale
-        # values for these (often the last command sent), so it only fills
-        # settings the device has not reported yet.
-        self._h14_trusted_keys: set[tuple[int, int]] = set()
+        # Settings whose value came from the device (direct read or MQTT) or
+        # from a write accepted through HA. The cloud cache keeps stale values
+        # for these (often the last command sent), so it only fills settings
+        # the device has not reported yet.
+        self._trusted_keys: set[tuple[int, int]] = set()
         # Write counter, and the counter value of each key's last write: a
         # direct read started before a write must not restore the old value.
         self._write_seq = 0
@@ -298,7 +298,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not live:
             return
         self.props.update(live)
-        self._h14_trusted_keys.update(live)
+        self._trusted_keys.update(live)
         self.async_set_updated_data(self._build_data())
 
     async def async_shutdown(self) -> None:
@@ -346,7 +346,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             key = (siid, piid)
             self._write_seq += 1
             self._written_seq[key] = self._write_seq
-            self._h14_trusted_keys.add(key)
+            self._trusted_keys.add(key)
             self.props[key] = value
             self.async_set_updated_data(self._build_data())
         else:
@@ -575,7 +575,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.has_mix_layout:
             self._mix_seen.update(state)
         # Pushed by the device itself: newer than anything in the cloud cache.
-        self._h14_trusted_keys.update(state)
+        self._trusted_keys.update(state)
         self.h15_app_defaults.difference_update(state)
 
         if self._is_pro_heat:
@@ -760,15 +760,30 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return result
 
-    async def _read_full_h15_profile(self) -> dict[str, Any]:
-        """Read the expanded H15 profile from cache plus targeted live RPC."""
+    async def _read_full_h15_profile(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Read the expanded H15 profile: (cloud cache, answers of the device)."""
         cached = await self._get_status_props_chunked(self._all_h15_scan_keys())
         usable = {key: value for key, value in cached.items() if value is not None}
+        return usable, await self._get_h15_targeted_live_props()
 
-        # Prefer a successful live value over an older cached value.
-        live = await self._get_h15_targeted_live_props()
-        usable.update(live)
-        return usable
+    def _apply_h15_scan(
+        self, cached: dict[str, Any], live: dict[str, Any], start_seq: int
+    ) -> set[tuple[int, int]]:
+        """Merge a full read, preferring the device over the cloud cache."""
+        new_keys = self._apply_h15_values(live, min_seq=start_seq)
+        return new_keys | self._apply_h15_values(
+            {key: value for key, value in cached.items() if key not in live},
+            min_seq=start_seq,
+            from_cache=True,
+        )
+
+    def _h15_is_setting(self, pair: tuple[int, int]) -> bool:
+        """Return whether a key is a setting, not telemetry."""
+        # The self-cleaning mode copies are written back with a drying mode,
+        # even on models that do not expose them.
+        return pair in {(1, 8), (1, 75), (1, 81)} or (
+            pair in self.profile.settings.control_keys
+        )
 
     def _h15_is_persisted(self, pair: tuple[int, int]) -> bool:
         # Writable settings only, so dropdowns, switches and schedule time stay
@@ -802,6 +817,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 continue
             self.props[pair] = value
+            self._trusted_keys.add(pair)
             restored += 1
         if restored:
             _LOGGER.debug("Restored %s cached H15 setting value(s)", restored)
@@ -915,6 +931,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     for (siid, piid), value in self.props.items()
                     if value not in (None, -1, "-1")
                     and self._h15_is_persisted((siid, piid))
+                    # Restored values win over the cloud cache: only keep the
+                    # ones the device reported or HA wrote.
+                    and (siid, piid) in self._trusted_keys
                     and (siid, piid) not in self.h15_app_defaults
                 }
             }
@@ -959,12 +978,18 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 # The iotstatus HTTP cache lags behind real-time MQTT transitions.
                 continue
+            if from_cache and pair in self._trusted_keys and self._h15_is_setting(pair):
+                # The cache can hold an older setting. Changes made in the app
+                # arrive through MQTT and the direct reads.
+                continue
 
             if pair not in self.props:
                 new_keys.add(pair)
             self.props[pair] = value
             if authoritative:
                 self._prop_updated_seq[pair] = self._prop_seq
+            if not from_cache and value not in (-1, "-1"):
+                self._trusted_keys.add(pair)
             self.h15_app_defaults.discard(pair)
 
             if key not in self._h15_poll_keys:
@@ -984,8 +1009,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return
 
             start_seq = self._prop_seq
-            usable = await self._read_full_h15_profile()
-            new_keys = self._apply_h15_values(usable, min_seq=start_seq)
+            cached, live = await self._read_full_h15_profile()
+            usable = {**cached, **live}
+            new_keys = self._apply_h15_scan(cached, live, start_seq)
 
             self._h15_mapping_snapshot = dict(usable)
             self._h15_last_changes = {}
@@ -1014,7 +1040,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("H15 mapping scan is already in progress")
 
         async with self._h15_mapping_lock:
-            usable = await self._read_full_h15_profile()
+            start_seq = self._prop_seq
+            cached, live = await self._read_full_h15_profile()
+            usable = {**cached, **live}
 
             if not self._h15_mapping_snapshot:
                 self._h15_mapping_snapshot = dict(usable)
@@ -1029,7 +1057,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if old_value != new_value:
                     changes[key] = {"old": old_value, "new": new_value}
 
-            new_keys = self._apply_h15_values(usable)
+            new_keys = self._apply_h15_scan(cached, live, start_seq)
 
             self._h15_mapping_snapshot.update(usable)
             self._h15_last_changes = changes
@@ -1075,10 +1103,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # so initial platform setup sees cached telemetry and -1 markers
                 # immediately, and kick off the retried 8-key live read without
                 # waiting behind the ~50-call full discovery scan.
+                start_seq = self._prop_seq
                 seed = await self._get_status_props_chunked(
                     [f"{s}.{p}" for s, p in H15_TARGETED_KEYS]
                 )
-                self._apply_h15_values(seed)
+                self._apply_h15_values(seed, min_seq=start_seq, from_cache=True)
                 if self.snapshot.get("online") is not False:
                     self._schedule_h15_awake_refresh()
             # The full H15 scan is ~50 sequential cloud calls (~1 min). Running it
@@ -1170,7 +1199,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # sent, not a change made in the app): once the device or
                     # an HA write gave the real value, keep it. Changes made
                     # elsewhere arrive through the direct read and MQTT.
-                    if pair in H14_LIVE_KEYS and pair in self._h14_trusted_keys:
+                    if pair in H14_LIVE_KEYS and pair in self._trusted_keys:
                         continue
                     self.props[pair] = value
                 # Settings are not in the cloud cache: ask the device itself,
