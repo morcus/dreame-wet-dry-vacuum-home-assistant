@@ -17,6 +17,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 | **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
 | **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
 | **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
+| **H15 Pro FoamWash** | `dreame.hold.w2515e` | Sensors, read-only (checked against device diagnostics) |
 | **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |
 | **T16 Pro Steam** | `dreame.hold.w2619e` | Full (beta: controls being tested) |
 | **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
@@ -83,6 +84,17 @@ The last known app settings are cached, so they survive Home Assistant restarts 
 - **Start self-cleaning** is available when the vacuum is online, charging or fully charged on its station, and the reported tank status is clear.
 
 Before starting, fill the clean water tank and empty and refit the dirty water tank. The vacuum may only report a full tank after the cycle starts. The button waits for sustained self-cleaning activity and reports a pause or full tank. After emptying the tank, it can take a few minutes for the alert to clear. See the [H15 Mix manual](https://global.dreametech.com/pages/h15-mix-user-manual-1).
+
+</details>
+
+<details>
+<summary><strong>H15 Pro FoamWash</strong></summary>
+
+Read-only for now: no command has been tested on this model.
+
+- **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
+- **Consumables** show hours left for the front roller brush and filter. Work mode and the raw minutes remaining are disabled by default.
+- **Binary sensors** show online and charging.
 
 </details>
 

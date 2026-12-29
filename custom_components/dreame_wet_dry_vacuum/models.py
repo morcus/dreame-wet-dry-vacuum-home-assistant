@@ -13,6 +13,7 @@ from .const import (
     FAMILY_T16,
     H14_DUAL_MODELS,
     H14_PRO_MODELS,
+    H15_FOAMWASH_MODELS,
     H15_MIX_MODELS,
     H15_PRO_HEAT_MODELS,
     PRO_HEAT_TABLES,
@@ -93,6 +94,15 @@ H15_MIX = ModelProfile(
     platforms=(Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON),
 )
 
+# H15 Pro FoamWash (dreame.hold.w2515e): H15 Mix telemetry, no tested command.
+H15_FOAMWASH = ModelProfile(
+    key="h15_foamwash",
+    name="H15 Pro FoamWash",
+    tested=True,
+    writable=False,
+    platforms=(Platform.SENSOR, Platform.BINARY_SENSOR),
+)
+
 # T16 Pro Heat (dreame.hold.w2625l): verified against the Dreamehome app on EU
 # hardware (custom cleaning modes, 4-level detergent dosing, 95 °C wash & dry
 # base, native schedule time picker, CleanLog history).
@@ -135,6 +145,7 @@ PROFILES_BY_KEY: dict[str, ModelProfile] = {
         H14_DUAL,
         H15_PRO_HEAT,
         H15_MIX,
+        H15_FOAMWASH,
         T16_PRO_HEAT,
         T16_PRO_STEAM,
         GENERIC,
@@ -146,6 +157,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
     **{model: H15_MIX for model in H15_MIX_MODELS},
+    **{model: H15_FOAMWASH for model in H15_FOAMWASH_MODELS},
     T16_PRO_HEAT_MODEL: T16_PRO_HEAT,
     T16_PRO_STEAM_MODEL: T16_PRO_STEAM,
 }

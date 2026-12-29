@@ -25,7 +25,6 @@ from .const import (
     H15_ERROR_FIELDS,
     H15_GENERAL_SENSOR_KEYS,
     H15_MIX_SENSOR_KEYS,
-    H15_MIX_STATUS,
     H15_PROPERTY_META,
     H15_SCHEDULE_DAYS,
     H15_WARN_FIELDS,
@@ -84,7 +83,7 @@ async def async_setup_entry(
         _setup_h15_sensors(coordinator, async_add_entities)
         return
 
-    if coordinator.is_h15_mix:
+    if coordinator.has_mix_layout:
         async_add_entities([
             *(DreameWetDrySensor(coordinator, key) for key in H15_MIX_SENSOR_KEYS),
             *(DreameWetDryConsumableSensor(coordinator, meta)
@@ -547,8 +546,8 @@ class DreameWetDrySensor(
         self._key = key
         self._data_key = f"{key[0]}.{key[1]}"
         meta = KNOWN_MQTT_PROPS.get(key, {})
-        if coordinator.is_h15_mix and key == (2, 1):
-            meta = {**meta, "key": "h15_mix_status", "options": H15_MIX_STATUS}
+        if coordinator.has_mix_layout and key == (2, 1):
+            meta = {**meta, "key": "h15_mix_status", "options": coordinator.mix_status_table}
         self._meta = meta
         self._is_enum = meta.get("enum", False)
         self._list_scalar = meta.get("list_scalar", False)

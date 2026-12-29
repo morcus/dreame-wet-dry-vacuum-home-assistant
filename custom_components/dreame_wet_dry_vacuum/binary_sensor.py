@@ -56,7 +56,7 @@ async def async_setup_entry(
         ])
         return
 
-    if coordinator.is_generic or coordinator.is_h15_mix:
+    if coordinator.is_generic or coordinator.has_mix_layout:
         entities = [
             DreameWetDryOnlineSensor(coordinator),
             DreameWetDryChargingSensor(coordinator),
@@ -188,7 +188,7 @@ class DreameWetDryChargingSensor(_BaseBinary):
             except (TypeError, ValueError):
                 return None
         group = self.coordinator.data.get("status_group")
-        if self.coordinator.is_h15_mix and group is None:
+        if self.coordinator.has_mix_layout and group is None:
             return None
         return group == "charging"
 

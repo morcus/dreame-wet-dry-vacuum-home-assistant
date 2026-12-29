@@ -24,6 +24,7 @@ from .const import (
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
     H15_DRY_STATES,
+    H15_FOAMWASH_STATUS,
     H15_MIX_SENSOR_KEYS,
     H15_MIX_STATUS,
     H15_TARGETED_KEYS,
@@ -201,6 +202,21 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_h15_mix(self) -> bool:
         """Return whether this entry uses the H15 Mix profile."""
         return self.profile.key == "h15_mix"
+
+    @property
+    def is_h15_foamwash(self) -> bool:
+        """Return whether this entry uses the H15 Pro FoamWash profile."""
+        return self.profile.key == "h15_foamwash"
+
+    @property
+    def has_mix_layout(self) -> bool:
+        """Return whether the model reports the H15 Mix telemetry layout."""
+        return self.is_h15_mix or self.is_h15_foamwash
+
+    @property
+    def mix_status_table(self) -> dict[int, str]:
+        """Return the 2.1 status table of a model with the H15 Mix layout."""
+        return H15_FOAMWASH_STATUS if self.is_h15_foamwash else H15_MIX_STATUS
 
     @property
     def mix_state_fresh(self) -> bool:
@@ -556,7 +572,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._mqtt_state_at[pair] = now
         new_keys = set(state) - set(self.props)
         self.props.update(state)
-        if self.is_h15_mix:
+        if self.has_mix_layout:
             self._mix_seen.update(state)
         # Pushed by the device itself: newer than anything in the cloud cache.
         self._h14_trusted_keys.update(state)
@@ -648,11 +664,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
         # Never apply the inherited H14 status-group table to H15 / T16.
-        if self.is_h15_mix:
+        if self.has_mix_layout:
             for key in ("2.1", "4.2"):
                 if type(data.get(key)) is not int or data[key] < 0:
                     data[key] = None
-            activity = H15_MIX_STATUS.get(data["2.1"])
+            activity = self.mix_status_table.get(data["2.1"])
             data["status_group"] = "charging" if activity == "charged" else activity
         elif not self._is_pro_heat:
             status = self.props.get((2, 1))
@@ -1086,7 +1102,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Refresh cloud snapshot and cached properties."""
-        if self.is_h15_mix:
+        if self.has_mix_layout:
             self._mix_seen.clear()
         if self._is_pro_heat and not self._h15_settings_restored:
             await self._async_restore_h15_settings()
@@ -1130,7 +1146,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             if self._is_pro_heat:
                 await self._async_poll_h15_properties()
-            elif self.is_h15_mix:
+            elif self.has_mix_layout:
                 values = await self.api.get_status_props(self.device_id, list(_H15_MIX_POLL_KEYS))
                 # Some responses only include activity in the device snapshot.
                 # Prefer the property and any live push received during this poll.

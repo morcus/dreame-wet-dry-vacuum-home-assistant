@@ -425,6 +425,21 @@ H15_MIX_STATUS = {
     46: "carpet_spot_cleaning", 48: "carpet_spot_cleaning_paused",
 }
 
+# H15 Pro FoamWash: same telemetry layout as the H15 Mix (diagnostics of a
+# w2515e). Status table from the model's keyDefine v6; 28 and 34 were also
+# observed on the device. No command has been tested: read-only.
+H15_FOAMWASH_MODELS = frozenset({"dreame.hold.w2515e"})
+H15_FOAMWASH_STATUS = {
+    **dict.fromkeys((1, 16, 17, 18, 19, 20, 21, 22, 40, 41), "mopping"),
+    **dict.fromkeys((6, 23, 24, 25, 32, 33, 34, 35), "drying"),
+    **dict.fromkeys((26, 27, 28, 36), "hot_water_self_cleaning"),
+    **dict.fromkeys((11, 30, 31, 44), "self_cleaning_paused"),
+    2: "offline", 3: "standby", 4: "charging", 5: "self_cleaning",
+    7: "sleeping", 8: "vacuuming", 9: "add_clean_water",
+    10: "mopping_paused", 12: "drying_paused", 13: "updating",
+    14: "updating_voice_package", 15: "charged", 29: "vacuuming_paused",
+}
+
 # T16 Pro Heat: verified against the Dreamehome app on EU hardware (w2625l).
 T16_PRO_HEAT_MODEL = "dreame.hold.w2625l"
 T16_PRO_STEAM_MODEL = "dreame.hold.w2619e"
