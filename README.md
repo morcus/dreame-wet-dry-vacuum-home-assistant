@@ -15,7 +15,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 |---|---|---|
 | **H14 Pro** | `dreame.hold.w2306e`, `dreame.hold.w2306f` | Full (tested on `w2306e`, community-tested on `w2306f`) |
 | **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
-| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g` | Full (community-tested) |
+| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g`, `dreame.hold.w2449n` | Full (community-tested; `w2449n` in beta: controls being tested) |
 | **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
 | **H15 Pro FoamWash** | `dreame.hold.w2515e` | Sensors, read-only (checked against device diagnostics) |
 | **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |

@@ -404,7 +404,11 @@ H15_PRO_HEAT_MODEL = "dreame.hold.w2449e"
 # Some H15 Pro Heat units report w2449g, with the same state table as w2449e
 # (found by rickylabs: https://github.com/rickylabs/dreame-wet-dry-vacuum-home-assistant).
 H15_PRO_HEAT_MODEL_ALT = "dreame.hold.w2449g"
-H15_PRO_HEAT_MODELS = frozenset({H15_PRO_HEAT_MODEL, H15_PRO_HEAT_MODEL_ALT})
+# w2449n (issue #18): its status codes all exist in the same state table.
+H15_PRO_HEAT_MODEL_N = "dreame.hold.w2449n"
+H15_PRO_HEAT_MODELS = frozenset(
+    {H15_PRO_HEAT_MODEL, H15_PRO_HEAT_MODEL_ALT, H15_PRO_HEAT_MODEL_N}
+)
 
 H15_MIX_MODELS = frozenset({"dreame.hold.w2506", "dreame.hold.w2506f"})
 # Observed on w2506. Only expose the shared properties that apply to the Mix.

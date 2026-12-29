@@ -57,6 +57,7 @@ def _load_init_module(component, monkeypatch, module_name="profile_setup_test"):
         ("DREAME.HOLD.W2318E", "h14_dual"),
         ("dreame.hold.w2449e", "h15_pro_heat"),
         ("dreame.hold.w2449g", "h15_pro_heat"),
+        ("dreame.hold.w2449n", "h15_pro_heat"),
         ("DREAME.HOLD.W2449E", "h15_pro_heat"),
         ("DREAME.HOLD.W2449G", "h15_pro_heat"),
         ("dreame.hold.w2506", "h15_mix"),

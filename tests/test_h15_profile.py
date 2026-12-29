@@ -26,6 +26,8 @@ def test_h15_alt_model_id_uses_the_h15_profile() -> None:
     # Some H15 Pro Heat units report w2449g (same state table as w2449e).
     assert is_h15_pro_heat("dreame.hold.w2449g")
     assert is_h15_pro_heat("DREAME.HOLD.W2449G")
+    # Issue #18.
+    assert is_h15_pro_heat("dreame.hold.w2449n")
     assert not is_h15_pro_heat("dreame.hold.w2449")
 
 
