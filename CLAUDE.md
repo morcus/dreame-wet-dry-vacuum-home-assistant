@@ -21,10 +21,10 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 ## Adding a model
 
 - Ask for diagnostics downloaded right after the user changed settings one by one in the Dreamehome app, noting the order. `prop_changes` (last 10 distinct values of each property since Home Assistant started) and `mqtt_history` (last 100 MQTT messages) show which property each setting uses; debug logging is not needed.
-- The `scan` section reads every property in `DIAGNOSTICS_SCAN_KEYS` once, from the cloud cache and from the vacuum: `refused` lists what the model does not have. The cache can be stale: when the two differ, trust `device`. The vacuum answers irregularly (0 to 20 of 90 properties on an H14 Pro on 2026-12-29, asleep, idle or cleaning): `no_answer` does not mean unsupported, and answers add up over several downloads (`earlier_props`) until Home Assistant restarts.
+- The `scan` section reads every property in `DIAGNOSTICS_SCAN_KEYS` once, from the cloud cache and from the vacuum: `refused` lists what the model does not have. The cache can be stale: when the two differ, trust `device`. The vacuum answers irregularly (0 to 20 of 90 properties on an H14 Pro on 2026-12-29, asleep, idle or cleaning): `no_answer` does not mean unsupported, and answers add up over several downloads (`earlier_props`) until Home Assistant restarts. The download must stay under 20 seconds (Android gives up after that), so the scan goes on in the background for up to 90 seconds: `still running` means that a second download has more.
 - Changing the profile option or restarting Home Assistant clears these histories: the user changes the profile first, then the settings, then downloads.
 - If `mqtt_history` stays empty, the `mqtt` section (broker's answer to the subscription, messages received, structure of ignored messages) tells whether nothing arrives or the format is not understood. MQTT push is not confirmed on every model: the fallback is two downloads with one setting changed in between, then `scan` → `device` → `changed_since_last_download` in the second. In `props`, only keys in the profile's live read list are read from the device; others come from the cloud cache.
-- Controls (switches, selects, buttons) need a test on the real device before release; read-only sensors can come from diagnostics alone.
+- Controls (switches, selects, buttons) need a test on the real device before a stable release, unless they match the Dreamehome app's own code for that model and the model is marked **Experimental** in the README, in the release notes and with `tested=False` in its profile. Remove the mark once a user has confirmed the controls. Read-only sensors can come from diagnostics alone.
 
 ## Commits
 
@@ -50,11 +50,6 @@ Versioning: minor for a new model or feature, patch for fixes and documentation.
 
 English, generic and user-facing: supported models first, features by category, one collapsible `<details>` section per model with its exact entities (checked against the code). No maintainer-only content (HACS checklist, CI details, release process).
 
-## HACS default store submission
+## HACS default store
 
-The inclusion request is [hacs/default#16411](https://github.com/hacs/default/pull/16411). The first one, hacs/default#15867, was closed because the license was not open source; the repository has been under MIT since v0.7.3. While it waits for review:
-
-- Do not comment on it, open a new one, ask others to comment, or update its branch (unless a maintainer asks to resolve a conflict).
-- Check its **reviews** as well as its comments (`gh pr view 16411 --repo hacs/default --json reviewDecision,latestReviews,comments`): a review is not listed among the comments.
-- If a reviewer requests changes: fix them on `main` and in a new **stable** release, then re-request the review from that reviewer, without a comment. If they mark it as draft, mark it "Ready for review" after the fix.
-- Keep the repository eligible: public, same name, MIT license (an open source license is required), description and topics set, issues enabled, HACS and hassfest passing with no ignored checks, at least one GitHub release.
+The repository is in the HACS default store since 2026-12-29 ([hacs/default#16411](https://github.com/hacs/default/pull/16411), merged). Keep it eligible: public, same name, MIT license (an open source license is required), description and topics set, issues enabled, HACS and hassfest passing with no ignored checks, at least one GitHub release.

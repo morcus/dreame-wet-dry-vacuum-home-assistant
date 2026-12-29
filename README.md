@@ -1,6 +1,6 @@
 # Dreame Wet & Dry Vacuum for Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![Latest release](https://img.shields.io/github/v/release/morcus/dreame-wet-dry-vacuum-home-assistant)](https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant/releases/latest)
 
 A custom [Home Assistant](https://www.home-assistant.io/) integration for **Dreame wet & dry stick vacuums**. It signs in to your Dreame account and brings the vacuum's status, cleaning history, consumables, alerts and settings into Home Assistant, with real-time updates.
@@ -15,12 +15,14 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 |---|---|---|
 | **H14 Pro** | `dreame.hold.w2306e`, `dreame.hold.w2306f` | Full (tested on `w2306e`, community-tested on `w2306f`) |
 | **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
-| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g`, `dreame.hold.w2449n` | Full (community-tested; `w2449n` in beta: controls being tested) |
+| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g`, `dreame.hold.w2449n` | Full (community-tested; `w2449n` is **experimental**) |
 | **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
-| **H15 Pro FoamWash** | `dreame.hold.w2515e` | Sensors, read-only (checked against device diagnostics) |
+| **H15 Pro FoamWash** | `dreame.hold.w2515e` | Sensors, read-only (community-tested) |
 | **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |
-| **T16 Pro Steam** | `dreame.hold.w2619e` | Full (beta: controls being tested) |
+| **T16 Pro Steam** | `dreame.hold.w2619e` | Full, **experimental** |
 | **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
+
+**Experimental** means that the model is supported, but some controls are not confirmed on a real vacuum yet. Stay next to the vacuum when you start a cycle from Home Assistant for the first time, and open an issue if a control does not work.
 
 The model is detected automatically. Other models start in **read-only** mode, so the integration never sends untested commands to a vacuum it does not know.
 
@@ -64,7 +66,7 @@ On the H14 Dual, the tank alerts have not been confirmed on a real device yet.
 
 Controls are named as in the Dreamehome app.
 
-- **Mopping:** cleaning mode, suction, water level, hot water mode, GlideWheel traction, roller brush moisture sensitivity, cleaning solution ratio.
+- **Mopping:** cleaning mode, suction, water level, hot water mode, GlideWheel traction, roller brush moisture sensitivity, cleaning solution ratio (not on `w2449n`).
 - **Washing and drying:** self-cleaning and drying modes, return to automatic wash & dry, auto roller brush drying, smart drying, smart moisture protection, the wash & dry schedule (time, repeat and days).
 - **Device:** voice volume, voice language pack, firmware version (read-only update entity).
 - **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning.
@@ -117,7 +119,7 @@ The last known app settings are cached across Home Assistant restarts until the 
 <details>
 <summary><strong>T16 Pro Steam</strong></summary>
 
-The same entities as the T16 Pro Heat, with these differences:
+Experimental. The same entities as the T16 Pro Heat, with these differences:
 
 - **Cleaning mode** also has Turbo Mode.
 - **Self-cleaning mode:** Smart or Steam. The self-cleaning switch starts the selected mode.
@@ -125,7 +127,7 @@ The same entities as the T16 Pro Heat, with these differences:
 - **Balance boost:** the vacuum reverses a short distance when it powers off.
 - **Ambient light:** on/off, effect (Vibrant, Elegant, Tranquil) and brightness. As in the app, the effect and brightness can only be changed while the light is on.
 
-Self-cleaning mode, traction force, light, balance boost and ambient light are still being tested on this model and may not work yet. A change of these in the app can take about 5 minutes to appear, or longer while the vacuum sleeps; most other changes appear within seconds.
+Self-cleaning mode, traction force, light, balance boost and ambient light are not confirmed on this model yet and may not work. A change of these in the app can take about 5 minutes to appear, or longer while the vacuum sleeps; most other changes appear within seconds.
 
 </details>
 
@@ -153,10 +155,11 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 ### HACS (recommended)
 
-1. In Home Assistant, open **HACS → ⋮ (top right) → Custom repositories**.
-2. Add `https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant` with the category **Integration**.
-3. Search for **Dreame Wet & Dry Vacuum** in HACS and click **Download**.
-4. Restart Home Assistant.
+1. In Home Assistant, open **HACS** and search for **Dreame Wet & Dry Vacuum**.
+2. Open it and click **Download**.
+3. Restart Home Assistant.
+
+[![Open the integration in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=morcus&repository=dreame-wet-dry-vacuum-home-assistant&category=integration)
 
 ### Manual
 
@@ -192,12 +195,12 @@ Installations made before version 0.5.0 were pinned to the **H14 Pro** profile, 
 
 For a wrong value, an unsupported model or a bug report, download the diagnostics: open **Settings → Devices & services → Dreame Wet & Dry Vacuum**, then choose **Download diagnostics** in the ⋮ menu of your vacuum. Your email, password, device ID, name and network details are removed; the model and property values are kept.
 
-The download asks the vacuum for all the values the Dreamehome app knows, so it can take up to a minute. It only reads: nothing is changed on the vacuum.
+The download asks the vacuum for all the values the Dreamehome app knows, so it can take about 20 seconds. Home Assistant then keeps asking in the background for up to 90 seconds. It only reads: nothing is changed on the vacuum.
 
 To help support a new model:
 
 - Download the diagnostics **after some activity** (run a short cycle or change a setting in the Dreamehome app), so the vacuum has reported its model-specific values.
-- The vacuum does not always answer. If the `no_answer` list under `scan` is long, download again a few minutes later, without restarting Home Assistant: the answers add up. Attach the last file.
+- The vacuum does not always answer. If the `no_answer` list under `scan` is long, download again two minutes later, without restarting Home Assistant: the answers add up. Attach the last file.
 - Note what the **Dreamehome app** shows at the same time (status, mode, consumable levels, settings), so the raw values can be matched to what they mean.
 - To identify a setting, change it in the Dreamehome app (a few seconds between each change, noting the order), then download the diagnostics. They list the changes the vacuum sent since Home Assistant started, with their time, so debug logging is not needed.
 - If a setting does not show up that way, download the diagnostics, change **only that setting** in the app, then download them again without restarting Home Assistant: the second file shows what changed since the first.
