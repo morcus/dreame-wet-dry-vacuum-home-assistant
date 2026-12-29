@@ -1234,6 +1234,11 @@ def _current(props: dict[tuple[int, int], Any], key: tuple[int, int]) -> int:
         raise ValueError(f"Current H15 property {key[0]}.{key[1]} is unknown; refresh the device first") from err
 
 
+def _reported(props: dict[tuple[int, int], Any], key: tuple[int, int]) -> int | None:
+    """Return the value the device reported, or None when it never did."""
+    return None if props.get(key) in (None, -1, "-1") else _current(props, key)
+
+
 def h15_hot_water_or_off(raw: Any) -> Any:
     """Return the hot water mode (16.8), or 0 (off) when never reported.
 
@@ -1311,11 +1316,13 @@ def build_h15_write_plan(
         if (
             tables.family == FAMILY_T16
             and companion in {(1, 8), (1, 81), (1, 75)}
-            and props.get(companion) in (None, -1, "-1")
+            and _reported(props, companion) is None
         ):
-            current = 4
-        else:
-            current = _current(props, companion)
+            # Never write a mode the vacuum did not report: change drying only.
+            if key[1] == 83:
+                return {key: value}
+            return {(1, 10): value, (1, 82): value, (1, 83): value}
+        current = _current(props, companion)
         # The device may report an alias (e.g. 4 for Super-Speed drying, see
         # H15_SELECT_VALUE_ALIASES, or 4/5 wash mode on T16 where self-clean
         # is fixed to Intelligent=4). Accept it and write it back unchanged.
@@ -1335,32 +1342,31 @@ def build_h15_write_plan(
 
     if key in {(16, 1), (16, 2), (16, 7), (16, 8)}:
         if tables.family == FAMILY_T16:
-            raw_power = props.get((16, 1))
-            if raw_power in (None, -1, "-1"):
-                cur_power = 2
-            else:
-                cur_power = _current(props, (16, 1))
-                if cur_power not in H15_SUCTION_MAP:
-                    raise ValueError("Refresh current T16 suction setting first")
-            raw_water = props.get((16, 2))
-            if raw_water in (None, -1, "-1"):
-                cur_water = 2
-            else:
-                cur_water = _current(props, (16, 2))
-                if cur_water not in select_settings[(16, 2)]:
-                    raise ValueError("Refresh current T16 water setting first")
+            if key == (16, 7) and tables.cleaning_presets is None:
+                return {(16, 7): value, (16, 6): 1}
+            wanted = dict.fromkeys(((16, 1), (16, 2)))
             if key == (16, 7):
-                if tables.cleaning_presets is None:
-                    return {(16, 7): value, (16, 6): 1}
-                preset_power, preset_water = tables.cleaning_presets.get(
-                    value, (None, None)
-                )
-                power = cur_power if preset_power is None else preset_power
-                water = cur_water if preset_water is None else preset_water
-                return {(16, 7): value, (16, 1): power, (16, 2): water, (16, 6): 1}
-            power = value if key == (16, 1) else cur_power
-            water = value if key == (16, 2) else cur_water
-            return {(16, 1): power, (16, 2): water, (16, 7): 4, (16, 6): 1}
+                preset = tables.cleaning_presets.get(value, (None, None))
+                wanted = dict(zip(wanted, preset, strict=True))
+            elif key in wanted:
+                wanted[key] = value
+            levels = {}
+            for pair, level in wanted.items():
+                if level is None:
+                    level = _reported(props, pair)
+                    if level is None:
+                        # Some units never report these while custom cleaning is
+                        # off. Leave the value out rather than guess it, which
+                        # would overwrite the user's own setting.
+                        continue
+                    if level not in select_settings[pair]:
+                        raise ValueError(
+                            "Refresh current T16 suction and water settings first"
+                        )
+                levels[pair] = level
+            if key == (16, 7):
+                return {(16, 7): value, **levels, (16, 6): 1}
+            return {**levels, (16, 7): 4, (16, 6): 1}
         if key == (16, 8) and value == 0:
             return {key: value}
         hot = (

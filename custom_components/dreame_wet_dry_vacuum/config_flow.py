@@ -18,6 +18,9 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
@@ -35,20 +38,22 @@ from .const import (
 from .models import PROFILE_AUTO, PROFILES_BY_KEY
 
 _PROFILE_OPTIONS = [PROFILE_AUTO, *PROFILES_BY_KEY]
+# Hides the password while it is typed.
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 def _user_schema(default_country: str | None) -> vol.Schema:
     """Use HA's country silently; ask only when the system has no country."""
     fields = {
         vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
         vol.Required(CONF_REGION, default="auto"): vol.In(REGIONS),
     }
     if not default_country:
         fields[vol.Required(CONF_COUNTRY)] = CountrySelector()
     return vol.Schema(fields)
 
-STEP_REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): str})
+STEP_REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR})
 
 
 def _is_wet_dry(device: dict[str, Any]) -> bool:

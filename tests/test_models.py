@@ -669,3 +669,13 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
     # Submitting a choice persists it.
     saved = asyncio.run(options_flow.async_step_init({"profile": "h15_pro_heat"}))
     assert saved["data"] == {"profile": "h15_pro_heat"}
+
+
+@pytest.mark.parametrize("step", ["setup", "setup_without_country", "reauth"])
+def test_config_flow_hides_the_password_while_typing(config_flow_module, step):
+    schema = {
+        "setup": config_flow_module._user_schema("FR"),
+        "setup_without_country": config_flow_module._user_schema(None),
+        "reauth": config_flow_module.STEP_REAUTH_SCHEMA,
+    }[step]
+    assert schema.schema["password"].config.type == "password"

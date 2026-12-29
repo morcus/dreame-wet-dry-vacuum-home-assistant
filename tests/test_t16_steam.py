@@ -246,3 +246,15 @@ def test_steam_upgrade_from_generic_cleans_up_once(component, monkeypatch, caplo
     removed.clear()
     assert asyncio.run(module.async_setup_entry(hass, entry)) is True
     assert removed == []
+
+
+def test_steam_never_writes_values_the_vacuum_did_not_report():
+    assert build_h15_write_plan((16, 2), 3, {}, profile_key=STEAM) == {
+        (16, 2): 3, (16, 7): 4, (16, 6): 1,
+    }
+    assert build_h15_write_plan((16, 1), 3, {}, profile_key=STEAM) == {
+        (16, 1): 3, (16, 7): 4, (16, 6): 1,
+    }
+    assert build_h15_write_plan((1, 10), 3, {}, profile_key=STEAM) == {
+        (1, 10): 3, (1, 82): 3, (1, 83): 3,
+    }

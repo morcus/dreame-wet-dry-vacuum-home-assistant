@@ -1257,3 +1257,70 @@ def test_t16_family_member_uses_its_own_tables(component, monkeypatch):
     assert heat.options == ["eco", "wood_floor", "personalized"]
     with pytest.raises(ValueError, match="Unsupported"):
         build_h15_write_plan((16, 7), 3, source.props, profile_key="t16_pro_heat")
+
+
+# ---------------------------------------------------------------------------
+# Unreported companion values are left out, never guessed
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("missing", [{}, {(16, 1): None, (16, 2): None}, {(16, 1): -1, (16, 2): "-1"}])
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        ((16, 1), 3, {(16, 1): 3, (16, 7): 4, (16, 6): 1}),
+        ((16, 2), 3, {(16, 2): 3, (16, 7): 4, (16, 6): 1}),
+        # Eco sets both values itself, Wood Floor Care only the water level.
+        ((16, 7), 1, {(16, 7): 1, (16, 1): 1, (16, 2): 2, (16, 6): 1}),
+        ((16, 7), 8, {(16, 7): 8, (16, 2): 2, (16, 6): 1}),
+        ((16, 7), 4, {(16, 7): 4, (16, 6): 1}),
+    ],
+)
+def test_t16_unreported_suction_and_water_are_not_written(missing, key, value, expected):
+    assert build_h15_write_plan(key, value, missing, profile_key="t16_pro_heat") == expected
+
+
+def test_t16_reported_suction_and_water_are_kept():
+    # Changing only the water level keeps Strong suction, and the reverse.
+    assert build_h15_write_plan(
+        (16, 2), 3, {(16, 1): 3}, profile_key="t16_pro_heat"
+    ) == {(16, 1): 3, (16, 2): 3, (16, 7): 4, (16, 6): 1}
+    assert build_h15_write_plan(
+        (16, 1), 1, {(16, 2): 3}, profile_key="t16_pro_heat"
+    ) == {(16, 1): 1, (16, 2): 3, (16, 7): 4, (16, 6): 1}
+
+
+@pytest.mark.parametrize(("key", "props"), [((16, 1), {(16, 2): 9}), ((16, 2), {(16, 1): 9})])
+def test_t16_unknown_reported_level_is_still_refused(key, props):
+    with pytest.raises(ValueError, match="Refresh current T16"):
+        build_h15_write_plan(key, 3, props, profile_key="t16_pro_heat")
+
+
+@pytest.mark.parametrize("mode", [None, -1, "-1"])
+def test_t16_drying_change_does_not_guess_the_self_cleaning_mode(mode):
+    props = {(1, 8): mode, (1, 81): mode, (1, 75): mode}
+    drying = {(1, 10): 3, (1, 82): 3, (1, 83): 3}
+    for key in ((1, 10), (1, 82)):
+        assert build_h15_write_plan(key, 3, props, profile_key="t16_pro_heat") == drying
+    assert build_h15_write_plan((1, 83), 3, props, profile_key="t16_pro_heat") == {(1, 83): 3}
+
+
+def test_t16_asleep_change_leaves_the_unreported_settings_unknown(component):
+    """The read before the write gets no answer: only the choice is written."""
+    coord = _make_t16_coordinator(component)
+    for key in ((1, 8), (16, 1), (16, 2)):
+        coord.props.pop(key)
+    coord.data = coord._build_data()
+
+    water = component["select"].DreameH15Select(coord, (16, 2))
+    asyncio.run(water.async_select_option("high"))
+    assert coord.api.set_h15_properties.call_args.args[1] == {
+        (16, 2): 3, (16, 7): 4, (16, 6): 1,
+    }
+    drying = component["select"].DreameH15Select(coord, (1, 10))
+    asyncio.run(drying.async_select_option("high_speed"))
+    assert coord.api.set_h15_properties.call_args.args[1] == {
+        (1, 10): 1, (1, 82): 1, (1, 83): 1,
+    }
+    assert (16, 1) not in coord.props
+    assert (1, 8) not in coord.props
