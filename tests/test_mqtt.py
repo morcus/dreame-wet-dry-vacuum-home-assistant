@@ -1,12 +1,13 @@
 """Tests for the MQTT client message handling and token refresh (no network)."""
 import json
 import logging
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 
 from custom_components.dreame_wet_dry_vacuum import dreame_mqtt
 from custom_components.dreame_wet_dry_vacuum.dreame_mqtt import (
+    CHANGES_PER_PROPERTY,
     HISTORY_SIZE,
     IGNORED_SIZE,
     DreameMqttClient,
@@ -563,3 +564,30 @@ class TestRefusedSubscription:
         # The timer may already be running when stop() is called.
         timers[0].function()
         assert calls == ["open", "close"]
+
+
+class TestPropertyChanges:
+    def test_only_new_values_are_kept_for_each_property(self):
+        client = make_client([])
+        for value in (1, 1, 0, 0, 1):
+            client._on_message(None, None, FakeMsg({"params": [{"siid": 1, "piid": 84, "value": value}]}))
+        changes = client.property_changes()
+        assert [value for _, value in changes[(1, 84)]] == [1, 0, 1]
+        assert all(at.tzinfo is UTC for at, _ in changes[(1, 84)])
+
+    def test_a_long_cycle_does_not_push_a_setting_out(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg({"params": [{"siid": 16, "piid": 7, "value": 4}]}))
+        for progress in range(HISTORY_SIZE + 50):
+            client._on_message(None, None, FakeMsg({"params": [{"siid": 1, "piid": 30, "value": progress}]}))
+        assert not any((16, 7) in changes for _, changes in client.recent_changes())
+        changes = client.property_changes()
+        assert [value for _, value in changes[(16, 7)]] == [4]
+        assert len(changes[(1, 30)]) == CHANGES_PER_PROPERTY
+        assert changes[(1, 30)][-1][1] == HISTORY_SIZE + 49
+
+    def test_returned_changes_are_a_copy(self):
+        client = make_client([])
+        client._on_message(None, None, FakeMsg({"params": [{"siid": 2, "piid": 1, "value": 4}]}))
+        client.property_changes()[(2, 1)].clear()
+        assert len(client.property_changes()[(2, 1)]) == 1

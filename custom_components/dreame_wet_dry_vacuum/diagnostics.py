@@ -10,11 +10,15 @@ add or fix a model.
 """
 from __future__ import annotations
 
+import asyncio
 import re
+from collections import Counter
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from .const import CONF_PROFILE
+from .api import DreameAPIError, DreameAuthError
+from .const import CONF_PROFILE, DIAGNOSTICS_SCAN_KEYS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -22,6 +26,14 @@ if TYPE_CHECKING:
     from . import DreameWetDryConfigEntry
 
 REDACTED = "**REDACTED**"
+
+# Seconds the download may wait for the cloud cache, then for the vacuum.
+SCAN_CACHE_TIMEOUT = 10
+SCAN_DEVICE_TIMEOUT = 30
+# Larger requests time out on the device (see DreameAPI.read_properties).
+_SCAN_CHUNK = 10
+_SCAN_ATTEMPTS = 3
+_SCAN_RETRY_DELAY = 2
 
 # Matched case-insensitively, at any depth (nested dicts and lists).
 TO_REDACT = frozenset(
@@ -98,11 +110,15 @@ def redact(data: Any) -> Any:
 _SERIAL_PROP = (1, 5)
 
 
+def _prop_value(pair: tuple[int, int], value: Any) -> Any:
+    return REDACTED if pair == _SERIAL_PROP else redact(value)
+
+
 def _props(props: Mapping[tuple[int, int], Any]) -> dict[str, Any]:
     """Return properties as {"siid.piid": value}, without identifiers."""
     return {
-        f"{siid}.{piid}": REDACTED if (siid, piid) == _SERIAL_PROP else redact(value)
-        for (siid, piid), value in sorted(props.items())
+        f"{pair[0]}.{pair[1]}": _prop_value(pair, value)
+        for pair, value in sorted(props.items())
     }
 
 
@@ -115,6 +131,23 @@ def _mqtt_history(mqtt: Any) -> list[dict[str, Any]]:
         {"at": at.isoformat(timespec="milliseconds"), "props": _props(changes)}
         for at, changes in recent_changes()
     ]
+
+
+def _prop_changes(mqtt: Any) -> dict[str, list[dict[str, Any]]]:
+    """Return the latest distinct values of each property, oldest first."""
+    property_changes = getattr(mqtt, "property_changes", None)
+    if not callable(property_changes):
+        return {}
+    return {
+        f"{pair[0]}.{pair[1]}": [
+            {
+                "at": at.isoformat(timespec="milliseconds"),
+                "value": _prop_value(pair, value),
+            }
+            for at, value in values
+        ]
+        for pair, values in sorted(property_changes().items())
+    }
 
 
 def _write_history(coordinator: Any) -> list[dict[str, Any]]:
@@ -198,6 +231,9 @@ def build_diagnostics(
         # Recent MQTT messages, oldest first: shows which properties changed,
         # and in which order, while settings were changed in the app.
         "mqtt_history": _mqtt_history(mqtt),
+        # The same changes by property: a long cycle fills the list above, but
+        # cannot push out the settings changed before it.
+        "prop_changes": _prop_changes(mqtt),
         "mqtt": _mqtt_stats(mqtt, coordinator),
         "write_history": _write_history(coordinator),
         "snapshot": redact(dict(coordinator.snapshot)),
@@ -223,8 +259,148 @@ def build_diagnostics(
     return result
 
 
+async def _scan_cache(coordinator: Any) -> tuple[str, dict[tuple[int, int], Any]]:
+    """Read the known properties from the cloud cache."""
+    keys = {f"{siid}.{piid}": (siid, piid) for siid, piid in DIAGNOSTICS_SCAN_KEYS}
+    try:
+        async with asyncio.timeout(SCAN_CACHE_TIMEOUT):
+            values = await coordinator.api.get_status_props(coordinator.device_id, list(keys))
+    except Exception as err:  # noqa: BLE001 - the file is still useful without it
+        return type(err).__name__, {}
+    return "complete", {
+        keys[key]: value
+        for key, value in values.items()
+        if key in keys and value is not None
+    }
+
+
+async def _scan_device(
+    coordinator: Any,
+) -> tuple[str, dict[tuple[int, int], tuple[Any, Any]], Counter]:
+    """Ask the vacuum itself for the known properties (read-only).
+
+    Returns the outcome, {(siid, piid): (code, value)} for the properties it
+    answered, and how many requests got each cloud code. A vacuum may answer only
+    now and then, whatever its state (seen on an H14 Pro), so the properties no
+    earlier download got come first.
+    """
+    earlier = coordinator.diagnostics_answers
+    keys = sorted(DIAGNOSTICS_SCAN_KEYS, key=lambda key: key in earlier)
+    rows: dict[tuple[int, int], tuple[Any, Any]] = {}
+    requests: Counter = Counter()
+    if coordinator.snapshot.get("online") is False:
+        return "skipped: offline", rows, requests
+    try:
+        async with asyncio.timeout(SCAN_DEVICE_TIMEOUT):
+            for attempt in range(_SCAN_ATTEMPTS):
+                missing = [key for key in keys if key not in rows]
+                if not missing:
+                    break
+                if attempt:
+                    await asyncio.sleep(_SCAN_RETRY_DELAY)
+                for start in range(0, len(missing), _SCAN_CHUNK):
+                    chunk = missing[start : start + _SCAN_CHUNK]
+                    try:
+                        code, answered = await coordinator.api.probe_properties(
+                            coordinator.device_id, chunk
+                        )
+                    except DreameAuthError:
+                        raise
+                    except DreameAPIError as err:
+                        requests[type(err).__name__] += 1
+                        continue
+                    requests[str(code)] += 1
+                    rows.update(answered)
+    except TimeoutError:
+        # Each unanswered request takes 8 to 9 seconds.
+        return "time limit reached", rows, requests
+    except Exception as err:  # noqa: BLE001 - keep what was read so far
+        return type(err).__name__, rows, requests
+    complete = all(key in rows for key in DIAGNOSTICS_SCAN_KEYS)
+    return "complete" if complete else "partial", rows, requests
+
+
+def _changes_since_last_scan(
+    coordinator: Any, source: str, at: datetime, values: dict[tuple[int, int], Any]
+) -> dict[str, Any] | None:
+    """Compare with the previous download, then remember this one.
+
+    Only properties read both times are compared. When nothing could be read,
+    the earlier values are kept for the next download.
+    """
+    previous = coordinator.diagnostics_scans.get(source)
+    if not values:
+        return None
+    if previous is None:
+        coordinator.diagnostics_scans[source] = (at, values)
+        return None
+    since, old = previous
+    # A property the vacuum did not answer this time keeps its last value.
+    coordinator.diagnostics_scans[source] = (at, {**old, **values})
+    changed = [key for key in values if key in old and old[key] != values[key]]
+    before = _props({key: old[key] for key in changed})
+    after = _props({key: values[key] for key in changed})
+    return {
+        "since": since.isoformat(timespec="seconds"),
+        "props": {key: {"from": before[key], "to": after[key]} for key in after},
+    }
+
+
+async def async_scan(coordinator: Any) -> dict[str, Any]:
+    """Read every property the app knows, once, without changing any entity.
+
+    An unknown model reports most of its settings only when asked, so its
+    `props` alone do not tell which ones it has. Never raises for a failed read.
+    """
+    at = datetime.now(UTC)
+    cache_status, cache = await _scan_cache(coordinator)
+    device_status, rows, requests = await _scan_device(coordinator)
+    device = {key: value for key, (code, value) in rows.items() if code == 0}
+    earlier = {
+        key: value
+        for key, (code, value) in coordinator.diagnostics_answers.items()
+        if code == 0 and key not in rows
+    }
+    coordinator.diagnostics_answers.update(rows)
+    answers = coordinator.diagnostics_answers
+    refused: dict[str, list[str]] = {}
+    for (siid, piid), (code, _value) in sorted(answers.items()):
+        if code != 0:
+            refused.setdefault(str(code), []).append(f"{siid}.{piid}")
+    return {
+        "at": at.isoformat(timespec="seconds"),
+        "cache": {
+            "status": cache_status,
+            "props": _props(cache),
+            "changed_since_last_download": _changes_since_last_scan(
+                coordinator, "cache", at, cache
+            ),
+        },
+        "device": {
+            "status": device_status,
+            "request_codes": dict(requests),
+            "props": _props(device),
+            # Not answered this time, but in an earlier download.
+            "earlier_props": _props(earlier),
+            # Result code: properties. The vacuum answered that it cannot read them.
+            "refused": refused,
+            "no_answer": [
+                f"{siid}.{piid}"
+                for siid, piid in sorted(DIAGNOSTICS_SCAN_KEYS)
+                if (siid, piid) not in answers
+            ],
+            "changed_since_last_download": _changes_since_last_scan(
+                coordinator, "device", at, device
+            ),
+        },
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DreameWetDryConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    return build_diagnostics(entry.runtime_data, entry.data, entry.options)
+    scan = await async_scan(entry.runtime_data)
+    result = build_diagnostics(entry.runtime_data, entry.data, entry.options)
+    result["scan"] = scan
+    return result

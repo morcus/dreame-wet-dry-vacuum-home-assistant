@@ -165,6 +165,10 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_write_lock = asyncio.Lock()
         # Latest H15 / T16 writes and the cloud's answers, for the diagnostics.
         self.write_history: deque[dict[str, Any]] = deque(maxlen=_WRITE_HISTORY_SIZE)
+        # Values read by the previous diagnostics download, to compare with.
+        self.diagnostics_scans: dict[str, tuple[datetime, dict[tuple[int, int], Any]]] = {}
+        # Every answer the vacuum gave to these downloads: (code, value).
+        self.diagnostics_answers: dict[tuple[int, int], tuple[Any, Any]] = {}
         self._h15_mapping_lock = asyncio.Lock()
         store_suffix = "t16_settings" if self._is_t16 else "h15_settings"
         self._h15_settings_store: Store = Store(

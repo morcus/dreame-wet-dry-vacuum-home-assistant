@@ -35,6 +35,10 @@ CA_CERT_FILE = Path(__file__).parent / "dreame_mqtt_ca.pem"
 # covers several minutes of manual testing.
 HISTORY_SIZE = 100
 
+# Number of recent values kept for each property. Unlike the history above, a
+# running cycle (progress, battery, wear) cannot push the settings out of it.
+CHANGES_PER_PROPERTY = 10
+
 # Number of recent messages kept, as their structure only, when they hold no
 # property change this client understands.
 IGNORED_SIZE = 10
@@ -150,6 +154,8 @@ class DreameMqttClient:
         self._history: deque[tuple[datetime, dict[tuple[int, int], Any]]] = deque(
             maxlen=HISTORY_SIZE
         )
+        # Latest distinct values of each property, oldest first (same lock).
+        self._prop_changes: dict[tuple[int, int], deque[tuple[datetime, Any]]] = {}
         self._history_lock = threading.Lock()
         # Counters for the diagnostics: they tell "nothing arrives" apart from
         # "messages arrive in a format this client does not understand".
@@ -172,6 +178,22 @@ class DreameMqttClient:
         """Return the recent property changes, oldest first."""
         with self._history_lock:
             return [(at, dict(changes)) for at, changes in self._history]
+
+    def property_changes(self) -> dict[tuple[int, int], list[tuple[datetime, Any]]]:
+        """Return the latest distinct values of each property, oldest first."""
+        with self._history_lock:
+            return {key: list(values) for key, values in self._prop_changes.items()}
+
+    def _record_changes(self, changes: dict[tuple[int, int], Any]) -> None:
+        now = datetime.now(UTC)
+        with self._history_lock:
+            self._history.append((now, dict(changes)))
+            for key, value in changes.items():
+                values = self._prop_changes.setdefault(
+                    key, deque(maxlen=CHANGES_PER_PROPERTY)
+                )
+                if not values or values[-1][1] != value:
+                    values.append((now, value))
 
     def ignored_messages(self) -> list[tuple[datetime, Any]]:
         """Return the structure of recent messages without a property change."""
@@ -336,8 +358,7 @@ class DreameMqttClient:
         if not changed:
             self._record_ignored(message_shape(data))
         if changed:
-            with self._history_lock:
-                self._history.append((datetime.now(UTC), dict(changed)))
+            self._record_changes(changed)
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 # Property numbers and values only (no ids): helps map new models.
                 _LOGGER.debug(

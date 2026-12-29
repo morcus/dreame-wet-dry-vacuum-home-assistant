@@ -378,6 +378,25 @@ H14_LIVE_KEYS: tuple[tuple[int, int], ...] = tuple(sorted(
 # overwrite these rapidly changing values.
 MQTT_ONLY_KEYS: set[tuple[int, int]] = {(1, 29), (1, 30)}
 
+# Read once, from the cloud cache and from the vacuum, when the diagnostics are
+# downloaded: the properties the Dreamehome app knows on at least one wet & dry
+# model, plus a few status values. The settings come first, in case the time
+# runs out. Never add 1.5, the serial number.
+DIAGNOSTICS_SCAN_KEYS: tuple[tuple[int, int], ...] = (
+    (2, 1), (16, 1), (16, 2), (16, 3), (16, 4), (16, 6), (16, 7), (16, 8),
+    *((1, piid) for piid in (
+        1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17,
+        67, 75, 76, 77, 81, 82, 83, 84, 85, 86, 87,
+    )),
+    (23, 1), (24, 1), (24, 2), (25, 1), (26, 1), (26, 2), (26, 3),
+    *((27, piid) for piid in range(1, 8)), (28, 1), (10, 1), (13, 2),
+    (3, 1), (4, 1), (4, 2), (4, 3), (4, 6), (4, 7),
+    (6, 6), (6, 7), (7, 6), (7, 7), (17, 8), (17, 9), (17, 10), (19, 2), (19, 3),
+    (20, 2), (20, 3), (21, 6), (21, 7), (22, 2), (22, 3), (22, 6), (22, 7),
+    *((1, piid) for piid in (28, 29, 30, 47, 53, 54, 55, 56, 57, 64)),
+    (200, 1), (200, 3), *((88, piid) for piid in range(1, 6)),
+)
+
 CONF_REGION = "region"
 CONF_COUNTRY = "country"
 # Country every login used before country support (kept for existing entries)

@@ -192,11 +192,15 @@ Installations made before version 0.5.0 were pinned to the **H14 Pro** profile, 
 
 For a wrong value, an unsupported model or a bug report, download the diagnostics: open **Settings → Devices & services → Dreame Wet & Dry Vacuum**, then choose **Download diagnostics** in the ⋮ menu of your vacuum. Your email, password, device ID, name and network details are removed; the model and property values are kept.
 
+The download asks the vacuum for all the values the Dreamehome app knows, so it can take up to a minute. It only reads: nothing is changed on the vacuum.
+
 To help support a new model:
 
-- Download the diagnostics **after some activity** (wake the vacuum, run a short cycle or change a setting in the Dreamehome app), so the vacuum has reported its model-specific values.
+- Download the diagnostics **after some activity** (run a short cycle or change a setting in the Dreamehome app), so the vacuum has reported its model-specific values.
+- The vacuum does not always answer. If the `no_answer` list under `scan` is long, download again a few minutes later, without restarting Home Assistant: the answers add up. Attach the last file.
 - Note what the **Dreamehome app** shows at the same time (status, mode, consumable levels, settings), so the raw values can be matched to what they mean.
-- To identify a setting, change it in the Dreamehome app (a few seconds between each change, noting the order), then download the diagnostics. They list the last 100 property changes the vacuum sent since Home Assistant started, with their time, so debug logging is not needed.
+- To identify a setting, change it in the Dreamehome app (a few seconds between each change, noting the order), then download the diagnostics. They list the changes the vacuum sent since Home Assistant started, with their time, so debug logging is not needed.
+- If a setting does not show up that way, download the diagnostics, change **only that setting** in the app, then download them again without restarting Home Assistant: the second file shows what changed since the first.
 
 ### Debug logging
 

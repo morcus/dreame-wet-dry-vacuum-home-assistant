@@ -30,16 +30,17 @@ body:
     id: prep
     attributes:
       label: Before downloading diagnostics
-      description: Optional, but helps capture model-specific properties pushed over MQTT.
+      description: The download asks the vacuum for its values (it only reads), but the vacuum does not always answer.
       options:
-        - label: I woke the vacuum, ran a short cycle, or changed a setting in the Dreamehome app before downloading diagnostics.
+        - label: I ran a short cycle or changed a setting in the Dreamehome app just before downloading diagnostics.
+        - label: I downloaded the diagnostics two or three times, a few minutes apart, without restarting Home Assistant (the answers add up), and attached the last file.
 
   - type: textarea
     id: diagnostics
     attributes:
       label: Diagnostics file
       description: |
-        In Home Assistant, open **Settings → Devices & services → Dreame Wet & Dry Vacuum → ⋮ → Download diagnostics** and drag-and-drop the JSON file below (email, password, device ID, name and network details are automatically redacted).
+        In Home Assistant, open **Settings → Devices & services → Dreame Wet & Dry Vacuum → ⋮ → Download diagnostics** and drag-and-drop the JSON file below (email, password, device ID, name and network details are automatically redacted). The download can take up to a minute.
       placeholder: Drag and drop your config_entry-dreame_wet_dry_vacuum-*.json file here
     validations:
       required: true
@@ -49,7 +50,7 @@ body:
     attributes:
       label: Matching values in the Dreamehome app
       description: |
-        Paste screenshots or note what the Dreamehome app showed when you downloaded diagnostics (current state/mode, battery %, brush/filter remaining, active toggles/modes/levels, any active alert). This helps match raw property numbers to real meanings. If you changed settings in the app just before downloading diagnostics, list them in the order you changed them: the diagnostics record the recent changes with their time.
+        Paste screenshots or note what the Dreamehome app showed when you downloaded diagnostics (current state/mode, battery %, brush/filter remaining, active toggles/modes/levels, any active alert). This helps match raw property numbers to real meanings. If you changed settings in the app just before downloading diagnostics, list them in the order you changed them: the diagnostics record the changes with their time.
       placeholder: |
         - Status: Charging (battery 100%)
         - Front brush: 92%, Filter: 85%

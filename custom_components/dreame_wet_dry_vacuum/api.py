@@ -657,6 +657,26 @@ class DreameAPI:
                     continue
         return values
 
+    async def probe_properties(
+        self, device_id: str, keys: list[tuple[int, int]]
+    ) -> tuple[int | str | None, dict[tuple[int, int], tuple[int | str | None, Any]]]:
+        """Ask the device once for a few properties, for the diagnostics.
+
+        Returns the cloud's answer code and {(siid, piid): (code, value)}. Unlike
+        read_properties, a refused property is kept: its code tells that the
+        model does not have it. Rows that were not asked for are dropped.
+        """
+        result = await self._get_properties_result(
+            device_id, [{"siid": s, "piid": p} for s, p in keys]
+        )
+        asked = set(keys)
+        rows: dict[tuple[int, int], tuple[int | str | None, Any]] = {}
+        for row in self._normalize_property_rows(result):
+            pair = (row.get("siid"), row.get("piid"))
+            if pair in asked:
+                rows[pair] = (self._result_code(row.get("code")), row.get("value"))
+        return self._result_code(result.get("code")), rows
+
     async def _get_properties_result(
         self, device_id: str, props: list[dict[str, int]]
     ) -> dict[str, Any]:
@@ -709,13 +729,15 @@ class DreameAPI:
         return normalized
 
     @staticmethod
+    def _result_code(raw: Any) -> int | str | None:
+        """Return a result code, never another text from the answer."""
+        parsed = _parse_prop_value(raw)
+        return parsed if parsed is None or type(parsed) is int else "invalid"
+
+    @staticmethod
     def _answer_codes(result: Any) -> dict[str, Any]:
         """Return only the result codes of a set_properties answer."""
-
-        def code(raw: Any) -> int | str | None:
-            parsed = _parse_prop_value(raw)
-            return parsed if parsed is None or type(parsed) is int else "invalid"
-
+        code = DreameAPI._result_code
         if not isinstance(result, dict):
             return {"code": "invalid"}
         answer: dict[str, Any] = {"code": code(result.get("code"))}
