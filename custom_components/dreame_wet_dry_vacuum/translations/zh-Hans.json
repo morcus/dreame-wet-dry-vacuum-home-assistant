@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "氛围灯"
+      },
+      "smart_drying": {
+        "name": "智能烘干"
+      },
+      "smart_moisture_protection": {
+        "name": "智能防潮"
+      },
+      "lifting_arm_smart": {
+        "name": "机械臂：智能模式"
+      },
+      "lifting_arm_turbo": {
+        "name": "机械臂：强力模式"
+      },
+      "lifting_arm_suction": {
+        "name": "机械臂：吸水模式"
+      },
+      "lifting_arm_custom": {
+        "name": "机械臂：自定义模式"
+      },
+      "cleaning_solution_injection": {
+        "name": "清洁液注入"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "节能模式",
           "turbo": "强力模式",
           "wood_floor": "木地板护养模式",
-          "personalized": "自定义模式"
+          "personalized": "自定义模式",
+          "quiet": "安静模式"
         }
       },
       "t16_self_clean_mode": {
         "name": "自清洁模式",
         "state": {
           "smart": "智能",
-          "steam": "蒸汽"
+          "steam": "蒸汽",
+          "standard": "标准",
+          "deep": "深度"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "意大利语",
           "spanish": "西班牙语",
           "dutch": "荷兰语",
-          "portuguese": "葡萄牙语"
+          "portuguese": "葡萄牙语",
+          "turkish": "土耳其语"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "悦动",
           "elegant": "优雅",
           "tranquil": "静谧"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "滚刷湿度灵敏度",
+        "state": {
+          "low": "低",
+          "medium": "中",
+          "high": "高"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "重置滤芯寿命"
+      },
+      "stop_self_clean": {
+        "name": "停止自清洁"
+      },
+      "stop_self_dry": {
+        "name": "停止自烘干"
       }
     },
     "time": {

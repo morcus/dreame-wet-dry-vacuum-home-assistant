@@ -81,6 +81,24 @@
       },
       "ambient_light": {
         "name": "אור סביבה"
+      },
+      "smart_drying": {
+        "name": "ייבוש חכם"
+      },
+      "smart_moisture_protection": {
+        "name": "הגנה חכמה מפני לחות"
+      },
+      "lifting_arm_smart": {
+        "name": "זרוע הרמה: מצב חכם"
+      },
+      "lifting_arm_turbo": {
+        "name": "זרוע הרמה: מצב טורבו"
+      },
+      "lifting_arm_suction": {
+        "name": "זרוע הרמה: מצב שאיבה"
+      },
+      "lifting_arm_custom": {
+        "name": "זרוע הרמה: מצב מותאם אישית"
       }
     },
     "select": {
@@ -91,6 +109,22 @@
           "elegant": "אלגנטי",
           "tranquil": "רגוע"
         }
+      },
+      "moisture_sensitivity": {
+        "name": "רגישות מברשת הגליל ללחות",
+        "state": {
+          "low": "נמוכה",
+          "medium": "בינונית",
+          "high": "גבוהה"
+        }
+      }
+    },
+    "button": {
+      "stop_self_clean": {
+        "name": "עצירת ניקוי עצמי"
+      },
+      "stop_self_dry": {
+        "name": "עצירת ייבוש"
       }
     }
   },

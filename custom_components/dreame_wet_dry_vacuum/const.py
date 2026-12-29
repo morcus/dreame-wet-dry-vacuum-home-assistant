@@ -472,14 +472,14 @@ H15_MIX_STATUS = {
 
 # H15 Pro FoamWash: same telemetry layout as the H15 Mix (diagnostics of a
 # w2515e). Status table from the model's keyDefine v6; 28 and 34 were also
-# observed on the device. No command has been tested: read-only.
+# observed on the device. 37 is a paused smart self-cleaning in the app's code.
 # The app's alert table for this model has the same bits as ALERT_BINARY_SENSORS.
 H15_FOAMWASH_MODELS = frozenset({"dreame.hold.w2515e"})
 H15_FOAMWASH_STATUS = {
     **dict.fromkeys((1, 16, 17, 18, 19, 20, 21, 22, 40, 41), "mopping"),
     **dict.fromkeys((6, 23, 24, 25, 32, 33, 34, 35), "drying"),
     **dict.fromkeys((26, 27, 28, 36), "hot_water_self_cleaning"),
-    **dict.fromkeys((11, 30, 31, 44), "self_cleaning_paused"),
+    **dict.fromkeys((11, 30, 31, 37, 44), "self_cleaning_paused"),
     2: "offline", 3: "standby", 4: "charging", 5: "self_cleaning",
     7: "sleeping", 8: "vacuuming", 9: "add_clean_water",
     10: "mopping_paused", 12: "drying_paused", 13: "updating",
@@ -1327,8 +1327,9 @@ def build_h15_write_plan(
     """
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError("H15 setting values must be integers")  # noqa: TRY004 -- user-facing validation
+    tables = tables or PRO_HEAT_TABLES[profile_key]
     if arm_bit is not None:
-        if key != (24, 1) or arm_bit not in H15_ARM_MODES or value not in (0, 1):
+        if key != (24, 1) or arm_bit not in tables.arm_modes or value not in (0, 1):
             raise ValueError("Invalid H15 lifting arm setting")
         current = _current(props, key)
         if current > 31:
@@ -1336,7 +1337,6 @@ def build_h15_write_plan(
         updated = current & ~(1 << arm_bit) if value else current | (1 << arm_bit)
         return {key: updated}
 
-    tables = tables or PRO_HEAT_TABLES[profile_key]
     select_settings = tables.select_settings
     switch_settings = tables.switch_settings
     if key in select_settings:
@@ -1513,6 +1513,64 @@ H15_DRY_STATES = {6, 23, 24, 25, 32, 33, 34, 35, 12}
 H15_DOCK_IDLE_STATES = {4, 7, 15}
 
 
+# H15 Pro FoamWash commands, as in the app's code for this model. The states are
+# those of 2.1. 32 and 33 are the drying step inside a self-cleaning cycle: the
+# app stops them as a self-cleaning.
+H15_FOAMWASH_BUTTON_TRANSLATION_KEYS = {
+    "start_self_clean": "start_self_clean",
+    "resume_self_clean": "t16_resume_self_clean",
+    "stop_self_clean": "stop_self_clean",
+    "start_self_dry": "start_self_dry",
+    "stop_self_dry": "stop_self_dry",
+}
+H15_FOAMWASH_COMMANDS = frozenset(H15_FOAMWASH_BUTTON_TRANSLATION_KEYS)
+H15_FOAMWASH_COMMAND_KEYS = {(2, 1), (1, 8), (1, 10), (3, 1), (4, 2)}
+H15_FOAMWASH_WASH_STATES = {26, 27, 28, 32, 33, 36}
+H15_FOAMWASH_WASH_PAUSED_STATES = {30, 31, 37}
+H15_FOAMWASH_DRY_STATES = {6, 23, 24, 25, 34, 35}
+
+
+def build_foamwash_command_plan(
+    command: str, props: dict[tuple[int, int], Any]
+) -> dict[tuple[int, int], int]:
+    """Self-cleaning and drying commands of the H15 Pro FoamWash."""
+    if command not in H15_FOAMWASH_COMMANDS:
+        raise ValueError("Unknown device command")
+    state = _current(props, (2, 1))
+    if command == "stop_self_clean":
+        if state not in H15_FOAMWASH_WASH_STATES | H15_FOAMWASH_WASH_PAUSED_STATES:
+            raise ValueError("Self-cleaning is not running")
+        return {(1, 1): 0}
+    if command == "stop_self_dry":
+        if state not in H15_FOAMWASH_DRY_STATES:
+            raise ValueError("Drying is not running")
+        return {(1, 2): 0}
+    if (_reported(props, (4, 2)) or 0) > 0:
+        raise ValueError("Resolve the device fault before starting or resuming a task")
+    if command == "resume_self_clean":
+        if state in H15_FOAMWASH_WASH_PAUSED_STATES:
+            return {(1, 1): 1}
+        if state != 11:
+            raise ValueError("Self-cleaning is not paused")
+        # 11 (seen with an empty clean water tank): the app sends the mode again.
+    elif state not in H15_DOCK_IDLE_STATES:
+        raise ValueError("Place the idle device on its dock before starting a task")
+    if command == "start_self_dry":
+        if _current(props, (3, 1)) < 10:
+            raise ValueError("Drying requires at least 10% battery")
+        mode = _current(props, (1, 10))
+        # Unlike the H15 Pro Heat, super-speed drying is 3 here, not 4.
+        if mode not in {1, 2, 3}:
+            raise ValueError("Unknown drying mode")
+        return {(1, 2): mode}
+    if _current(props, (3, 1)) < 20:
+        raise ValueError("Self-cleaning requires at least 20% battery")
+    mode = _current(props, (1, 8))
+    if mode not in H15_SELECT_SETTINGS[(1, 8)]:
+        raise ValueError("Unknown self-cleaning mode")
+    return {(1, 1): mode}
+
+
 def build_h15_command_plan(
     command: str,
     props: dict[tuple[int, int], Any],
@@ -1520,6 +1578,8 @@ def build_h15_command_plan(
     profile_key: str = "h15_pro_heat",
 ) -> dict[tuple[int, int], int]:
     """App-defined commands, separate from settings and sensor values."""
+    if profile_key == "h15_foamwash":
+        return build_foamwash_command_plan(command, props)
     if command not in H15_BUTTON_COMMANDS:
         raise ValueError("Unknown device command")
     tables = PRO_HEAT_TABLES[profile_key]
@@ -2022,6 +2082,42 @@ class SettingsTables:
     number_settings: dict[tuple[int, int], tuple[int, int, int]] = field(
         default_factory=lambda: H15_NUMBER_SETTINGS
     )
+    # Bits of the lifting arm (24.1); 0 = the arm is used in that mode.
+    arm_modes: dict[int, str] = field(default_factory=lambda: H15_ARM_MODES)
+    # Translation keys of the setting entities. None: English names (H15 Pro Heat).
+    translation_keys: dict[tuple[int, int], str] = field(default_factory=dict)
+
+
+# H15 Pro FoamWash (w2515e): settings compared with the app one by one on a real
+# device (issue #19), values and write batches from the app's code for this model.
+# It has no hot water, traction or ambient light setting there.
+H15_FOAMWASH_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
+    (16, 7): {1: "quiet", 4: "personalized"},
+    (16, 1): T16_SELECT_OPTIONS[(16, 1)],
+    (16, 2): T16_SELECT_OPTIONS[(16, 2)],
+    (1, 8): {4: "smart", 2: "standard", 3: "deep"},
+    (1, 10): T16_SELECT_OPTIONS[(1, 10)],
+    (1, 67): T16_SELECT_OPTIONS[(1, 67)],
+    (26, 3): {2: "low", 3: "medium", 4: "high"},
+    (1, 77): T16_SELECT_OPTIONS[(1, 77)],
+    (1, 17): {**T16_SELECT_OPTIONS[(1, 17)], 26: "turkish"},
+}
+H15_FOAMWASH_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
+    (16, 6): (1, 0),
+    (1, 84): (0, 1),
+    (1, 7): (0, 1),
+    (1, 9): (0, 1),
+    (26, 1): (0, 1),
+    # The opposite of the H15 Pro Heat.
+    (26, 2): (1, 0),
+}
+H15_FOAMWASH_ARM_MODES: dict[int, str] = {0: "smart", 1: "turbo", 2: "suction", 4: "custom"}
+H15_PROPERTY_META[(1, 84)] = {
+    "name": "Cleaning solution injection",
+    "icon": "mdi:chart-bubble",
+    "confidence": "confirmed",
+    "note": "H15 Pro FoamWash (w2515e) only: 0 = on.",
+}
 
 
 # Keyed by profile key (see models.py).
@@ -2035,9 +2131,34 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
         control_keys=H15_CONTROL_KEYS,
         select_options={},
     ),
+    "h15_foamwash": SettingsTables(
+        family=FAMILY_H15,
+        name="H15 Pro FoamWash",
+        select_settings=H15_FOAMWASH_SELECT_OPTIONS,
+        primary_select_keys=set(H15_FOAMWASH_SELECT_OPTIONS),
+        switch_settings=H15_FOAMWASH_SWITCH_SETTINGS,
+        control_keys=(
+            set(H15_FOAMWASH_SELECT_OPTIONS)
+            | set(H15_FOAMWASH_SWITCH_SETTINGS)
+            | set(H15_NUMBER_SETTINGS)
+            # Copies of the self-cleaning and drying modes, and the lifting arm.
+            | {(1, 75), (1, 81), (1, 82), (1, 83), (24, 1)}
+        ),
+        select_options=H15_FOAMWASH_SELECT_OPTIONS,
+        read_back=True,
+        arm_modes=H15_FOAMWASH_ARM_MODES,
+        translation_keys={
+            **T16_SETTING_TRANSLATION_KEYS,
+            (26, 1): "smart_drying",
+            (26, 2): "smart_moisture_protection",
+            (26, 3): "moisture_sensitivity",
+            (1, 84): "cleaning_solution_injection",
+        },
+    ),
     "t16_pro_heat": SettingsTables(
         family=FAMILY_T16,
         name="T16 Pro Heat",
+        translation_keys=T16_SETTING_TRANSLATION_KEYS,
         select_settings=T16_SELECT_SETTINGS,
         primary_select_keys=T16_PRIMARY_SELECT_KEYS,
         switch_settings=T16_SWITCH_SETTINGS,
@@ -2050,6 +2171,7 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
     "t16_pro_steam": SettingsTables(
         family=FAMILY_T16,
         name="T16 Pro Steam",
+        translation_keys=T16_SETTING_TRANSLATION_KEYS,
         select_settings=T16_STEAM_SELECT_SETTINGS,
         primary_select_keys=T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1), (27, 2)},
         switch_settings=T16_STEAM_SWITCH_SETTINGS,

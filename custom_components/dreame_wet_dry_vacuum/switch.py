@@ -34,6 +34,14 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
+    if coordinator.is_h15_foamwash:
+        tables = coordinator.profile.settings
+        async_add_entities([
+            *(DreameH15Switch(coordinator, key) for key in tables.switch_settings),
+            *(DreameH15Switch(coordinator, (24, 1), arm_bit=bit) for bit in tables.arm_modes),
+            *(DreameWetDryScheduleDaySwitch(coordinator, day) for day in H15_SCHEDULE_DAYS),
+        ])
+        return
     if coordinator.is_pro_heat:
         switch_settings = coordinator.profile.settings.switch_settings
 
@@ -138,7 +146,7 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
     def __init__(self, coordinator, day: int) -> None:
         super().__init__(coordinator, (1, 77))
         self._day = day
-        if coordinator.is_t16:
+        if coordinator.is_t16 or coordinator.is_h15_foamwash:
             self.__dict__.pop("_attr_name", None)
             self._attr_translation_key = f"t16_schedule_day_{day}"
         else:

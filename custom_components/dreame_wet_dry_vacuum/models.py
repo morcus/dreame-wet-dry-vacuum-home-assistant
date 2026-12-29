@@ -99,13 +99,23 @@ H15_MIX = ModelProfile(
     platforms=(Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON),
 )
 
-# H15 Pro FoamWash (dreame.hold.w2515e): H15 Mix telemetry, no tested command.
+# H15 Pro FoamWash (dreame.hold.w2515e): H15 Mix telemetry. The settings were
+# compared with the app on a real device (issue #19); no command is confirmed yet.
 H15_FOAMWASH = ModelProfile(
     key="h15_foamwash",
     name="H15 Pro FoamWash",
-    tested=True,
-    writable=False,
-    platforms=(Platform.SENSOR, Platform.BINARY_SENSOR),
+    tested=False,
+    writable=True,
+    platforms=(
+        Platform.SENSOR,
+        Platform.BINARY_SENSOR,
+        Platform.SWITCH,
+        Platform.NUMBER,
+        Platform.SELECT,
+        Platform.BUTTON,
+        Platform.TIME,
+    ),
+    settings=PRO_HEAT_TABLES["h15_foamwash"],
 )
 
 # T16 Pro Heat (dreame.hold.w2625l): verified against the Dreamehome app on EU

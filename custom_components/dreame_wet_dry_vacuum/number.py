@@ -22,6 +22,10 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
+    if coordinator.is_h15_foamwash:
+        # The schedule time has its own time entity.
+        async_add_entities([DreameH15Number(coordinator, (1, 14))])
+        return
     if coordinator.is_pro_heat:
         async_add_entities(
             DreameH15Number(coordinator, key)

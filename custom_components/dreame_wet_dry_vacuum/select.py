@@ -23,7 +23,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_pro_heat:
+    if coordinator.is_pro_heat or coordinator.is_h15_foamwash:
         tables = coordinator.profile.settings
         async_add_entities(
             DreameH15Select(coordinator, key)

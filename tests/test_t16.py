@@ -1153,6 +1153,8 @@ def test_t16_german_translations_cover_every_entity_and_h15_stays_untouched(comp
         "turbo": "Turbomodus",
         "wood_floor": "Holzpflege-Modus",
         "personalized": "Personalisierter Modus",
+        # H15 Pro FoamWash only.
+        "quiet": "Leiser Modus",
     }
     assert de_entity["select"]["t16_water_level"]["state"]["high"] == "Nass"
     assert (

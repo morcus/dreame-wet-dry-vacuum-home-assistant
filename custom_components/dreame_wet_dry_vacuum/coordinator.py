@@ -26,7 +26,8 @@ from .const import (
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
     H15_DRY_STATES,
-    H15_FOAMWASH_BINARY_PROPS,
+    H15_FOAMWASH_COMMAND_KEYS,
+    H15_FOAMWASH_COMMANDS,
     H15_FOAMWASH_EXTRA_KEYS,
     H15_FOAMWASH_STATUS,
     H15_MIX_SENSOR_KEYS,
@@ -42,6 +43,7 @@ from .const import (
     KNOWN_TIME_PROPS,
     LAST_CLEAN_KEYS,
     MQTT_ONLY_KEYS,
+    PRO_HEAT_TABLES,
     STATUS_GROUP,
     _current,
     build_h15_command_plan,
@@ -60,6 +62,7 @@ _ACTIVE_REFRESH = timedelta(minutes=1)
 _FOAMWASH_IDLE_STATUS = frozenset({None, 2, 3, 4, 7, 15})
 # Seconds left to the vacuum to apply a setting before asking for its value.
 _READ_BACK_DELAY = 4
+_STATE_CHECK_DELAY = 6
 _WRITE_HISTORY_SIZE = 50
 
 _POLL_KEYS: list[str] = sorted(
@@ -89,6 +92,12 @@ _H15_MIX_POLL_KEYS = {
 _H15_FOAMWASH_POLL_KEYS = {
     **_H15_MIX_POLL_KEYS,
     **{f"{s}.{p}": (s, p) for s, p in H15_FOAMWASH_EXTRA_KEYS},
+    # Not the lifting arm from the cache: writing one of its modes writes the
+    # others back.
+    **{
+        f"{s}.{p}": (s, p)
+        for s, p in sorted(PRO_HEAT_TABLES["h15_foamwash"].control_keys - {(24, 1)})
+    },
 }
 
 # Expanded H15 discovery.
@@ -194,6 +203,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_extras_at: datetime | None = None
         self._h15_extras_task: asyncio.Task | None = None
         self._h14_live_task: asyncio.Task | None = None
+        self._foamwash_read_task: asyncio.Task | None = None
+        self._foamwash_read_at: datetime | None = None
         self._prop_seq = 0
         self._prop_updated_seq: dict[tuple[int, int], int] = {}
         self._mqtt_state_at: dict[tuple[int, int], datetime] = {}
@@ -465,7 +476,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Write a Pro Heat setting batch without using legacy H14 mappings."""
         if not self.profile.writable:
             raise HomeAssistantError("This model is read-only in this integration")
-        if not self._is_pro_heat:
+        if self.profile.settings is None:
             raise ValueError("H15 controls cannot write to this device model")
         async with self._h15_write_lock:
             if arm_bit is not None or key == (24, 1):
@@ -527,7 +538,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_h15_schedule_day(self, day: int, enabled: bool) -> None:
         if not self.profile.writable:
             raise HomeAssistantError("This model is read-only in this integration")
-        if not self._is_pro_heat:
+        if self.profile.settings is None:
             raise ValueError("H15 schedules cannot write to this model")
         async with self._h15_write_lock:
             await self._async_read_control_properties({(1, 76), (1, 77)})
@@ -544,10 +555,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Send an app command and then read device state, never fake a reset."""
         if not self.profile.writable:
             raise HomeAssistantError("This model is read-only in this integration")
-        if not self._is_pro_heat or command not in H15_BUTTON_COMMANDS:
+        if (
+            self.profile.settings is None
+            or command not in H15_BUTTON_COMMANDS
+            or (self.is_h15_foamwash and command not in H15_FOAMWASH_COMMANDS)
+        ):
             raise ValueError("Unsupported command for this model")
         meta = H15_BUTTON_COMMANDS[command]
-        keys = ({(10, 1)} if "move" in meta else {meta["remaining"], meta["maximum"]} if "reset" in meta
+        keys = (H15_FOAMWASH_COMMAND_KEYS if self.is_h15_foamwash else {(10, 1)} if "move" in meta else {meta["remaining"], meta["maximum"]} if "reset" in meta
                 else {(1, 28), (1, 8), (1, 10), (3, 1), (4, 1), (4, 2)})
         async with self._h15_write_lock:
             await self._async_read_control_properties(keys)
@@ -578,6 +593,23 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except DreameAPIError as err:
                 _LOGGER.debug("Command accepted, awaiting telemetry: %s", err)
             self.async_set_updated_data(self._build_data())
+        if self.is_h15_foamwash:
+            # Not every state change is pushed (issue #19): ask once more.
+            self._start_background(
+                self._async_foamwash_state_check(), "dreame_foamwash_state_check"
+            )
+
+    async def _async_foamwash_state_check(self) -> None:
+        """Read the activity again once the vacuum had time to start or stop."""
+        await asyncio.sleep(_STATE_CHECK_DELAY)
+        if self.stopping:
+            return
+        try:
+            await self._async_read_control_properties({(2, 1), (4, 2)})
+        except Exception as err:  # noqa: BLE001 - best effort, the poll reports errors
+            _LOGGER.debug("State check after a command failed (non-fatal): %s", err)
+            return
+        self.async_set_updated_data(self._build_data())
 
     async def async_set_t16_task(self, task: str, enabled: bool) -> str | None:
         """Start or stop self-cleaning or drying via a single switch."""
@@ -706,6 +738,45 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_set_updated_data(self._build_data())
         if self._is_pro_heat:
             self._schedule_h15_awake_refresh()
+        elif self.is_h15_foamwash:
+            if any(self._h15_is_persisted(pair) for pair in state):
+                self._schedule_h15_settings_save()
+            self._schedule_foamwash_settings_read()
+
+    @callback
+    def _schedule_foamwash_settings_read(self) -> None:
+        """Read the settings from the vacuum itself, at most every 10 minutes.
+
+        The cloud cache can hold old settings, and never gives the lifting arm.
+        """
+        task = self._foamwash_read_task
+        if task is not None and not task.done():
+            return
+        now = datetime.now(UTC)
+        gap = timedelta(minutes=30 if self.props.get((2, 1)) in (2, 7) else 10)
+        if self._foamwash_read_at is not None and now - self._foamwash_read_at < gap:
+            return
+        self._foamwash_read_at = now
+        self._foamwash_read_task = self._start_background(
+            self._async_foamwash_settings_read(), "dreame_foamwash_settings_read"
+        )
+
+    async def _async_foamwash_settings_read(self) -> None:
+        start_seq = self._prop_seq
+        try:
+            live = await self.api.read_properties(
+                self.device_id, sorted(self.profile.settings.control_keys)
+            )
+        except Exception as err:  # noqa: BLE001 - best effort; the poll reports auth errors
+            _LOGGER.debug("FoamWash settings read failed (non-fatal): %s", err)
+            return
+        if not live or self.stopping:
+            return
+        # A setting pushed or written during this read is newer (min_seq).
+        self._apply_h15_values(
+            {f"{s}.{p}": value for (s, p), value in live.items()}, min_seq=start_seq
+        )
+        self.async_set_updated_data(self._build_data())
 
     def _drop_unchanged_clean(
         self, values: dict[tuple[int, int], Any]
@@ -986,7 +1057,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             restored += 1
         if restored:
             _LOGGER.debug("Restored %s cached H15 setting value(s)", restored)
-        if not self._is_t16:
+        if self._is_h15:
             for pair, value in _H15_APP_DEFAULTS.items():
                 if pair not in self.props:
                     self.props[pair] = value
@@ -1086,7 +1157,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _schedule_h15_settings_save(self) -> None:
         """Persist the latest known settings values (debounced)."""
-        if not self._is_pro_heat:
+        if self.profile.settings is None:
             return
 
         def _data() -> dict[str, Any]:
@@ -1311,7 +1382,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Refresh cloud snapshot and cached properties."""
         if self.has_mix_layout:
             self._mix_seen.clear()
-        if self._is_pro_heat and not self._h15_settings_restored:
+        if self.profile.settings is not None and not self._h15_settings_restored:
             await self._async_restore_h15_settings()
         if self._is_pro_heat:
             self._schedule_h15_extras()
@@ -1372,10 +1443,16 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for pair, value in reported.items():
                     # The cache can keep an old setting: once the vacuum has
                     # pushed the real value, only another push replaces it.
-                    if pair in H15_FOAMWASH_BINARY_PROPS and pair in self._trusted_keys:
+                    if (
+                        self.is_h15_foamwash
+                        and pair in self._trusted_keys
+                        and self._h15_is_setting(pair)
+                    ):
                         continue
                     self.props[pair] = value
                     self._mix_seen.add(pair)
+                if self.is_h15_foamwash and self.snapshot.get("online") is not False:
+                    self._schedule_foamwash_settings_read()
             else:
                 values = await self.api.get_status_props(self.device_id, _POLL_KEYS)
                 for key, value in values.items():

@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "परिवेश प्रकाश"
+      },
+      "smart_drying": {
+        "name": "स्मार्ट सुखाना"
+      },
+      "smart_moisture_protection": {
+        "name": "स्मार्ट नमी सुरक्षा"
+      },
+      "lifting_arm_smart": {
+        "name": "लिफ्टिंग आर्म: स्मार्ट मोड"
+      },
+      "lifting_arm_turbo": {
+        "name": "लिफ्टिंग आर्म: टर्बो मोड"
+      },
+      "lifting_arm_suction": {
+        "name": "लिफ्टिंग आर्म: सक्शन मोड"
+      },
+      "lifting_arm_custom": {
+        "name": "लिफ्टिंग आर्म: कस्टम मोड"
+      },
+      "cleaning_solution_injection": {
+        "name": "सफ़ाई घोल इंजेक्शन"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "इको मोड",
           "turbo": "टर्बो मोड",
           "wood_floor": "लकड़ी के फ़र्श देखभाल मोड",
-          "personalized": "व्यक्तिगत मोड"
+          "personalized": "व्यक्तिगत मोड",
+          "quiet": "शांत मोड"
         }
       },
       "t16_self_clean_mode": {
         "name": "स्व-सफ़ाई मोड",
         "state": {
           "smart": "स्मार्ट",
-          "steam": "भाप"
+          "steam": "भाप",
+          "standard": "मानक",
+          "deep": "गहन"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "इतालवी",
           "spanish": "स्पेनिश",
           "dutch": "डच",
-          "portuguese": "पुर्तगाली"
+          "portuguese": "पुर्तगाली",
+          "turkish": "तुर्की"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "जीवंत",
           "elegant": "सुरुचिपूर्ण",
           "tranquil": "शांत"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "रोलर ब्रश नमी संवेदनशीलता",
+        "state": {
+          "low": "कम",
+          "medium": "मध्यम",
+          "high": "अधिक"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "फ़िल्टर जीवन रीसेट करें"
+      },
+      "stop_self_clean": {
+        "name": "स्व-सफ़ाई रोकें"
+      },
+      "stop_self_dry": {
+        "name": "स्व-सुखाना रोकें"
       }
     },
     "time": {

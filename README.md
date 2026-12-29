@@ -11,16 +11,19 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 
 ## Supported models
 
-| Model | Dreame model ID | Support |
-|---|---|---|
-| **H14 Pro** | `dreame.hold.w2306e`, `dreame.hold.w2306f` | Full (tested on `w2306e`, community-tested on `w2306f`) |
-| **H14 Dual** | `dreame.hold.w2318b`, `dreame.hold.w2318e` | Full (community-tested) |
-| **H15 Pro Heat** | `dreame.hold.w2449e`, `dreame.hold.w2449g`, `dreame.hold.w2449n` | Full (community-tested; `w2449n` is **experimental**) |
-| **H15 Mix** | `dreame.hold.w2506`, `dreame.hold.w2506f` | Sensors and start self-cleaning (cycle tested on `w2506`) |
-| **H15 Pro FoamWash** | `dreame.hold.w2515e` | Sensors, read-only (community-tested) |
-| **T16 Pro Heat** | `dreame.hold.w2625l` | Full (community-tested) |
-| **T16 Pro Steam** | `dreame.hold.w2619e` | Full, **experimental** |
-| **Other models** | Any other `dreame.hold.*` | Read-only: state, battery, online, charging |
+| Model | Dreame model ID | Features | Status |
+|---|---|---|---|
+| **H14 Pro** | `w2306e`, `w2306f` | Sensors and controls | ✅ Supported |
+| **H14 Dual** | `w2318b`, `w2318e` | Sensors and controls | ✅ Supported |
+| **H15 Pro Heat** | `w2449e`, `w2449g` | Sensors and controls | ✅ Supported |
+| **H15 Pro Heat** | `w2449n` | Sensors and controls | 🧪 Experimental |
+| **H15 Pro FoamWash** | `w2515e` | Sensors and controls | 🧪 Experimental |
+| **H15 Mix** | `w2506`, `w2506f` | Sensors, start self-cleaning | ✅ Supported |
+| **T16 Pro Heat** | `w2625l` | Sensors and controls | ✅ Supported |
+| **T16 Pro Steam** | `w2619e` | Sensors and controls | 🧪 Experimental |
+| **Other models** | Any other ID | State, battery, online, charging | 👁️ Read-only |
+
+The full model ID starts with `dreame.hold.`, for example `dreame.hold.w2306e`.
 
 **Experimental** means that the model is supported, but some controls are not confirmed on a real vacuum yet. Stay next to the vacuum when you start a cycle from Home Assistant for the first time, and open an issue if a control does not work.
 
@@ -92,8 +95,12 @@ Before starting, fill the clean water tank and empty and refit the dirty water t
 <details>
 <summary><strong>H15 Pro FoamWash</strong></summary>
 
-Read-only for now: no command has been tested on this model.
+Experimental: the sensors are confirmed on a real vacuum, the controls are not yet. They send the same values as the Dreamehome app.
 
+- **Cleaning:** custom mode, cleaning mode (Quiet, Personalized), suction, water level, detergent ratio, cleaning solution injection (foam).
+- **Washing and drying:** self-cleaning mode (Smart, Standard, Deep), drying mode (High-speed, Super-speed), auto rinse on return, auto drying, smart drying, smart moisture protection, roller brush moisture sensitivity, the wash & dry schedule (time, repeat and days).
+- **Device:** lifting arm modes (Smart, Turbo, Suction, Custom), voice volume, voice language.
+- **Buttons:** start, resume and stop self-cleaning; start and stop drying. Starting needs the vacuum on its dock, enough battery and no reported fault.
 - **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
 - **Consumables** show hours left for the front roller brush and filter, and the detergent left (% and hours). Work mode and the raw minutes remaining are disabled by default.
 - **Binary sensors** show online, charging and whether the automatic cleaning solution injection (foam) is on.
@@ -104,7 +111,7 @@ Read-only for now: no command has been tested on this model.
 <details>
 <summary><strong>T16 Pro Heat</strong></summary>
 
-Controls are named as in the Dreamehome app and verified on `dreame.hold.w2625l`.
+Controls are named as in the Dreamehome app.
 
 - **Mopping & detergent:** custom cleaning enabled, cleaning mode (Eco Mode, Wood Floor Care Mode, Personalized Mode), suction (Gentle, Standard, Strong), water level (Standard, High), auto detergent mixing, cleaning solution ratio (Intelligent, High, Normal, Gentle).
 - **Washing and drying:** self-cleaning and drying switches (start/stop, including stopping a paused cycle), resume self-cleaning button, drying mode (High-Speed / Super-Speed), return to automatic wash & dry, auto roller brush drying, the wash & dry schedule (`HH:MM` time picker, repeat and weekday switches).

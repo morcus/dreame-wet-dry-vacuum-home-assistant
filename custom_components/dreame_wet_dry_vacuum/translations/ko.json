@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "무드등"
+      },
+      "smart_drying": {
+        "name": "스마트 건조"
+      },
+      "smart_moisture_protection": {
+        "name": "스마트 습기 방지"
+      },
+      "lifting_arm_smart": {
+        "name": "리프팅 암: 스마트 모드"
+      },
+      "lifting_arm_turbo": {
+        "name": "리프팅 암: 터보 모드"
+      },
+      "lifting_arm_suction": {
+        "name": "리프팅 암: 흡입 모드"
+      },
+      "lifting_arm_custom": {
+        "name": "리프팅 암: 사용자 지정 모드"
+      },
+      "cleaning_solution_injection": {
+        "name": "세정액 주입"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "에코 모드",
           "turbo": "터보 모드",
           "wood_floor": "원목 마루 관리 모드",
-          "personalized": "맞춤 설정 모드"
+          "personalized": "맞춤 설정 모드",
+          "quiet": "저소음 모드"
         }
       },
       "t16_self_clean_mode": {
         "name": "자동 세척 모드",
         "state": {
           "smart": "스마트",
-          "steam": "스팀"
+          "steam": "스팀",
+          "standard": "표준",
+          "deep": "강력 세척"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "이탈리아어",
           "spanish": "스페인어",
           "dutch": "네덜란드어",
-          "portuguese": "포르투갈어"
+          "portuguese": "포르투갈어",
+          "turkish": "튀르키예어"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "경쾌",
           "elegant": "우아",
           "tranquil": "고요"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "롤러 브러시 습기 감도",
+        "state": {
+          "low": "낮음",
+          "medium": "보통",
+          "high": "높음"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "필터 수명 초기화"
+      },
+      "stop_self_clean": {
+        "name": "자동 세척 중지"
+      },
+      "stop_self_dry": {
+        "name": "자동 건조 중지"
       }
     },
     "time": {

@@ -1,4 +1,4 @@
-"""H15 Pro FoamWash telemetry observed on w2515e (read-only profile)."""
+"""H15 Pro FoamWash telemetry observed on w2515e."""
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -15,6 +15,7 @@ def _foamwash(component, model="dreame.hold.w2515e", **cache):
     coord = component["coordinator"].DreameWetDryCoordinator(
         object(), object(), api, "foam", {"model": model}
     )
+    coord._start_background = lambda coro, name: coro.close()
     asyncio.run(_refresh(coord))
     return coord
 
@@ -30,10 +31,8 @@ def _entities(component, coord, platform):
     return entities
 
 
-def test_foamwash_is_read_only(component):
+def test_foamwash_setup_writes_nothing(component):
     coord = _foamwash(component)
-    assert coord.profile.platforms == ("sensor", "binary_sensor")
-    assert not coord.profile.writable
     assert coord._h14_live_task is None
     assert not hasattr(_entities(component, coord, "binary_sensor")[0], "async_turn_on")
     coord.api.set_property.assert_not_awaited()
@@ -67,10 +66,6 @@ def test_foamwash_progress_and_consumables(component):
     assert sensors["level_drying"].native_value == 35
     assert sensors["consumable_front_brush"].native_value == 59.4
     assert sensors["consumable_filter"].extra_state_attributes["percent_remaining"] == 99
-
-
-def test_foamwash_has_no_button_even_if_set_up(component):
-    assert _entities(component, _foamwash(component), "button") == []
 
 
 @pytest.mark.parametrize("code", [46, 48])

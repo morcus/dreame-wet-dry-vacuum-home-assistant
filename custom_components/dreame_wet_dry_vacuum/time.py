@@ -22,7 +22,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     if not coordinator.profile.writable:
         return
-    if coordinator.is_t16:
+    if coordinator.is_t16 or coordinator.is_h15_foamwash:
         if coordinator.props.get((1, 76)) not in (-1, "-1"):
             async_add_entities([DreameH15ScheduleTime(coordinator)])
         return
@@ -36,7 +36,7 @@ async def async_setup_entry(
 
 
 class DreameH15ScheduleTime(DreameH15Setting, TimeEntity):
-    """Native HH:MM clock picker for the T16 Pro Heat wash & dry schedule (1.76)."""
+    """Native HH:MM clock picker for the wash & dry schedule (1.76) of the T16 and FoamWash."""
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, (1, 76))

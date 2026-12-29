@@ -12,11 +12,9 @@ from .api import DreameAPIError
 from .const import (
     DOMAIN,
     H14_LIVE_KEYS,
-    H15_ARM_MODES,
     H15_PROPERTY_META,
     MANUFACTURER,
     MODEL,
-    T16_SETTING_TRANSLATION_KEYS,
     h15_hot_water_or_off,
     h15_setting_name,
 )
@@ -94,15 +92,14 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
         self._arm_bit = arm_bit
         suffix = f"_bit_{arm_bit}" if arm_bit is not None else ""
         self._attr_unique_id = f"{coordinator.device_id}_h15_setting_{key[0]}_{key[1]}{suffix}"
-        if (
-            coordinator.is_t16
-            and arm_bit is None
-            and key in T16_SETTING_TRANSLATION_KEYS
-        ):
-            self._attr_translation_key = T16_SETTING_TRANSLATION_KEYS[key]
+        tables = coordinator.profile.settings
+        if arm_bit is None and key in tables.translation_keys:
+            self._attr_translation_key = tables.translation_keys[key]
+        elif arm_bit is not None and coordinator.is_h15_foamwash:
+            self._attr_translation_key = f"lifting_arm_{tables.arm_modes[arm_bit]}"
         else:
             self._attr_name = (
-                f"Lifting arm — {H15_ARM_MODES[arm_bit]}"
+                f"Lifting arm — {tables.arm_modes[arm_bit]}"
                 if arm_bit is not None
                 else h15_setting_name(key)
             )

@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "Окружающее освещение"
+      },
+      "smart_drying": {
+        "name": "Умная сушка"
+      },
+      "smart_moisture_protection": {
+        "name": "Умная защита от влаги"
+      },
+      "lifting_arm_smart": {
+        "name": "Подъёмный рычаг: умный режим"
+      },
+      "lifting_arm_turbo": {
+        "name": "Подъёмный рычаг: турборежим"
+      },
+      "lifting_arm_suction": {
+        "name": "Подъёмный рычаг: режим всасывания"
+      },
+      "lifting_arm_custom": {
+        "name": "Подъёмный рычаг: пользовательский режим"
+      },
+      "cleaning_solution_injection": {
+        "name": "Впрыск моющего средства"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "Эко-режим",
           "turbo": "Турборежим",
           "wood_floor": "Уход за деревянным полом",
-          "personalized": "Персональный режим"
+          "personalized": "Персональный режим",
+          "quiet": "Тихий режим"
         }
       },
       "t16_self_clean_mode": {
         "name": "Режим самоочистки",
         "state": {
           "smart": "Умная",
-          "steam": "Паром"
+          "steam": "Паром",
+          "standard": "Стандартная",
+          "deep": "Глубокая"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "Итальянский",
           "spanish": "Испанский",
           "dutch": "Нидерландский",
-          "portuguese": "Португальский"
+          "portuguese": "Португальский",
+          "turkish": "Турецкий"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "Яркий",
           "elegant": "Элегантный",
           "tranquil": "Спокойный"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "Чувствительность к влажности роликовой щётки",
+        "state": {
+          "low": "Низкая",
+          "medium": "Средняя",
+          "high": "Высокая"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "Сбросить ресурс фильтра"
+      },
+      "stop_self_clean": {
+        "name": "Остановить самоочистку"
+      },
+      "stop_self_dry": {
+        "name": "Остановить самосушку"
       }
     },
     "time": {

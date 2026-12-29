@@ -8,8 +8,12 @@ import pytest
 from custom_components.dreame_wet_dry_vacuum.const import (
     ALERT_BINARY_SENSORS,
     CONSUMABLE_SENSORS,
+    H15_FOAMWASH_ARM_MODES,
     H15_FOAMWASH_BINARY_PROPS,
+    H15_FOAMWASH_BUTTON_TRANSLATION_KEYS,
     H15_FOAMWASH_DETERGENT,
+    H15_FOAMWASH_SELECT_OPTIONS,
+    H15_FOAMWASH_SWITCH_SETTINGS,
     H15_MIX_STATUS,
     H15_SCHEDULE_DAYS,
     KNOWN_BINARY_PROPS,
@@ -29,6 +33,8 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     T16_STEAM_SWITCH_SETTINGS,
     T16_WORK_STATE_OPTIONS,
 )
+
+FOAMWASH_NAMES = PRO_HEAT_TABLES["h15_foamwash"].translation_keys
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "dreame_wet_dry_vacuum"
 
@@ -54,13 +60,17 @@ EXPECTED: dict[str, set[str]] = {
     "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()}
     | {"t16_self_cleaning", "t16_drying"}
     | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SWITCH_SETTINGS if k != (1, 77)}
+    | {FOAMWASH_NAMES[k] for k in H15_FOAMWASH_SWITCH_SETTINGS}
+    | {f"lifting_arm_{mode}" for mode in H15_FOAMWASH_ARM_MODES.values()}
     | {f"t16_schedule_day_{day}" for day in H15_SCHEDULE_DAYS},
     "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()}
     | {"h15_volume", "ambient_light_brightness"},
     "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()}
-    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SELECT_OPTIONS},
+    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SELECT_OPTIONS}
+    | {FOAMWASH_NAMES[k] for k in H15_FOAMWASH_SELECT_OPTIONS},
     "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()}
-    | set(T16_BUTTON_TRANSLATION_KEYS.values()),
+    | set(T16_BUTTON_TRANSLATION_KEYS.values())
+    | set(H15_FOAMWASH_BUTTON_TRANSLATION_KEYS.values()),
     "time": {m["key"] for m in KNOWN_TIME_PROPS.values()} | {"t16_schedule_time"},
     "update": {"t16_firmware"},
 }
@@ -131,9 +141,11 @@ def test_no_orphan_translation_keys(path: Path):
 EXPECTED_STATES: dict[tuple[str, str], set[str]] = (
     {("select", m["key"]): set(m["options"].values()) for m in KNOWN_SELECT_PROPS.values()}
     | {
-        ("select", T16_SETTING_TRANSLATION_KEYS[k]): set(opts.values())
+        # The FoamWash shares most names with the T16, with some other options.
+        ("select", FOAMWASH_NAMES[k]): set(T16_STEAM_SELECT_OPTIONS.get(k, {}).values())
+        | set(H15_FOAMWASH_SELECT_OPTIONS.get(k, {}).values())
         | ({"custom_weekdays"} if k == (1, 77) else set())
-        for k, opts in T16_STEAM_SELECT_OPTIONS.items()
+        for k in {**T16_STEAM_SELECT_OPTIONS, **H15_FOAMWASH_SELECT_OPTIONS}
     }
     | {
         ("sensor", m["key"]): set(m["options"].values())
@@ -158,11 +170,11 @@ def test_all_option_states_translated(path: Path):
             assert states[option], f"{path.name}: empty state label for {platform}.{key}.{option}"
 
 
-def test_t16_models_only_use_translated_options():
-    """The models of the T16 family share the select names and states."""
+def test_models_only_use_translated_options():
+    """The T16 family and the FoamWash share the select names and states."""
     for tables in PRO_HEAT_TABLES.values():
         for key, options in tables.select_options.items():
-            translated = EXPECTED_STATES[("select", T16_SETTING_TRANSLATION_KEYS[key])]
+            translated = EXPECTED_STATES[("select", tables.translation_keys[key])]
             assert set(options.values()) <= translated, (tables.name, key)
 
 

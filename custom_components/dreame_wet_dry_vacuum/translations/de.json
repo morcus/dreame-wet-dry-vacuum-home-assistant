@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "Umgebungslicht"
+      },
+      "smart_drying": {
+        "name": "Intelligente Trocknung"
+      },
+      "smart_moisture_protection": {
+        "name": "Intelligenter Feuchtigkeitsschutz"
+      },
+      "lifting_arm_smart": {
+        "name": "Hebearm: Smart-Modus"
+      },
+      "lifting_arm_turbo": {
+        "name": "Hebearm: Turbomodus"
+      },
+      "lifting_arm_suction": {
+        "name": "Hebearm: Saugmodus"
+      },
+      "lifting_arm_custom": {
+        "name": "Hebearm: benutzerdefinierter Modus"
+      },
+      "cleaning_solution_injection": {
+        "name": "Reinigungslösung-Injektion"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "Öko-Modus",
           "turbo": "Turbomodus",
           "wood_floor": "Holzpflege-Modus",
-          "personalized": "Personalisierter Modus"
+          "personalized": "Personalisierter Modus",
+          "quiet": "Leiser Modus"
         }
       },
       "t16_self_clean_mode": {
         "name": "Selbstreinigungsmodus",
         "state": {
           "smart": "Smart",
-          "steam": "Dampf"
+          "steam": "Dampf",
+          "standard": "Standard",
+          "deep": "Tiefenreinigung"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "Italienisch",
           "spanish": "Spanisch",
           "dutch": "Niederländisch",
-          "portuguese": "Portugiesisch"
+          "portuguese": "Portugiesisch",
+          "turkish": "Türkisch"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "Kräftig",
           "elegant": "Elegant",
           "tranquil": "Ruhig"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "Feuchtigkeitsempfindlichkeit der Walzenbürste",
+        "state": {
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "high": "Hoch"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "Lebensdauer des Filters zurücksetzen"
+      },
+      "stop_self_clean": {
+        "name": "Selbstreinigung stoppen"
+      },
+      "stop_self_dry": {
+        "name": "Trocknung stoppen"
       }
     },
     "time": {

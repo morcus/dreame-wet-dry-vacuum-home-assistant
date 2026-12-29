@@ -340,6 +340,27 @@
       },
       "ambient_light": {
         "name": "Éclairage ambiant"
+      },
+      "smart_drying": {
+        "name": "Séchage intelligent"
+      },
+      "smart_moisture_protection": {
+        "name": "Protection intelligente contre l'humidité"
+      },
+      "lifting_arm_smart": {
+        "name": "Bras relevable : mode intelligent"
+      },
+      "lifting_arm_turbo": {
+        "name": "Bras relevable : mode turbo"
+      },
+      "lifting_arm_suction": {
+        "name": "Bras relevable : mode aspiration"
+      },
+      "lifting_arm_custom": {
+        "name": "Bras relevable : mode personnalisé"
+      },
+      "cleaning_solution_injection": {
+        "name": "Injection de solution de nettoyage"
       }
     },
     "number": {
@@ -389,14 +410,17 @@
           "eco": "Mode éco",
           "turbo": "Mode turbo",
           "wood_floor": "Mode soin parquet",
-          "personalized": "Mode personnalisé"
+          "personalized": "Mode personnalisé",
+          "quiet": "Mode silencieux"
         }
       },
       "t16_self_clean_mode": {
         "name": "Mode d'autonettoyage",
         "state": {
           "smart": "Intelligent",
-          "steam": "Vapeur"
+          "steam": "Vapeur",
+          "standard": "Standard",
+          "deep": "En profondeur"
         }
       },
       "t16_suction": {
@@ -450,7 +474,8 @@
           "italian": "Italien",
           "spanish": "Espagnol",
           "dutch": "Néerlandais",
-          "portuguese": "Portugais"
+          "portuguese": "Portugais",
+          "turkish": "Turc"
         }
       },
       "ambient_light_effect": {
@@ -459,6 +484,14 @@
           "vibrant": "Vibrant",
           "elegant": "Élégant",
           "tranquil": "Calme"
+        }
+      },
+      "moisture_sensitivity": {
+        "name": "Sensibilité à l'humidité du rouleau",
+        "state": {
+          "low": "Faible",
+          "medium": "Moyenne",
+          "high": "Élevée"
         }
       }
     },
@@ -480,6 +513,12 @@
       },
       "t16_reset_filter": {
         "name": "Réinitialiser la durée de vie du filtre"
+      },
+      "stop_self_clean": {
+        "name": "Arrêter l'autonettoyage"
+      },
+      "stop_self_dry": {
+        "name": "Arrêter le séchage"
       }
     },
     "time": {
