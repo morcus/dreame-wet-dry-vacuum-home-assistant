@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from homeassistant.const import Platform
 
 from .const import (
+    DETERGENT_RATIO_KEY,
     FAMILY_T16,
     H14_DUAL_MODELS,
     H14_PRO_MODELS,
@@ -33,6 +34,8 @@ class ModelProfile:
 
     key: str
     name: str
+    # False with writable=True: experimental, some controls are not confirmed on
+    # a real vacuum yet (marked as such in the README).
     tested: bool
     writable: bool
     platforms: tuple[Platform, ...]
@@ -166,17 +169,27 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
 }
 
 
+# w2449n (issue #18): its own voice languages, and no cleaning solution ratio
+# (absent from its app settings, and refused by the vacuum with code -1).
+_W2449N_TABLES = replace(
+    H15_PRO_HEAT.settings,
+    select_settings={
+        **{
+            key: options
+            for key, options in H15_PRO_HEAT.settings.select_settings.items()
+            if key != DETERGENT_RATIO_KEY
+        },
+        (1, 17): H15_VOICE_LANGUAGE_MAP_N,
+    },
+    primary_select_keys=H15_PRO_HEAT.settings.primary_select_keys - {DETERGENT_RATIO_KEY},
+    control_keys=H15_PRO_HEAT.settings.control_keys - {DETERGENT_RATIO_KEY},
+)
+
 # Models whose settings differ slightly from the other models of their profile.
 MODEL_VARIANTS: dict[tuple[str, str], ModelProfile] = {
     (H15_PRO_HEAT.key, H15_PRO_HEAT_MODEL_N): replace(
-        H15_PRO_HEAT,
-        settings=replace(
-            H15_PRO_HEAT.settings,
-            select_settings={
-                **H15_PRO_HEAT.settings.select_settings,
-                (1, 17): H15_VOICE_LANGUAGE_MAP_N,
-            },
-        ),
+        # Traction, moisture sensitivity and schedule not confirmed yet (issue #18).
+        H15_PRO_HEAT, settings=_W2449N_TABLES, tested=False
     ),
 }
 

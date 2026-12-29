@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import DreameAPI, DreameAPIError, DreameAuthError
 from .const import (
+    CLEAN_COUNT_KEY,
     CONSUMABLE_MAX_KEYS,
     CONSUMABLE_SENSORS,
     DOMAIN,
@@ -39,6 +40,7 @@ from .const import (
     KNOWN_SELECT_PROPS,
     KNOWN_SWITCH_PROPS,
     KNOWN_TIME_PROPS,
+    LAST_CLEAN_KEYS,
     MQTT_ONLY_KEYS,
     STATUS_GROUP,
     _current,
@@ -52,6 +54,10 @@ from .models import ModelProfile, get_profile
 _LOGGER = logging.getLogger(__name__)
 
 HTTP_REFRESH = timedelta(minutes=5)
+# H15 Pro FoamWash: some changes are not pushed through MQTT while the cloud
+# already has them (issue #19), so read the cloud more often while it is in use.
+_ACTIVE_REFRESH = timedelta(minutes=1)
+_FOAMWASH_IDLE_STATUS = frozenset({None, 2, 3, 4, 7, 15})
 # Seconds left to the vacuum to apply a setting before asking for its value.
 _READ_BACK_DELAY = 4
 _WRITE_HISTORY_SIZE = 50
@@ -105,6 +111,9 @@ _H15_DIRECT_CHUNK = 50
 # restart. The lifting-arm bitfield (24.1) is deliberately excluded: writes to
 # it are bit-merged, so a stale cached value must never be used as a base.
 _H15_PERSIST_EXCLUDE: set[tuple[int, int]] = {(24, 1)}
+_H15_CACHE_KEYS = tuple(
+    f"{s}.{p}" for s, p in H15_TARGETED_KEYS if (s, p) not in _H15_PERSIST_EXCLUDE
+)
 _H15_SETTINGS_SAVE_DELAY = 10
 # Values the app assumes when the device never reports them
 # (HomePage registerDeviceData). 26.2 Smart Moisture Protection: 0 = on.
@@ -156,6 +165,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Mix command confirmation needs fresh status and tank readings. MQTT
         # messages received during a poll take precedence over the cloud cache.
         self._mix_seen: set[tuple[int, int]] = set()
+        # Number of cleans when each last-clean value was accepted.
+        self._last_clean_counts: dict[tuple[int, int], Any] = {}
+        self._polls_skipped = 0
         self._h15_discovery_done = False
         self._h15_poll_keys: list[str] = []
 
@@ -169,6 +181,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.diagnostics_scans: dict[str, tuple[datetime, dict[tuple[int, int], Any]]] = {}
         # Every answer the vacuum gave to these downloads: (code, value).
         self.diagnostics_answers: dict[tuple[int, int], tuple[Any, Any]] = {}
+        self.diagnostics_task: asyncio.Task | None = None
         self._h15_mapping_lock = asyncio.Lock()
         store_suffix = "t16_settings" if self._is_t16 else "h15_settings"
         self._h15_settings_store: Store = Store(
@@ -258,7 +271,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def start_polling(self) -> None:
         """Start the fixed-interval safety-net poll."""
         self._unsub_poll = async_track_time_interval(
-            self.hass, self._async_scheduled_poll, HTTP_REFRESH
+            self.hass,
+            self._async_scheduled_poll,
+            _ACTIVE_REFRESH if self.is_h15_foamwash else HTTP_REFRESH,
         )
 
     @callback
@@ -269,7 +284,19 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._unsub_poll = None
 
     async def _async_scheduled_poll(self, _now: datetime) -> None:
+        if self.is_h15_foamwash and not self._foamwash_in_use():
+            self._polls_skipped += 1
+            if self._polls_skipped < HTTP_REFRESH // _ACTIVE_REFRESH:
+                return
+        self._polls_skipped = 0
         await self.async_refresh()
+
+    def _foamwash_in_use(self) -> bool:
+        """Return whether the vacuum is working or has just sent a message."""
+        if self.props.get((2, 1)) not in _FOAMWASH_IDLE_STATUS:
+            return True
+        last = max(self._mqtt_state_at.values(), default=None)
+        return last is not None and datetime.now(UTC) - last < HTTP_REFRESH
 
     def _start_background(self, coro, name: str):
         """Start a task tied to the config entry, so a reload or unload cancels
@@ -650,6 +677,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.stopping:
             return
         now = datetime.now(UTC)
+        if self.has_mix_layout:
+            state = self._drop_unchanged_clean(state)
         self._prop_seq += 1
         for pair in state:
             self._prop_updated_seq[pair] = self._prop_seq
@@ -677,6 +706,39 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_set_updated_data(self._build_data())
         if self._is_pro_heat:
             self._schedule_h15_awake_refresh()
+
+    def _drop_unchanged_clean(
+        self, values: dict[tuple[int, int], Any]
+    ) -> dict[tuple[int, int], Any]:
+        """Leave out a new last clean when the number of cleans did not change.
+
+        Asked while idle, the vacuum can answer its own clock as the start of the
+        last clean, and 0 as its duration. The duration may still grow.
+        """
+        if values.get((1, 64)) in (0, "0"):
+            # No real clean lasts 0 seconds: the start that comes with it is wrong.
+            values = {pair: v for pair, v in values.items() if pair not in LAST_CLEAN_KEYS}
+        count = values.get(CLEAN_COUNT_KEY)
+        if count is None:
+            count = self.props.get(CLEAN_COUNT_KEY)
+        if count is None:
+            return values
+        kept = dict(values)
+        for pair in LAST_CLEAN_KEYS & values.keys():
+            known, new = self.props.get(pair), values[pair]
+            if known is not None and self._last_clean_counts.get(pair) == count:
+                grows = (
+                    pair == (1, 64)
+                    and isinstance(known, int)
+                    and isinstance(new, int)
+                    and new > known
+                )
+                if new != known and not grows:
+                    del kept[pair]
+            elif new != known:
+                # The same value can be a late cache: wait for the new one.
+                self._last_clean_counts[pair] = count
+        return kept
 
     @callback
     def _schedule_h15_awake_refresh(self) -> None:
@@ -792,12 +854,16 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         returns null while the unit sleeps, but it can expose extra settings
         while the vacuum is awake. Only successful, non-null results are merged.
         """
+        result: dict[str, Any] = {}
         if self._is_t16:
             priority_keys = list(self.profile.settings.live_control_keys)
             probe_keys = (
                 []
                 if self._h15_discovery_done
-                else [k for k in H15_TARGETED_KEYS if k not in set(priority_keys)]
+                else [
+                    k for k in H15_TARGETED_KEYS
+                    if k not in LAST_CLEAN_KEYS.union(priority_keys)
+                ]
             )
             if callable(getattr(self.api, "read_properties", None)):
                 priority_vals = await self.api.read_properties(
@@ -816,10 +882,25 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             props = [{"siid": s, "piid": p} for s, p in ordered_keys]
             chunk_size = 8
         else:
-            props = [{"siid": s, "piid": p} for s, p in H15_TARGETED_KEYS]
+            keys = [key for key in H15_TARGETED_KEYS if key not in LAST_CLEAN_KEYS]
+            if callable(getattr(self.api, "read_properties", None)):
+                # Settings first, in small requests and with retries: a vacuum may
+                # leave most requests unanswered, and it does not push these.
+                settings = self.profile.settings.control_keys
+                # One try while it sleeps, and during the first scan, which holds
+                # back the values of the cache until it ends.
+                patient = self._h15_discovery_done and self.props.get((1, 28)) not in (7, "7")
+                values = await self.api.read_properties(
+                    self.device_id,
+                    [key for key in keys if key in settings],
+                    chunk_size=8,
+                    attempts=3 if patient else 1,
+                )
+                result = {f"{s}.{p}": v for (s, p), v in values.items()}
+                keys = [key for key in keys if key not in settings]
+            props = [{"siid": s, "piid": p} for s, p in keys]
             chunk_size = _H15_DIRECT_CHUNK
 
-        result: dict[str, Any] = {}
         for start in range(0, len(props), chunk_size):
             chunk = props[start : start + chunk_size]
             try:
@@ -1208,8 +1289,19 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         start_seq = self._prop_seq
-        values = await self._get_status_props_chunked(self._h15_poll_keys)
-        self._apply_h15_values(values, min_seq=start_seq, from_cache=True)
+        # The cache only gets a setting once someone has asked the vacuum for it,
+        # often after the first scan: keep asking for all known keys. Not the arm:
+        # its switches write the other bits back (see _H15_PERSIST_EXCLUDE).
+        known = (
+            [f"{s}.{p}" for s, p in self.profile.settings.live_control_keys]
+            if self._is_t16
+            else _H15_CACHE_KEYS
+        )
+        keys = list(dict.fromkeys((*self._h15_poll_keys, *known)))
+        values = await self._get_status_props_chunked(keys)
+        new_keys = self._apply_h15_values(values, min_seq=start_seq, from_cache=True)
+        if new_keys and self.new_prop_callback:
+            self.new_prop_callback(new_keys)
         # The cache no longer updates settings, so ask the device itself, even
         # when no MQTT push arrives (throttled in _schedule_h15_awake_refresh).
         if self.snapshot.get("online") is not False:
@@ -1270,14 +1362,20 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Prefer the property and any live push received during this poll.
                 if snapshot:
                     values = {"2.1": snapshot.get("status"), "3.1": snapshot.get("battery"), **values}
-                for key, pair in poll_keys.items():
+                reported = {
+                    pair: values[key]
+                    for key, pair in poll_keys.items()
+                    # A value pushed during this poll is newer.
+                    if values.get(key) is not None and pair not in self._mix_seen
+                }
+                reported = self._drop_unchanged_clean(reported)
+                for pair, value in reported.items():
                     # The cache can keep an old setting: once the vacuum has
                     # pushed the real value, only another push replaces it.
                     if pair in H15_FOAMWASH_BINARY_PROPS and pair in self._trusted_keys:
                         continue
-                    if pair not in self._mix_seen and values.get(key) is not None:
-                        self.props[pair] = values[key]
-                        self._mix_seen.add(pair)
+                    self.props[pair] = value
+                    self._mix_seen.add(pair)
             else:
                 values = await self.api.get_status_props(self.device_id, _POLL_KEYS)
                 for key, value in values.items():

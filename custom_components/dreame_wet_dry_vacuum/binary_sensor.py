@@ -165,6 +165,9 @@ class DreameWetDryOnlineSensor(_BaseBinary):
 
     @property
     def is_on(self) -> bool:
+        if self.coordinator.is_h15_foamwash and self.coordinator.props.get((2, 1)) == 2:
+            # Pushed as soon as it is switched off, before the next cloud poll.
+            return False
         # Cloud-reported device state, refreshed by the 5-min snapshot poll.
         # Fall back to the live MQTT feed if the last cloud poll failed.
         if getattr(self.coordinator, "cloud_available", True):

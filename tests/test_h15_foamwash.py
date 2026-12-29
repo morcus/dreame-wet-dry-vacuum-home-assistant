@@ -197,3 +197,122 @@ def test_h15_mix_still_reads_the_same_properties(component):
     coord = _foamwash(component, "dreame.hold.w2506")
     asked = set(coord.api.get_status_props.await_args.args[1])
     assert not asked & {"1.84", "4.1", "17.9", "17.10"}
+
+
+START, NEXT = 1798460737, 1798572635
+
+
+def _clean(coord):
+    return coord.data.get("1.47"), coord.data.get("1.64"), coord.data.get("1.54")
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2515e", "dreame.hold.w2506"])
+def test_last_clean_only_changes_with_the_number_of_cleans(component, model):
+    coord = _foamwash(component, model, **{"1.47": START, "1.64": 391, "1.54": 15})
+    assert _clean(coord) == (START, 391, 15)
+    # The vacuum answered its clock while idle (issue #19), pushed or cached.
+    coord._apply_mqtt_state({(1, 47): START + 5000, (1, 64): 0})
+    assert _clean(coord) == (START, 391, 15)
+    coord.api.get_status_props.return_value = {"1.47": START + 9000, "1.64": 0, "1.54": 15}
+    asyncio.run(_refresh(coord))
+    assert _clean(coord) == (START, 391, 15)
+    # A real clean.
+    coord.api.get_status_props.return_value = {"1.47": NEXT, "1.64": 183, "1.54": 16}
+    asyncio.run(_refresh(coord))
+    assert _clean(coord) == (NEXT, 183, 16)
+
+
+def test_last_clean_pushed_in_several_messages(component):
+    coord = _foamwash(component, **{"1.47": START, "1.64": 391, "1.54": 15})
+    # The start arrives before the count: the next poll brings it.
+    coord._apply_mqtt_state({(1, 47): NEXT})
+    coord._apply_mqtt_state({(1, 54): 16})
+    coord._apply_mqtt_state({(1, 64): 20})
+    assert _clean(coord) == (START, 20, 16)
+    # A cache still on the previous clean does not close the door to the new one.
+    coord.api.get_status_props.return_value = {"1.47": START, "1.64": 20, "1.54": 16}
+    asyncio.run(_refresh(coord))
+    coord.api.get_status_props.return_value = {"1.47": NEXT, "1.64": 183, "1.54": 16}
+    asyncio.run(_refresh(coord))
+    assert _clean(coord) == (NEXT, 183, 16)
+
+
+def test_last_clean_without_a_count_is_kept_as_reported(component):
+    coord = _foamwash(component, **{"1.47": START, "1.64": 391})
+    coord._apply_mqtt_state({(1, 47): NEXT, (1, 64): 183})
+    assert _clean(coord) == (NEXT, 183, None)
+
+
+def test_wrong_last_clean_from_the_cloud_is_unknown_at_startup(component):
+    # The cloud still holds the clock and the 0 the vacuum answered while idle.
+    coord = _foamwash(component, **{"1.47": START + 9000, "1.64": 0, "1.54": 15})
+    assert _clean(coord) == (None, None, 15)
+    coord.api.get_status_props.return_value = {"1.47": NEXT, "1.64": 183, "1.54": 16}
+    asyncio.run(_refresh(coord))
+    assert _clean(coord) == (NEXT, 183, 16)
+
+
+def _ticks(component, coord, count):
+    """Run the scheduled poll `count` times and return how many read the cloud."""
+    coord.async_refresh = AsyncMock()
+
+    async def run():
+        for _ in range(count):
+            await coord._async_scheduled_poll(None)
+
+    asyncio.run(run())
+    return coord.async_refresh.await_count
+
+
+@pytest.mark.parametrize(("status", "polls"), [(4, 2), (7, 2), (15, 2), (2, 2), (34, 10), (22, 10), (27, 10), (11, 10)])
+def test_foamwash_is_polled_every_minute_only_while_working(component, status, polls):
+    coord = _foamwash(component, **{"2.1": status})
+    assert _ticks(component, coord, 10) == polls
+
+
+def test_foamwash_is_polled_every_minute_after_a_message(component):
+    coord = _foamwash(component)
+    coord._apply_mqtt_state({(3, 1): 90})
+    assert _ticks(component, coord, 5) == 5
+    coord._mqtt_state_at[(3, 1)] -= component["coordinator"].HTTP_REFRESH
+    assert _ticks(component, coord, 5) == 1
+
+
+@pytest.mark.parametrize(("model", "minutes"), [
+    ("dreame.hold.w2515e", 1), ("dreame.hold.w2506", 5), ("dreame.hold.w2306e", 5), ("dreame.hold.w2449e", 5),
+])
+def test_only_the_foamwash_is_checked_every_minute(component, monkeypatch, model, minutes):
+    module = component["coordinator"]
+    coord = module.DreameWetDryCoordinator(object(), object(), SimpleNamespace(), "dev", {"model": model})
+    intervals = []
+    monkeypatch.setattr(module, "async_track_time_interval", lambda _hass, _action, interval: intervals.append(interval))
+    coord.start_polling()
+    assert [interval.total_seconds() for interval in intervals] == [minutes * 60]
+    if minutes == 5:
+        assert _ticks(component, coord, 3) == 3
+
+
+def test_foamwash_online_sensor_follows_the_pushed_switch_off(component):
+    coord = _foamwash(component)
+    online = component["binary_sensor"].DreameWetDryOnlineSensor(coord)
+    assert online.is_on is True
+    coord._apply_mqtt_state({(2, 1): 2})
+    assert online.is_on is False
+    coord._apply_mqtt_state({(2, 1): 27})
+    assert online.is_on is True
+
+
+def test_message_during_a_poll_does_not_reopen_the_last_clean(component):
+    coord = _foamwash(component, **{"1.47": START, "1.64": 391, "1.54": 15})
+
+    async def old_cache(*_args):
+        # The clean ends while the poll waits for a cache that is still old.
+        coord._apply_mqtt_state({(1, 47): NEXT, (1, 64): 183, (1, 54): 16})
+        return {"1.47": START, "1.64": 391, "1.54": 15}
+
+    coord.api.get_status_props = AsyncMock(side_effect=old_cache)
+    asyncio.run(_refresh(coord))
+    assert _clean(coord) == (NEXT, 183, 16)
+    coord._apply_mqtt_state({(1, 47): NEXT + 5000, (1, 64): 0})
+    coord._apply_mqtt_state({(1, 47): NEXT + 6000})
+    assert _clean(coord) == (NEXT, 183, 16)

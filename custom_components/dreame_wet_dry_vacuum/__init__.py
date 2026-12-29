@@ -21,6 +21,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_PROFILE,
     CONF_REGION,
+    DETERGENT_RATIO_KEY,
     H15_ALERT_BINARY_SENSORS,
     H15_CONTROL_KEYS,
     H15_PRIMARY_ALERT_KEYS,
@@ -51,6 +52,8 @@ _T16_ENTITY_SCHEMA_VERSION = 1
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
 _H15_MAPPING_BUTTON_REMOVED_KEY = "_h15_mapping_button_removed"
 _H15_WATER_ALERT_MERGED_KEY = "_h15_water_alert_merged"
+_H15_DETERGENT_RATIO_REMOVED_KEY = "_h15_detergent_ratio_removed"
+_GENERIC_SENSORS_REMOVED_KEY = "_generic_sensors_removed"
 
 _H14_REMOVED_SENSORS: tuple[str, ...] = (
     "4.5",
@@ -298,6 +301,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
                 registry.async_remove(entity_entry.entity_id)
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, _H15_WATER_ALERT_MERGED_KEY: 1}
+        )
+
+    # The w2449n had a select for the cleaning solution ratio, a setting it does
+    # not have: remove it once.
+    if (
+        coordinator.is_h15_pro_heat
+        and DETERGENT_RATIO_KEY not in profile.settings.select_settings
+        and not entry.data.get(_H15_DETERGENT_RATIO_REMOVED_KEY)
+    ):
+        registry = er.async_get(hass)
+        siid, piid = DETERGENT_RATIO_KEY
+        ratio_unique_id = f"{coordinator.device_id}_h15_setting_{siid}_{piid}"
+        for entity_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
+            if entity_entry.domain == "select" and entity_entry.unique_id == ratio_unique_id:
+                registry.async_remove(entity_entry.entity_id)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, _H15_DETERGENT_RATIO_REMOVED_KEY: 1}
+        )
+
+    # The read-only profile has its own status and battery sensors. After a change
+    # to it and back in the options, they stayed as unavailable entities on the
+    # Pro Heat models: remove them once after each such change.
+    if coordinator.is_pro_heat and not entry.data.get(_GENERIC_SENSORS_REMOVED_KEY):
+        registry = er.async_get(hass)
+        generic_unique_ids = {f"{coordinator.device_id}_{key}" for key in ("2.1", "3.1")}
+        for entity_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
+            if entity_entry.domain == "sensor" and entity_entry.unique_id in generic_unique_ids:
+                registry.async_remove(entity_entry.entity_id)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, _GENERIC_SENSORS_REMOVED_KEY: 1}
+        )
+    elif not coordinator.is_pro_heat and _GENERIC_SENSORS_REMOVED_KEY in entry.data:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={k: v for k, v in entry.data.items() if k != _GENERIC_SENSORS_REMOVED_KEY},
         )
 
     # One-time H14 Pro cleanup: remove unsupported/replaced entities and

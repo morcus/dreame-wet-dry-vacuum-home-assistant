@@ -14,11 +14,12 @@ import asyncio
 import re
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from .api import DreameAPIError, DreameAuthError
-from .const import CONF_PROFILE, DIAGNOSTICS_SCAN_KEYS
+from .const import CONF_PROFILE, DIAGNOSTICS_SCAN_KEYS, LAST_CLEAN_KEYS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -27,9 +28,14 @@ if TYPE_CHECKING:
 
 REDACTED = "**REDACTED**"
 
-# Seconds the download may wait for the cloud cache, then for the vacuum.
-SCAN_CACHE_TIMEOUT = 10
-SCAN_DEVICE_TIMEOUT = 30
+# Seconds the download may wait for the cloud cache, then for the vacuum. Android
+# gives up on a download that sends nothing for 20 seconds, so stay below that.
+SCAN_CACHE_TIMEOUT = 5
+SCAN_DEVICE_WAIT = 12
+# The scan of the vacuum then goes on alone, for the next download.
+SCAN_DEVICE_TIMEOUT = 90
+# Properties asked to the vacuum itself; the others come from the cache only.
+DEVICE_SCAN_KEYS = tuple(key for key in DIAGNOSTICS_SCAN_KEYS if key not in LAST_CLEAN_KEYS)
 # Larger requests time out on the device (see DreameAPI.read_properties).
 _SCAN_CHUNK = 10
 _SCAN_ATTEMPTS = 3
@@ -274,26 +280,33 @@ async def _scan_cache(coordinator: Any) -> tuple[str, dict[tuple[int, int], Any]
     }
 
 
-async def _scan_device(
-    coordinator: Any,
-) -> tuple[str, dict[tuple[int, int], tuple[Any, Any]], Counter]:
+@dataclass
+class _DeviceScan:
+    """Progress of one scan of the vacuum; it can outlive the download."""
+
+    rows: dict[tuple[int, int], tuple[Any, Any]] = field(default_factory=dict)
+    requests: Counter = field(default_factory=Counter)
+    status: str = "still running"
+
+
+async def _scan_device(coordinator: Any, scan: _DeviceScan) -> None:
     """Ask the vacuum itself for the known properties (read-only).
 
-    Returns the outcome, {(siid, piid): (code, value)} for the properties it
-    answered, and how many requests got each cloud code. A vacuum may answer only
-    now and then, whatever its state (seen on an H14 Pro), so the properties no
+    Fills {(siid, piid): (code, value)} for the properties it answered, how many
+    requests got each cloud code, and the outcome. A vacuum may answer only now
+    and then, whatever its state (seen on an H14 Pro), so the properties no
     earlier download got come first.
     """
-    earlier = coordinator.diagnostics_answers
-    keys = sorted(DIAGNOSTICS_SCAN_KEYS, key=lambda key: key in earlier)
-    rows: dict[tuple[int, int], tuple[Any, Any]] = {}
-    requests: Counter = Counter()
+    answers = coordinator.diagnostics_answers
+    known = set(answers)
+    keys = sorted(DEVICE_SCAN_KEYS, key=lambda key: key in known)
     if coordinator.snapshot.get("online") is False:
-        return "skipped: offline", rows, requests
+        scan.status = "skipped: offline"
+        return
     try:
         async with asyncio.timeout(SCAN_DEVICE_TIMEOUT):
             for attempt in range(_SCAN_ATTEMPTS):
-                missing = [key for key in keys if key not in rows]
+                missing = [key for key in keys if key not in scan.rows]
                 if not missing:
                     break
                 if attempt:
@@ -307,17 +320,45 @@ async def _scan_device(
                     except DreameAuthError:
                         raise
                     except DreameAPIError as err:
-                        requests[type(err).__name__] += 1
+                        scan.requests[type(err).__name__] += 1
                         continue
-                    requests[str(code)] += 1
-                    rows.update(answered)
+                    scan.requests[str(code)] += 1
+                    scan.rows.update(answered)
+                    answers.update(answered)
     except TimeoutError:
         # Each unanswered request takes 8 to 9 seconds.
-        return "time limit reached", rows, requests
+        scan.status = "time limit reached"
     except Exception as err:  # noqa: BLE001 - keep what was read so far
-        return type(err).__name__, rows, requests
-    complete = all(key in rows for key in DIAGNOSTICS_SCAN_KEYS)
-    return "complete" if complete else "partial", rows, requests
+        scan.status = type(err).__name__
+    else:
+        complete = all(key in scan.rows for key in DEVICE_SCAN_KEYS)
+        scan.status = "complete" if complete else "partial"
+
+
+async def _start_device_scan(coordinator: Any) -> _DeviceScan:
+    """Start a scan and wait for it a little; it goes on after the download."""
+    previous = coordinator.diagnostics_task
+    if previous is not None and not previous.done():
+        # Its answers are kept. Start again to see what changed since then.
+        previous.cancel()
+        await asyncio.wait({previous})
+    # Also compare with what the previous scan read after its download.
+    scans = coordinator.diagnostics_scans
+    if last := scans.get("device") or scans.get("cache"):
+        read = {
+            key: value
+            for key, (code, value) in coordinator.diagnostics_answers.items()
+            if code == 0
+        }
+        if read:
+            scans["device"] = (last[0], read)
+    scan = _DeviceScan()
+    task = coordinator._start_background(
+        _scan_device(coordinator, scan), "dreame_diagnostics_scan"
+    )
+    coordinator.diagnostics_task = task
+    await asyncio.wait({task}, timeout=SCAN_DEVICE_WAIT)
+    return scan
 
 
 def _changes_since_last_scan(
@@ -354,14 +395,15 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
     """
     at = datetime.now(UTC)
     cache_status, cache = await _scan_cache(coordinator)
-    device_status, rows, requests = await _scan_device(coordinator)
+    scan = await _start_device_scan(coordinator)
+    # Copied: the scan may still be adding to it.
+    rows = dict(scan.rows)
     device = {key: value for key, (code, value) in rows.items() if code == 0}
     earlier = {
         key: value
         for key, (code, value) in coordinator.diagnostics_answers.items()
         if code == 0 and key not in rows
     }
-    coordinator.diagnostics_answers.update(rows)
     answers = coordinator.diagnostics_answers
     refused: dict[str, list[str]] = {}
     for (siid, piid), (code, _value) in sorted(answers.items()):
@@ -377,8 +419,9 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
             ),
         },
         "device": {
-            "status": device_status,
-            "request_codes": dict(requests),
+            # "still running": download again two minutes later to get the rest.
+            "status": scan.status,
+            "request_codes": dict(scan.requests),
             "props": _props(device),
             # Not answered this time, but in an earlier download.
             "earlier_props": _props(earlier),
@@ -386,7 +429,7 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
             "refused": refused,
             "no_answer": [
                 f"{siid}.{piid}"
-                for siid, piid in sorted(DIAGNOSTICS_SCAN_KEYS)
+                for siid, piid in sorted(DEVICE_SCAN_KEYS)
                 if (siid, piid) not in answers
             ],
             "changed_since_last_download": _changes_since_last_scan(

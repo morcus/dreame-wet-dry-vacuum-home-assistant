@@ -686,25 +686,41 @@ def test_config_flow_hides_the_password_while_typing(config_flow_module, step):
     assert schema.schema["password"].config.type == "password"
 
 
-def test_w2449n_variant_only_changes_the_voice_languages(component) -> None:
+def test_w2449n_variant_only_changes_two_settings(component) -> None:
     models = component["models"]
     base = models.H15_PRO_HEAT
     variant = models.get_profile("dreame.hold.w2449n")
     # Also when the user chose the H15 Pro Heat profile by hand.
     assert models.get_profile("DREAME.HOLD.W2449N", "h15_pro_heat") is variant
     changed = [f.name for f in dataclasses.fields(base) if getattr(base, f.name) != getattr(variant, f.name)]
-    assert changed == ["settings"]
+    # Experimental until its last settings are confirmed.
+    assert changed == ["tested", "settings"]
     settings = [
         f.name for f in dataclasses.fields(base.settings)
         if getattr(base.settings, f.name) != getattr(variant.settings, f.name)
     ]
-    assert settings == ["select_settings"]
+    assert sorted(settings) == ["control_keys", "primary_select_keys", "select_settings"]
     assert {
-        key for key, options in variant.settings.select_settings.items()
-        if base.settings.select_settings[key] != options
-    } == {(1, 17)}
+        key for key, options in base.settings.select_settings.items()
+        if variant.settings.select_settings.get(key) != options
+    } == {(1, 17), (1, 67)}
+    for name in ("control_keys", "primary_select_keys"):
+        assert getattr(base.settings, name) - getattr(variant.settings, name) == {(1, 67)}
+        assert getattr(variant.settings, name) < getattr(base.settings, name)
     # Any other choice, or any other model, keeps the profile as it is.
     assert models.get_profile("dreame.hold.w2449n", "generic") is models.GENERIC
     assert models.get_profile("dreame.hold.w2449e") is base
     assert models.get_profile("dreame.hold.w2449g") is base
     assert models.get_profile("dreame.hold.w9999x", "h15_pro_heat") is base
+
+
+def test_experimental_models(component) -> None:
+    """Writable models with controls not confirmed on a real vacuum yet."""
+    models = component["models"]
+    experimental = {
+        model
+        for model in ("w2306e", "w2306f", "w2318b", "w2318e", "w2449e", "w2449g", "w2449n",
+                      "w2506", "w2506f", "w2515e", "w2625l", "w2619e")
+        if (profile := models.get_profile(f"dreame.hold.{model}")).writable and not profile.tested
+    }
+    assert experimental == {"w2449n", "w2619e"}

@@ -668,6 +668,7 @@ def test_t16_legacy_entry_without_profile_schema_is_not_pinned_to_h14(
                 "_h15_controls_schema": 2,
                 "_h15_layout_schema": 2,
                 "_h15_mapping_button_removed": 1,
+                "_generic_sensors_removed": 1,
             },
         ),
         ("dreame.hold.w9999x", "Dreame Unknown Vacuum", {}),

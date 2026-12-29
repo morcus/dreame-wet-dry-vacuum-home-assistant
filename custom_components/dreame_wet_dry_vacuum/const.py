@@ -397,6 +397,12 @@ DIAGNOSTICS_SCAN_KEYS: tuple[tuple[int, int], ...] = (
     (200, 1), (200, 3), *((88, piid) for piid in range(1, 6)),
 )
 
+# Start time and duration of the last clean. Asked outside a cleaning, a vacuum
+# seems to answer its own clock and 0, and the cloud cache then keeps that answer
+# (issue #19). Only read them from the cache; the vacuum pushes them after a clean.
+LAST_CLEAN_KEYS: frozenset[tuple[int, int]] = frozenset({(1, 47), (1, 64)})
+CLEAN_COUNT_KEY = (1, 54)
+
 CONF_REGION = "region"
 CONF_COUNTRY = "country"
 # Country every login used before country support (kept for existing entries)
@@ -1500,7 +1506,8 @@ H15_BUTTON_COMMANDS = {
     "reset_back_brush": {"name": "Reset rear brush life", "icon": "mdi:restart", "reset": (7, 1), "remaining": (7, 7), "maximum": (7, 6), "optional": True},
     "reset_filter": {"name": "Reset filter life", "icon": "mdi:restart", "reset": (19, 1), "remaining": (19, 3), "maximum": (19, 2)},
 }
-H15_WASH_STATES = {5, 26, 27, 28, 42, 49}
+# 36 is the smart re-wash, which the app also shows as self-cleaning and can stop.
+H15_WASH_STATES = {5, 26, 27, 28, 36, 42, 49}
 H15_WASH_PAUSED_STATES = {11, 30, 31, 37, 43, 50}
 H15_DRY_STATES = {6, 23, 24, 25, 32, 33, 34, 35, 12}
 H15_DOCK_IDLE_STATES = {4, 7, 15}
@@ -1559,7 +1566,11 @@ def build_h15_command_plan(
         valid_wash_modes = set(H15_SELECT_SETTINGS[(1, 8)]) | tables.extra_wash_modes
         if mode not in valid_wash_modes:
             mode = 4
+        if mode == 6 and _current(props, (3, 1)) < 25:
+            raise ValueError("Steam self-cleaning requires at least 25% battery")
         return {(1, 1): mode}
+    if tables.dry_command is not None:
+        return {(1, 2): tables.dry_command}
     if tables.family == FAMILY_T16 and props.get((1, 10)) in (None, -1, "-1"):
         # Default to standard drying (1) if a sleeping T16 has not reported 1.10 yet.
         return {(1, 2): H15_DRY_COMMAND_VALUES[1]}
@@ -1675,6 +1686,7 @@ H15_TARGETED_KEYS = tuple(dict.fromkeys((*H15_TARGETED_KEYS, (4, 83))))
 # w2449e holdPluginVoiceType=4 selects DATA_VOICE4, not the common default list.
 H15_VOICE_LANGUAGE_MAP = {2: "English", 3: "German", 4: "French", 6: "Italian", 7: "Spanish", 16: "Dutch", 17: "Portuguese"}
 # w2449n has holdPluginVoiceType=13 (DATA_VOICE13); see MODEL_VARIANTS in models.py.
+DETERGENT_RATIO_KEY = (1, 67)
 H15_VOICE_LANGUAGE_MAP_N = {2: "English", 15: "Polish", 20: "Swedish", 21: "Norwegian"}
 H15_SELECT_SETTINGS[(1, 17)] = H15_VOICE_LANGUAGE_MAP
 H15_CONTROL_KEYS.add((1, 17))
@@ -2004,6 +2016,8 @@ class SettingsTables:
     cleaning_presets: dict[int, tuple[int | None, int | None]] | None = None
     # Ask the device for a setting a few seconds after writing it.
     read_back: bool = False
+    # Value that starts drying (1.2) whatever the drying mode; None follows it.
+    dry_command: int | None = None
     # Raw (minimum, maximum, step) of the number settings.
     number_settings: dict[tuple[int, int], tuple[int, int, int]] = field(
         default_factory=lambda: H15_NUMBER_SETTINGS
@@ -2054,6 +2068,8 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
         cleaning_presets=None,
         # Settings reported as not working, and never pushed through MQTT.
         read_back=True,
+        # As in the app for this model, which never sends another value.
+        dry_command=2,
         number_settings=T16_STEAM_NUMBER_SETTINGS,
     ),
 }

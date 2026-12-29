@@ -13,9 +13,13 @@ from custom_components.dreame_wet_dry_vacuum.api import (
     DreameAPIError,
     DreameAuthError,
 )
-from custom_components.dreame_wet_dry_vacuum.const import DIAGNOSTICS_SCAN_KEYS
+from custom_components.dreame_wet_dry_vacuum.const import (
+    DIAGNOSTICS_SCAN_KEYS,
+    LAST_CLEAN_KEYS,
+)
+from custom_components.dreame_wet_dry_vacuum.diagnostics import DEVICE_SCAN_KEYS
 
-ALL = [f"{s}.{p}" for s, p in DIAGNOSTICS_SCAN_KEYS]
+ALL = [f"{s}.{p}" for s, p in DEVICE_SCAN_KEYS]
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +48,8 @@ def _coordinator(probe=None, cache=None, online=True):
         props={(2, 1): 4},
         diagnostics_scans={},
         diagnostics_answers={},
+        diagnostics_task=None,
+        _start_background=lambda coro, name: asyncio.create_task(coro),
         mqtt=None,
         api=types.SimpleNamespace(
             get_status_props=AsyncMock(return_value=cache or {}),
@@ -85,12 +91,23 @@ def test_scan_only_reads_and_leaves_the_entities_alone():
     coord.api.set_property.assert_not_awaited()
 
 
+def test_the_last_clean_is_never_asked_to_the_vacuum():
+    # Issue #19: outside a cleaning it answers its own clock, kept by the cloud.
+    coord = _coordinator(cache={"1.47": 1798460737, "1.64": 391})
+    scan = _scan(coord)
+    asked = {key for call in coord.api.probe_properties.await_args_list for key in call.args[1]}
+    assert asked == set(DIAGNOSTICS_SCAN_KEYS) - LAST_CLEAN_KEYS
+    assert scan["cache"]["props"] == {"1.47": 1798460737, "1.64": 391}
+    assert scan["device"]["status"] == "complete"
+    assert scan["device"]["no_answer"] == []
+
+
 def test_requests_are_small_and_each_property_is_asked_once():
     coord = _coordinator()
     _scan(coord)
     chunks = [call.args[1] for call in coord.api.probe_properties.await_args_list]
     assert max(map(len, chunks)) <= 10
-    assert [key for chunk in chunks for key in chunk] == list(DIAGNOSTICS_SCAN_KEYS)
+    assert [key for chunk in chunks for key in chunk] == list(DEVICE_SCAN_KEYS)
 
 
 def test_only_unanswered_properties_are_asked_again():
@@ -113,7 +130,7 @@ def test_only_unanswered_properties_are_asked_again():
 def test_a_silent_vacuum_is_reported_and_retries_are_bounded():
     coord = _coordinator(AsyncMock(return_value=(80001, {})))
     device = _scan(coord)["device"]
-    batches = -(-len(DIAGNOSTICS_SCAN_KEYS) // 10)
+    batches = -(-len(DEVICE_SCAN_KEYS) // 10)
     assert device["status"] == "partial"
     assert device["request_codes"] == {"80001": 3 * batches}
     assert device["props"] == device["refused"] == {}
@@ -140,7 +157,79 @@ def test_time_limit_keeps_what_was_read(monkeypatch):
     device = _scan(_coordinator(AsyncMock(side_effect=probe)))["device"]
     assert device["status"] == "time limit reached"
     assert len(device["props"]) == 10
-    assert len(device["no_answer"]) == len(DIAGNOSTICS_SCAN_KEYS) - 10
+    assert len(device["no_answer"]) == len(DEVICE_SCAN_KEYS) - 10
+
+
+def test_android_gets_its_download_and_the_scan_goes_on(monkeypatch):
+    # Android gives up on a download that sends nothing for 20 seconds.
+    assert diagnostics.SCAN_CACHE_TIMEOUT + diagnostics.SCAN_DEVICE_WAIT <= 17
+    monkeypatch.setattr(diagnostics, "SCAN_DEVICE_WAIT", 0.02)
+    answered = _answer({(26, 2): 1})
+    slow = asyncio.Event()
+
+    async def probe(device_id, keys):
+        if (2, 1) not in keys:
+            await slow.wait()
+        return await answered(device_id, keys)
+
+    async def two_downloads():
+        coord = _coordinator(AsyncMock(side_effect=probe))
+        first = (await diagnostics.async_scan(coord))["device"]
+        slow.set()
+        await coord.diagnostics_task
+        slow.clear()
+        return first, (await diagnostics.async_scan(coord))["device"]
+
+    first, second = asyncio.run(two_downloads())
+    assert first["status"] == second["status"] == "still running"
+    assert len(first["props"]) == 10
+    assert len(first["no_answer"]) == len(DEVICE_SCAN_KEYS) - 10
+    # Read after the first download, while nobody was waiting.
+    assert second["no_answer"] == []
+    assert second["earlier_props"]["26.2"] == 1
+
+
+def test_a_change_is_seen_for_a_value_read_after_the_first_download(monkeypatch):
+    monkeypatch.setattr(diagnostics, "SCAN_DEVICE_WAIT", 0.02)
+
+    async def two_downloads():
+        go = asyncio.Event()
+        before = _answer({(26, 2): 1})
+
+        async def probe(device_id, keys):
+            await go.wait()
+            return await before(device_id, keys)
+
+        coord = _coordinator(AsyncMock(side_effect=probe), {"2.1": 4})
+        first = await diagnostics.async_scan(coord)
+        go.set()
+        await coord.diagnostics_task
+        coord.api.probe_properties = _answer({(26, 2): 0})
+        return first, await diagnostics.async_scan(coord)
+
+    first, second = asyncio.run(two_downloads())
+    assert first["device"]["props"] == {}
+    assert second["device"]["changed_since_last_download"] == {
+        "since": first["at"], "props": {"26.2": {"from": 1, "to": 0}},
+    }
+
+
+def test_a_new_download_replaces_the_scan_still_running(monkeypatch):
+    monkeypatch.setattr(diagnostics, "SCAN_DEVICE_WAIT", 0.02)
+
+    async def silent(_device_id, _keys):
+        await asyncio.sleep(30)
+
+    async def two_downloads():
+        coord = _coordinator(AsyncMock(side_effect=silent))
+        await diagnostics.async_scan(coord)
+        first = coord.diagnostics_task
+        coord.api.probe_properties = _answer()
+        return first, await diagnostics.async_scan(coord)
+
+    first, scan = asyncio.run(two_downloads())
+    assert first.cancelled()
+    assert scan["device"]["status"] == "complete"
 
 
 def test_failed_reads_never_prevent_the_download_or_show_their_message():

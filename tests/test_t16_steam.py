@@ -462,3 +462,31 @@ def test_steam_hides_a_setting_the_vacuum_does_not_have(component):
     for platform in ("switch", "select", "number"):
         keys = {getattr(e, "_key", None) for e in _setup(component, platform, coord)}
         assert not keys & {(27, 1), (27, 2), (27, 3), (1, 87)}
+
+
+@pytest.mark.parametrize("dry_mode", [1, 3, None])
+def test_steam_starts_drying_like_the_app(dry_mode):
+    props = {(1, 28): 4, (3, 1): 50, (1, 10): dry_mode}
+    assert build_h15_command_plan("start_self_dry", props, profile_key=STEAM) == {(1, 2): 2}
+
+
+def test_other_models_still_start_drying_with_their_mode():
+    props = {(1, 28): 4, (3, 1): 50, (1, 10): 3}
+    for profile in ("h15_pro_heat", "t16_pro_heat"):
+        assert build_h15_command_plan("start_self_dry", props, profile_key=profile) == {(1, 2): 4}
+
+
+@pytest.mark.parametrize(("mode", "battery", "allowed"), [(6, 24, False), (6, 25, True), (4, 20, True), (4, 19, False)])
+def test_steam_self_cleaning_needs_more_battery(mode, battery, allowed):
+    props = {(1, 28): 4, (3, 1): battery, (1, 8): mode}
+    if allowed:
+        assert build_h15_command_plan("start_self_clean", props, profile_key=STEAM) == {(1, 1): mode}
+    else:
+        with pytest.raises(ValueError, match="battery"):
+            build_h15_command_plan("start_self_clean", props, profile_key=STEAM)
+
+
+@pytest.mark.parametrize("profile", ["h15_pro_heat", "t16_pro_heat", STEAM])
+def test_smart_rewash_can_be_stopped_like_in_the_app(profile):
+    props = {(1, 28): 36, (3, 1): 50}
+    assert build_h15_command_plan("stop_self_clean", props, profile_key=profile) == {(1, 1): 0}

@@ -129,3 +129,71 @@ def test_every_protected_setting_is_read_from_the_device(component, model):
     tables = coord.profile.settings
     read_live = set(tables.live_control_keys) or set(H15_TARGETED_KEYS)
     assert {(1, 8), (1, 75), (1, 81)} | set(tables.control_keys) <= read_live
+
+
+H15 = MODELS[0]
+
+
+def test_h15_poll_picks_up_a_setting_the_cloud_learned_after_the_first_scan(component):
+    from custom_components.dreame_wet_dry_vacuum.const import H15_TARGETED_KEYS
+
+    coord = _coordinator(component, H15, {"3.1": 100, "26.3": 3, "1.76": 0, "1.54": 22})
+    added = []
+    coord.new_prop_callback = added.append
+    _poll(coord, "3.1")
+    asked = [key for call in coord.api.get_status_props.await_args_list for key in call.args[1]]
+    assert len(asked) == len(set(asked))
+    # Every known property but the lifting arm, whose switches write it back.
+    assert set(asked) == {f"{s}.{p}" for s, p in H15_TARGETED_KEYS if (s, p) != (24, 1)}
+    assert coord.props[(26, 3)] == 3
+    assert coord.props[(1, 76)] == 0
+    assert (1, 54) in added[0]
+
+
+def test_h15_poll_still_never_replaces_a_reported_setting(component):
+    coord = _coordinator(component, H15, {"1.17": 2})
+    asyncio.run(coord.async_set_h15_setting((1, 17), 4))
+    _poll(coord, "3.1")
+    assert coord.props[(1, 17)] == 4
+
+
+@pytest.mark.parametrize("model", MODELS[1:])
+def test_t16_poll_also_asks_for_its_own_settings(component, model):
+    coord = _coordinator(component, model, {"3.1": 100, "16.7": 3, "1.14": 60})
+    coord.props[(1, 14)] = 30
+    coord._trusted_keys.add((1, 14))
+    _poll(coord, "3.1", "80.1")
+    asked = [key for call in coord.api.get_status_props.await_args_list for key in call.args[1]]
+    settings = {f"{s}.{p}" for s, p in coord.profile.settings.live_control_keys}
+    assert len(asked) == len(set(asked))
+    assert set(asked) == {"3.1", "80.1"} | settings
+    assert coord.props[(16, 7)] == 3
+    # A setting the vacuum reported is not replaced by the cache.
+    assert coord.props[(1, 14)] == 30
+
+
+@pytest.mark.parametrize(
+    ("discovered", "state", "attempts"), [(True, 15, 3), (True, 7, 1), (False, 15, 1)]
+)
+def test_h15_settings_are_read_first_with_retries_while_awake(component, discovered, state, attempts):
+    from custom_components.dreame_wet_dry_vacuum.const import (
+        H15_TARGETED_KEYS,
+        LAST_CLEAN_KEYS,
+    )
+
+    coord = _coordinator(component, H15)
+    coord.props[(1, 28)] = state
+    coord._h15_discovery_done = discovered
+    coord.api.read_properties = AsyncMock(return_value={(1, 17): 4})
+    coord.api.get_properties.return_value = [{"siid": 3, "piid": 1, "code": 0, "value": 90}]
+    live = asyncio.run(coord._get_h15_targeted_live_props())
+    assert live == {"1.17": 4, "3.1": 90}
+    call = coord.api.read_properties.await_args
+    settings = call.args[1]
+    assert call.kwargs == {"chunk_size": 8, "attempts": attempts}
+    assert set(settings) == coord.profile.settings.control_keys
+    others = [
+        (row["siid"], row["piid"])
+        for c in coord.api.get_properties.await_args_list for row in c.args[1]
+    ]
+    assert sorted([*settings, *others]) == sorted(set(H15_TARGETED_KEYS) - LAST_CLEAN_KEYS)

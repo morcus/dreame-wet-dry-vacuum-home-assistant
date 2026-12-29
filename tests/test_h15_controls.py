@@ -97,14 +97,16 @@ def test_upgrade_only_disables_superseded_h15_setting_sensors(component, monkeyp
     else:
         api.get_device_record.assert_not_awaited()
     assert changed == expected
-    assert removed == ["vacuum.test_device"]
+    # The status sensor of another profile only goes from the Pro Heat models.
+    cleaned = ["vacuum.test_device"] + (["sensor.h14_status"] if expected else [])
+    assert removed == cleaned
     assert any(entity.entity_id == "vacuum.other_device" for entity in entries)
     assert entry.data["_vacuum_entity_removed"] == 1
     if expected:
         # A user's later decision to re-enable a diagnostic is respected.
         assert asyncio.run(module.async_setup_entry(hass, entry))
         assert changed == expected
-        assert removed == ["vacuum.test_device"]
+        assert removed == cleaned
 
 
 def make_coordinator(component, model="dreame.hold.w2449e"):
@@ -1362,3 +1364,19 @@ def test_h15_has_one_clean_water_alert_for_the_warning_and_the_fault(component, 
     ]:
         coordinator.data["4.1"], coordinator.data["4.2"] = warn, error
         assert alert.is_on is expected, (warn, error)
+
+
+@pytest.mark.parametrize(("model", "has_ratio"), [("dreame.hold.w2449e", True), ("dreame.hold.w2449g", True), ("dreame.hold.w2449n", False)])
+def test_cleaning_solution_ratio_only_exists_where_the_vacuum_has_it(component, model, has_ratio):
+    coordinator = make_coordinator(component, model)
+    entities = []
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    asyncio.run(component["select"].async_setup_entry(None, entry, entities.extend))
+    assert ("test-device_h15_setting_1_67" in {e._attr_unique_id for e in entities}) is has_ratio
+    if has_ratio:
+        asyncio.run(coordinator.async_set_h15_setting((1, 67), 3))
+        assert coordinator.api.set_h15_properties.call_args.args[1] == {(1, 67): 3}
+    else:
+        with pytest.raises(ValueError):
+            asyncio.run(coordinator.async_set_h15_setting((1, 67), 3))
+        coordinator.api.set_h15_properties.assert_not_called()
