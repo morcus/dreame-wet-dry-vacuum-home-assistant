@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "预约洗烘 — 周六"
+      },
+      "balance_boost": {
+        "name": "辅助直立"
+      },
+      "ambient_light": {
+        "name": "氛围灯"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "语音音量（0：静音，1：低，2：高）"
+      },
+      "ambient_light_brightness": {
+        "name": "氛围灯亮度"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "西班牙语",
           "dutch": "荷兰语",
           "portuguese": "葡萄牙语"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "氛围灯灯效",
+        "state": {
+          "vibrant": "悦动",
+          "elegant": "优雅",
+          "tranquil": "静谧"
         }
       }
     },

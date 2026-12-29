@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DreameWetDryConfigEntry
-from .const import H15_NUMBER_SETTINGS, KNOWN_NUMBER_PROPS
+from .const import KNOWN_NUMBER_PROPS
 from .entity import DreameH15Setting, DreameWetDryEntity
 
 
@@ -25,7 +25,7 @@ async def async_setup_entry(
     if coordinator.is_pro_heat:
         async_add_entities(
             DreameH15Number(coordinator, key)
-            for key in H15_NUMBER_SETTINGS
+            for key in coordinator.profile.settings.number_settings
             if not (
                 coordinator.is_t16
                 and (key == (1, 76) or coordinator.props.get(key) in (-1, "-1"))
@@ -74,26 +74,27 @@ class DreameWetDryNumber(DreameWetDryEntity, NumberEntity):
 
 
 class DreameH15Number(DreameH15Setting, NumberEntity):
-    """Three-position voice volume or schedule time in minutes."""
+    """Voice volume (three positions), schedule time or ambient light brightness."""
 
     _attr_mode = NumberMode.SLIDER
 
     def __init__(self, coordinator, key) -> None:
         super().__init__(coordinator, key)
-        minimum, maximum, step = H15_NUMBER_SETTINGS[key]
+        self._limits = coordinator.profile.settings.number_settings[key]
+        minimum, maximum, step = self._limits
         if key == (1, 14):
             self.__dict__.pop("_attr_name", None)
             self._attr_translation_key = "h15_volume"
-        self._scale = 60 if key == (1, 76) else 30
+        self._scale = {(1, 76): 60, (1, 14): 30}.get(key, 1)
         self._attr_native_min_value = minimum / self._scale
         self._attr_native_max_value = maximum / self._scale
         self._attr_native_step = step / self._scale
-        self._attr_native_unit_of_measurement = "min" if key == (1, 76) else None
+        self._attr_native_unit_of_measurement = {(1, 76): "min", (27, 3): "%"}.get(key)
 
     @property
     def native_value(self) -> float | None:
         value = self._raw
-        minimum, maximum, step = H15_NUMBER_SETTINGS[self._key]
+        minimum, maximum, step = self._limits
         valid = (
             value is not None
             and minimum <= value <= maximum

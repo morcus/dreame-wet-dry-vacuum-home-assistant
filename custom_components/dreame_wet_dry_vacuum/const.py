@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 DOMAIN = "dreame_wet_dry_vacuum"
@@ -1301,8 +1301,8 @@ def build_h15_write_plan(
     elif key in switch_settings:
         if value not in switch_settings[key]:
             raise ValueError("Unsupported H15 switch value")
-    elif key in H15_NUMBER_SETTINGS:
-        minimum, maximum, step = H15_NUMBER_SETTINGS[key]
+    elif key in tables.number_settings:
+        minimum, maximum, step = tables.number_settings[key]
         if not minimum <= value <= maximum or (value - minimum) % step:
             raise ValueError("H15 number is outside its supported range")
     else:
@@ -1326,6 +1326,10 @@ def build_h15_write_plan(
         if current > 31:
             raise ValueError("Unknown lifting arm encoding")
         return {key: value | (current & 2)}
+
+    if key in {(27, 2), (27, 3)} and _reported(props, (27, 1)) == 1:
+        # The app refuses both while the ambient light is off.
+        raise ValueError("Turn on the ambient light first")
 
     if key in {(1, 8), (1, 81), (1, 75), (1, 10), (1, 82), (1, 83)}:
         # Main-page PopWashDry writes six fields together. Advanced scheduling
@@ -1702,6 +1706,10 @@ T16_SETTING_TRANSLATION_KEYS: dict[tuple[int, int], str] = {
     (1, 4): "auto_mix_detergent",
     (16, 6): "custom_switch",
     (1, 3): "light_control",
+    (1, 87): "balance_boost",
+    (27, 1): "ambient_light",
+    (27, 2): "ambient_light_effect",
+    (27, 3): "ambient_light_brightness",
     (1, 8): "t16_self_clean_mode",
     (23, 1): "power_wheel",
     (16, 7): "t16_cleaning_mode",
@@ -1741,6 +1749,8 @@ T16_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
 # Smart / Steam self-cleaning choice, wheel traction and the brush head light.
 # Values compared with the app on a real device (issue #17): 1.8 = 4 / 6,
 # 16.7 = 3 / 4 / 8, 23.1 = 0 / 1, 1.3 = 1 while the light is on.
+# Balance boost (1.87) and the ambient light (27.1 - 27.3) come from the app's
+# own code for this model; they are not checked on a device yet.
 T16_STEAM_SELECT_SETTINGS: dict[tuple[int, int], dict[int, str]] = {
     **T16_SELECT_SETTINGS,
     (16, 7): {
@@ -1751,17 +1761,38 @@ T16_STEAM_SELECT_SETTINGS: dict[tuple[int, int], dict[int, str]] = {
     },
     (1, 8): {4: "Smart", 6: "Steam"},
     (23, 1): H15_SELECT_SETTINGS[(23, 1)],
+    (27, 2): {0: "Vibrant", 1: "Elegant", 2: "Tranquil"},
 }
 T16_STEAM_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
     **T16_SELECT_OPTIONS,
     (16, 7): {1: "eco", 3: "turbo", 8: "wood_floor", 4: "personalized"},
     (1, 8): {4: "smart", 6: "steam"},
     (23, 1): {1: "light", 0: "balanced", 2: "strong"},
+    (27, 2): {0: "vibrant", 1: "elegant", 2: "tranquil"},
 }
 T16_STEAM_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
     **T16_SWITCH_SETTINGS,
     (1, 3): (1, 0),
+    (1, 87): (1, 0),
+    # Inverted: 0 = on.
+    (27, 1): (0, 1),
 }
+T16_STEAM_NUMBER_SETTINGS: dict[tuple[int, int], tuple[int, int, int]] = {
+    **H15_NUMBER_SETTINGS,
+    (27, 3): (0, 100, 1),
+}
+for _key, _name, _icon in (
+    ((1, 87), "Balance boost", "mdi:human-cane"),
+    ((27, 1), "Ambient light", "mdi:led-strip-variant"),
+    ((27, 2), "Ambient light effect", "mdi:palette"),
+    ((27, 3), "Ambient light brightness", "mdi:brightness-6"),
+):
+    H15_PROPERTY_META[_key] = {
+        "name": _name,
+        "icon": _icon,
+        "confidence": "plugin",
+        "note": "T16 Pro Steam (w2619e) only.",
+    }
 T16_BUTTON_TRANSLATION_KEYS: dict[str, str] = {
     "resume_self_clean": "t16_resume_self_clean",
     "reset_front_brush": "t16_reset_front_brush",
@@ -1930,6 +1961,12 @@ class SettingsTables:
     # (suction, water) written with a cleaning mode (16.7) by the T16 family;
     # None keeps the current value. No table: only the mode itself is written.
     cleaning_presets: dict[int, tuple[int | None, int | None]] | None = None
+    # Ask the device for a setting a few seconds after writing it.
+    read_back: bool = False
+    # Raw (minimum, maximum, step) of the number settings.
+    number_settings: dict[tuple[int, int], tuple[int, int, int]] = field(
+        default_factory=lambda: H15_NUMBER_SETTINGS
+    )
 
 
 # Keyed by profile key (see models.py).
@@ -1959,17 +1996,23 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
         family=FAMILY_T16,
         name="T16 Pro Steam",
         select_settings=T16_STEAM_SELECT_SETTINGS,
-        primary_select_keys=T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1)},
+        primary_select_keys=T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1), (27, 2)},
         switch_settings=T16_STEAM_SWITCH_SETTINGS,
         control_keys=(
             set(T16_STEAM_SELECT_SETTINGS)
             | set(T16_STEAM_SWITCH_SETTINGS)
-            | set(H15_NUMBER_SETTINGS)
+            | set(T16_STEAM_NUMBER_SETTINGS)
         ),
         select_options=T16_STEAM_SELECT_OPTIONS,
-        live_control_keys=(*T16_LIVE_CONTROL_KEYS, (1, 3), (23, 1)),
+        live_control_keys=(
+            *T16_LIVE_CONTROL_KEYS,
+            (1, 3), (1, 87), (23, 1), (27, 1), (27, 2), (27, 3),
+        ),
         extra_wash_modes=frozenset({4, 6}),
         # The app left suction and water unchanged when switching modes.
         cleaning_presets=None,
+        # Settings reported as not working, and never pushed through MQTT.
+        read_back=True,
+        number_settings=T16_STEAM_NUMBER_SETTINGS,
     ),
 }

@@ -152,6 +152,8 @@ class DreameAPI:
         self._login_lock = asyncio.Lock()
         # Overridden from the device bindDomain once known (see set_bind_domain).
         self._iot_prefix: str = DREAME_IOT_PREFIX
+        # Result codes of the last set_h15_properties answer (diagnostics).
+        self.last_set_answer: dict[str, Any] | None = None
 
     @property
     def iot_prefix(self) -> str:
@@ -706,6 +708,40 @@ class DreameAPI:
             normalized.append(item)
         return normalized
 
+    @staticmethod
+    def _answer_codes(result: Any) -> dict[str, Any]:
+        """Return only the result codes of a set_properties answer."""
+
+        def code(raw: Any) -> int | str | None:
+            parsed = _parse_prop_value(raw)
+            return parsed if parsed is None or type(parsed) is int else "invalid"
+
+        if not isinstance(result, dict):
+            return {"code": "invalid"}
+        answer: dict[str, Any] = {"code": code(result.get("code"))}
+        data = result.get("data")
+        if not isinstance(data, dict):
+            answer["data"] = type(data).__name__
+            return answer
+        answer["data_code"] = code(data.get("code"))
+        rows = data.get("result")
+        if not isinstance(rows, list):
+            answer["rows"] = type(rows).__name__
+            return answer
+        answer["rows"] = [
+            {
+                "siid": code(row.get("siid")),
+                "piid": code(row.get("piid")),
+                "code": code(row.get("code")),
+                # The app's marker for a setting the vacuum does not have.
+                "unsupported": _parse_prop_value(row.get("value")) == -1,
+            }
+            if isinstance(row, dict)
+            else "invalid"
+            for row in rows
+        ]
+        return answer
+
     async def set_property(
         self, device_id: str, siid: int, piid: int, value: Any
     ) -> bool:
@@ -784,6 +820,7 @@ class DreameAPI:
                 },
             },
         )
+        self.last_set_answer = self._answer_codes(result)
         top_code = _parse_prop_value(result.get("code"))
         data = result.get("data")
         if not isinstance(data, dict):

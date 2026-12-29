@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "Wash and dry schedule — Saturday"
+      },
+      "balance_boost": {
+        "name": "Balance boost"
+      },
+      "ambient_light": {
+        "name": "Ambient light"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "Voice volume (0: Silent, 1: Low, 2: High)"
+      },
+      "ambient_light_brightness": {
+        "name": "Ambient light brightness"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "Spanish",
           "dutch": "Dutch",
           "portuguese": "Portuguese"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "Ambient light effect",
+        "state": {
+          "vibrant": "Vibrant",
+          "elegant": "Elegant",
+          "tranquil": "Tranquil"
         }
       }
     },

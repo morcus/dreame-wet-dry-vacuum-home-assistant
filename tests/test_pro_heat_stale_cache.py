@@ -107,3 +107,25 @@ def test_only_reported_settings_are_saved(component):
     _poll(coord, "1.67")
     assert coord.props[DETERGENT] == 2
     assert saved["data"]() == {"values": {"1.10": 3}}
+
+
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("online", [True, False])
+def test_poll_reads_the_settings_from_the_device_without_mqtt(component, model, online):
+    coord = _coordinator(component, model, {"3.1": 50})
+    scheduled = []
+    coord._start_background = lambda coro, name: scheduled.append(name) or coro.close()
+    coord.snapshot = {"online": online}
+    _poll(coord, "3.1")
+    assert scheduled == (["dreame_h15_awake_refresh"] if online else [])
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_every_protected_setting_is_read_from_the_device(component, model):
+    """A setting the cache cannot update must have another way to arrive."""
+    from custom_components.dreame_wet_dry_vacuum.const import H15_TARGETED_KEYS
+
+    coord = _coordinator(component, model)
+    tables = coord.profile.settings
+    read_live = set(tables.live_control_keys) or set(H15_TARGETED_KEYS)
+    assert {(1, 8), (1, 75), (1, 81)} | set(tables.control_keys) <= read_live

@@ -29,6 +29,7 @@ def test_h15_alt_model_id_uses_the_h15_profile() -> None:
     # Issue #18.
     assert is_h15_pro_heat("dreame.hold.w2449n")
     assert not is_h15_pro_heat("dreame.hold.w2449")
+    assert not is_h15_pro_heat("dreame.hold.w2449x")
 
 
 def test_h15_core_app_enum_mappings() -> None:

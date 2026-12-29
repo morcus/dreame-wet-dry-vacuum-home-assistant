@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "Zeitplan Waschen und Trocknen – Samstag"
+      },
+      "balance_boost": {
+        "name": "Stabilitätsausgleich"
+      },
+      "ambient_light": {
+        "name": "Umgebungslicht"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "Lautstärke der Sprachansage (0: stumm, 1: leise, 2: laut)"
+      },
+      "ambient_light_brightness": {
+        "name": "Helligkeit des Umgebungslichts"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "Spanisch",
           "dutch": "Niederländisch",
           "portuguese": "Portugiesisch"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "Umgebungslicht-Effekt",
+        "state": {
+          "vibrant": "Kräftig",
+          "elegant": "Elegant",
+          "tranquil": "Ruhig"
         }
       }
     },

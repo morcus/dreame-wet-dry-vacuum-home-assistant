@@ -117,6 +117,26 @@ def _mqtt_history(mqtt: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _write_history(coordinator: Any) -> list[dict[str, Any]]:
+    """Return the latest H15 / T16 writes, oldest first, with the answers."""
+    writes = []
+    for record in list(getattr(coordinator, "write_history", None) or ()):
+        item = {
+            "at": record["at"].isoformat(timespec="milliseconds"),
+            "props": _props(record["props"]),
+            "confirmed": record["confirmed"],
+            "answer": redact(record["answer"]),
+        }
+        # What the vacuum itself answered a few seconds later.
+        for key in ("read_back", "read_back_codes"):
+            if key in record:
+                item[key] = _props(record[key])
+        if "read_back_error" in record:
+            item["read_back_error"] = record["read_back_error"]
+        writes.append(item)
+    return writes
+
+
 # The broker shared by the accounts of a region. Any other host is not shown.
 _APP_BROKER_RE = re.compile(r"^app\.mt\.[a-z]{2,3}\.iot\.[a-z]+\.[a-z]+$")
 
@@ -179,6 +199,7 @@ def build_diagnostics(
         # and in which order, while settings were changed in the app.
         "mqtt_history": _mqtt_history(mqtt),
         "mqtt": _mqtt_stats(mqtt, coordinator),
+        "write_history": _write_history(coordinator),
         "snapshot": redact(dict(coordinator.snapshot)),
         "device": redact(dict(coordinator.device_info_raw)),
     }

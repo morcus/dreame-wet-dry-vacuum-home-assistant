@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "세척 및 건조 예약 — 토요일"
+      },
+      "balance_boost": {
+        "name": "직립 보조"
+      },
+      "ambient_light": {
+        "name": "무드등"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "음성 음량 (0: 무음, 1: 낮음, 2: 높음)"
+      },
+      "ambient_light_brightness": {
+        "name": "무드등 밝기"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "스페인어",
           "dutch": "네덜란드어",
           "portuguese": "포르투갈어"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "무드등 효과",
+        "state": {
+          "vibrant": "경쾌",
+          "elegant": "우아",
+          "tranquil": "고요"
         }
       }
     },

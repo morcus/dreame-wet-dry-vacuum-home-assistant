@@ -871,3 +871,45 @@ def test_get_device_record_updates_bind_domain_prefix():
     api_direct = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
     assert run(api_direct.get_device_record("saved", [])) == record
     assert api_direct.iot_prefix == "20001"
+
+
+@pytest.mark.parametrize(
+    ("body", "ok", "answer"),
+    [
+        (
+            {"code": 0, "data": {"code": 0, "did": "secret-did", "result": [
+                {"did": "secret-did", "siid": 1, "piid": 3, "code": 0, "value": "secret"},
+            ]}},
+            True,
+            {"code": 0, "data_code": 0, "rows": [
+                {"siid": 1, "piid": 3, "code": 0, "unsupported": False},
+            ]},
+        ),
+        (
+            {"code": 0, "data": {"code": 0, "result": [{"siid": 1, "piid": 3, "code": 0, "value": -1}]}},
+            False,
+            {"code": 0, "data_code": 0, "rows": [
+                {"siid": 1, "piid": 3, "code": 0, "unsupported": True},
+            ]},
+        ),
+        (
+            {"code": 80001, "msg": "secret-did timed out", "data": None},
+            True,
+            {"code": 80001, "data": "NoneType"},
+        ),
+        (
+            {"code": "secret", "data": {"result": ["secret"]}},
+            False,
+            {"code": "invalid", "data_code": None, "rows": ["invalid"]},
+        ),
+    ],
+)
+def test_h15_write_keeps_only_the_result_codes(body, ok, answer):
+    session = FakeSession(lambda url, kw: FakeResponse(
+        200, TOKEN_OK if "oauth/token" in url else body
+    ))
+    api = DreameAPI("u", "p", country="IL", session=session)
+    assert api.last_set_answer is None
+    assert run(api.set_h15_properties("secret-did", {(1, 3): 1})) is ok
+    assert api.last_set_answer == answer
+    assert "secret" not in str(api.last_set_answer)

@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "धुलाई और सुखाने का शेड्यूल — शनिवार"
+      },
+      "balance_boost": {
+        "name": "बैलेंस बूस्ट"
+      },
+      "ambient_light": {
+        "name": "परिवेश प्रकाश"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "आवाज़ की मात्रा (0: मौन, 1: धीमी, 2: तेज़)"
+      },
+      "ambient_light_brightness": {
+        "name": "परिवेश प्रकाश की चमक"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "स्पेनिश",
           "dutch": "डच",
           "portuguese": "पुर्तगाली"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "परिवेश प्रकाश प्रभाव",
+        "state": {
+          "vibrant": "जीवंत",
+          "elegant": "सुरुचिपूर्ण",
+          "tranquil": "शांत"
         }
       }
     },

@@ -116,8 +116,9 @@ T16_PRO_HEAT = ModelProfile(
 )
 
 # T16 Pro Steam (dreame.hold.w2619e): mapped from diagnostics and app
-# screenshots; its controls still need a check on a real device. No MQTT message
-# was seen from this model, so its state comes from the regular polling.
+# screenshots. Suction, water level, cleaning mode, detergent and MQTT push are
+# confirmed on a real device; the self-cleaning mode, traction, lights and balance
+# boost are not.
 T16_PRO_STEAM = ModelProfile(
     key="t16_pro_steam",
     name="T16 Pro Steam",

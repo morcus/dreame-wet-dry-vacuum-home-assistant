@@ -1,6 +1,7 @@
 """Tests for the T16 Pro Steam profile (dreame.hold.w2619e, issue #17)."""
 import asyncio
 import types
+from unittest.mock import AsyncMock
 
 import pytest
 from test_t16 import _make_t16_coordinator, _run_t16_setup
@@ -37,6 +38,15 @@ def _make_steam_coordinator(component):
     coordinator.props.clear()
     coordinator.props.update(STEAM_PROPS)
     coordinator.data = coordinator._build_data()
+    coordinator._start_background = lambda coro, name: coro.close()
+    return coordinator
+
+
+def _collecting_steam_coordinator(component):
+    """Keep the read-backs, to run them without a real loop."""
+    coordinator = _make_steam_coordinator(component)
+    coordinator.background = []
+    coordinator._start_background = lambda coro, name: coordinator.background.append(coro)
     return coordinator
 
 
@@ -68,10 +78,10 @@ def test_steam_entities_are_the_t16_ones_plus_the_extra_controls(component):
     heat = _make_t16_coordinator(component)
 
     selects = {s._key: s for s in _setup(component, "select", steam)}
-    assert set(selects) == T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1)}
+    assert set(selects) == T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1), (27, 2)}
     switches = _setup(component, "switch", steam)
     keys = {s._key for s in switches if hasattr(s, "_key")}
-    assert keys == {(1, 7), (1, 9), (1, 4), (16, 6), (1, 3), (1, 77)}
+    assert keys == {(1, 7), (1, 9), (1, 4), (16, 6), (1, 3), (1, 77), (1, 87), (27, 1)}
     assert all("_attr_name" not in e.__dict__ for e in (*selects.values(), *switches))
 
     # Same IDs and platforms as the T16 Pro Heat for everything they share.
@@ -82,9 +92,13 @@ def test_steam_entities_are_the_t16_ones_plus_the_extra_controls(component):
     assert ids(steam, "select") - ids(heat, "select") == {
         prefix + "1_8",
         prefix + "23_1",
+        prefix + "27_2",
     }
-    assert ids(steam, "switch") - ids(heat, "switch") == {prefix + "1_3"}
-    for platform in ("button", "number", "binary_sensor", "update"):
+    assert ids(steam, "switch") - ids(heat, "switch") == {
+        prefix + "1_3", prefix + "1_87", prefix + "27_1",
+    }
+    assert ids(steam, "number") - ids(heat, "number") == {prefix + "27_3"}
+    for platform in ("button", "binary_sensor", "update"):
         assert ids(steam, platform) == ids(heat, platform)
 
 
@@ -101,6 +115,7 @@ def test_steam_shows_the_values_reported_in_issue_17(component):
         (1, 67): "intelligent",
         (1, 77): "off",
         (1, 17): "german",
+        (27, 2): None,
     }
     assert selects[(1, 8)].options == ["smart", "steam"]
     assert selects[(16, 7)].options == ["eco", "turbo", "wood_floor", "personalized"]
@@ -144,10 +159,11 @@ def test_steam_light_and_traction_writes(component):
 
 
 @pytest.mark.parametrize(("option", "raw"), [("smart", 4), ("steam", 6)])
-def test_steam_self_clean_mode_keeps_the_drying_mode(component, option, raw):
+def test_steam_self_clean_mode_is_written_like_the_app(component, option, raw):
     coord = _make_steam_coordinator(component)
     mode = component["select"].DreameH15Select(coord, (1, 8))
     asyncio.run(mode.async_select_option(option))
+    # The app sends the three mode / drying pairs together for this model.
     assert _written(coord) == {
         (1, 8): raw, (1, 81): raw, (1, 75): raw,
         (1, 10): 1, (1, 82): 1, (1, 83): 1,
@@ -185,7 +201,10 @@ def test_start_self_clean_uses_the_selected_mode(profile, mode, command):
 
 
 @pytest.mark.parametrize("profile", ["t16_pro_heat", "h15_pro_heat"])
-@pytest.mark.parametrize("setting", [((1, 8), 6), ((1, 3), 0)])
+@pytest.mark.parametrize(
+    "setting",
+    [((1, 8), 6), ((1, 3), 0), ((1, 87), 1), ((27, 1), 0), ((27, 2), 1), ((27, 3), 50)],
+)
 def test_steam_settings_are_refused_on_other_models(profile, setting):
     key, value = setting
     with pytest.raises(ValueError):
@@ -194,7 +213,7 @@ def test_steam_settings_are_refused_on_other_models(profile, setting):
 
 def test_steam_reads_and_keeps_its_extra_settings(component):
     tables = PRO_HEAT_TABLES[STEAM]
-    extra = {(1, 3), (23, 1)}
+    extra = {(1, 3), (1, 87), (23, 1), (27, 1), (27, 2), (27, 3)}
     assert set(tables.live_control_keys) == set(T16_LIVE_CONTROL_KEYS) | extra
     assert len(tables.live_control_keys) == len(set(tables.live_control_keys))
     coord = _make_steam_coordinator(component)
@@ -258,3 +277,188 @@ def test_steam_never_writes_values_the_vacuum_did_not_report():
     assert build_h15_write_plan((1, 10), 3, {}, profile_key=STEAM) == {
         (1, 10): 3, (1, 82): 3, (1, 83): 3,
     }
+
+
+LIGHT = (1, 3)
+
+
+def _read_back(component, monkeypatch, coord, rows):
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(component["coordinator"].asyncio, "sleep", no_sleep)
+    coord.api.get_properties = AsyncMock(return_value=rows)
+    asyncio.run(coord.background.pop(0))
+
+
+def _close(coord):
+    for coro in coord.background:
+        coro.close()
+
+
+def test_steam_reads_a_setting_back_after_writing_it(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    assert coord.props[LIGHT] == 0
+    # The vacuum did not apply it: show its real state.
+    _read_back(component, monkeypatch, coord, [{"siid": 1, "piid": 3, "code": 0, "value": 1}])
+    assert coord.api.get_properties.await_args.args[1] == [{"siid": 1, "piid": 3}]
+    assert coord.props[LIGHT] == 1
+    assert coord.data["1.3"] == 1
+
+
+@pytest.mark.parametrize("newer", ["write", "mqtt"])
+def test_read_back_never_replaces_a_newer_value(component, monkeypatch, newer):
+    coord = _collecting_steam_coordinator(component)
+    coord._schedule_h15_awake_refresh = lambda: None
+    asyncio.run(coord.async_set_h15_setting((23, 1), 2))
+    if newer == "write":
+        asyncio.run(coord.async_set_h15_setting((23, 1), 1))
+    else:
+        coord._apply_mqtt_state({(23, 1): 1})
+    _read_back(component, monkeypatch, coord, [{"siid": 23, "piid": 1, "code": 0, "value": 2}])
+    assert coord.props[(23, 1)] == 1
+    _close(coord)
+
+
+@pytest.mark.parametrize("rows", [[], None, [{"siid": 1, "piid": 3, "code": -704042011}]])
+def test_read_back_without_an_answer_keeps_the_written_value(component, monkeypatch, rows):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    _read_back(component, monkeypatch, coord, rows)
+    assert coord.props[LIGHT] == 0
+
+
+def test_read_back_failure_is_not_fatal(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    coord.api.get_properties = AsyncMock(side_effect=RuntimeError("secret text"))
+
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(component["coordinator"].asyncio, "sleep", no_sleep)
+    asyncio.run(coord.background.pop())
+    assert coord.props[LIGHT] == 0
+    write = build_diagnostics(coord, {})["write_history"][0]
+    assert write["read_back_error"] == "RuntimeError"
+    assert "secret" not in str(write)
+
+
+def test_only_the_steam_model_reads_back(component):
+    for key, tables in PRO_HEAT_TABLES.items():
+        assert tables.read_back is (key == STEAM)
+    heat = _make_t16_coordinator(component)
+    heat._start_background = None  # Would fail if called.
+    asyncio.run(heat.async_set_h15_setting((1, 7), 1))
+    assert len(heat.write_history) == 1
+
+
+def test_diagnostics_show_each_write_and_its_answers(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    answer = {"code": 0, "data_code": 0, "rows": [{"siid": 1, "piid": 3, "code": 0}]}
+
+    async def write(_did, _plan):
+        coord.api.last_set_answer = answer
+        return True
+
+    coord.api.set_h15_properties = write
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    _read_back(component, monkeypatch, coord, [{"siid": 1, "piid": 3, "code": 0, "value": 1}])
+
+    async def refuse(_did, _plan):
+        return False
+
+    coord.api.set_h15_properties = refuse
+    with pytest.raises(component["error"]):
+        asyncio.run(coord.async_set_h15_setting((23, 1), 2))
+
+    first, second = build_diagnostics(coord, {})["write_history"]
+    assert first["props"] == {"1.3": 0}
+    assert first["confirmed"] is True
+    assert first["answer"] == answer
+    assert first["read_back"] == {"1.3": 1}
+    assert first["read_back_codes"] == {}
+    # The answer of an earlier write is never shown for a later one.
+    assert second["props"] == {"23.1": 2}
+    assert second["confirmed"] is False
+    assert second["answer"] is None
+    assert "read_back" not in second
+
+
+def test_write_history_is_bounded_and_notes_failures(component):
+    coord = _collecting_steam_coordinator(component)
+    coord.api.set_h15_properties = AsyncMock(side_effect=RuntimeError("secret text"))
+    for _ in range(60):
+        with pytest.raises(RuntimeError):
+            asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    writes = build_diagnostics(coord, {})["write_history"]
+    assert len(writes) == 50
+    assert writes[-1]["answer"] == {"error": "RuntimeError"}
+    assert coord.background == []
+
+
+def _entity(component, platform, coord, key):
+    return next(
+        e for e in _setup(component, platform, coord) if getattr(e, "_key", None) == key
+    )
+
+
+def test_steam_balance_boost(component):
+    coord = _make_steam_coordinator(component)
+    switch = _entity(component, "switch", coord, (1, 87))
+    assert switch.is_on is None
+    asyncio.run(switch.async_turn_on())
+    assert _written(coord) == {(1, 87): 1}
+    assert switch.is_on is True
+    asyncio.run(switch.async_turn_off())
+    assert _written(coord) == {(1, 87): 0}
+    assert switch.is_on is False
+
+
+def test_steam_ambient_light_switch_is_inverted(component):
+    coord = _make_steam_coordinator(component)
+    switch = _entity(component, "switch", coord, (27, 1))
+    asyncio.run(switch.async_turn_on())
+    assert _written(coord) == {(27, 1): 0}
+    assert switch.is_on is True
+    asyncio.run(switch.async_turn_off())
+    assert _written(coord) == {(27, 1): 1}
+    assert switch.is_on is False
+
+
+def test_steam_ambient_light_effect_and_brightness(component):
+    coord = _make_steam_coordinator(component)
+    coord.props[(27, 1)] = 0
+    effect = _entity(component, "select", coord, (27, 2))
+    for option, raw in (("vibrant", 0), ("elegant", 1), ("tranquil", 2)):
+        asyncio.run(effect.async_select_option(option))
+        assert _written(coord) == {(27, 2): raw}
+        assert effect.current_option == option
+    brightness = _entity(component, "number", coord, (27, 3))
+    assert brightness._attr_native_min_value == 0
+    assert brightness._attr_native_max_value == 100
+    assert brightness._attr_native_step == 1
+    assert brightness._attr_native_unit_of_measurement == "%"
+    asyncio.run(brightness.async_set_native_value(35))
+    assert _written(coord) == {(27, 3): 35}
+    assert brightness.native_value == 35
+    with pytest.raises(component["error"]):
+        asyncio.run(brightness.async_set_native_value(101))
+
+    # As in the app, both are refused while the light is off.
+    coord.props[(27, 1)] = 1
+    coord.api.set_h15_properties.reset_mock()
+    with pytest.raises(component["error"], match="ambient light"):
+        asyncio.run(brightness.async_set_native_value(50))
+    with pytest.raises(component["error"], match="ambient light"):
+        asyncio.run(effect.async_select_option("elegant"))
+    coord.api.set_h15_properties.assert_not_called()
+
+
+def test_steam_hides_a_setting_the_vacuum_does_not_have(component):
+    coord = _make_steam_coordinator(component)
+    coord.props.update({(27, 1): -1, (27, 2): -1, (27, 3): -1, (1, 87): -1})
+    for platform in ("switch", "select", "number"):
+        keys = {getattr(e, "_key", None) for e in _setup(component, platform, coord)}
+        assert not keys & {(27, 1), (27, 2), (27, 3), (1, 87)}

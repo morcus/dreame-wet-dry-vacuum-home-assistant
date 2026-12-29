@@ -32,6 +32,9 @@
     "number": {
       "h15_volume": {
         "name": "עוצמת קול (0: שקט, 1: נמוך, 2: גבוה)"
+      },
+      "ambient_light_brightness": {
+        "name": "בהירות אור סביבה"
       }
     },
     "sensor": {
@@ -67,6 +70,24 @@
       },
       "consumable_filter_percent": {
         "name": "יתרת פילטר"
+      }
+    },
+    "switch": {
+      "balance_boost": {
+        "name": "שיפור איזון"
+      },
+      "ambient_light": {
+        "name": "אור סביבה"
+      }
+    },
+    "select": {
+      "ambient_light_effect": {
+        "name": "אפקט אור סביבה",
+        "state": {
+          "vibrant": "בהיר",
+          "elegant": "אלגנטי",
+          "tranquil": "רגוע"
+        }
       }
     }
   },

@@ -325,6 +325,12 @@
       },
       "t16_schedule_day_6": {
         "name": "Programmation lavage et séchage — Samedi"
+      },
+      "balance_boost": {
+        "name": "Équilibre renforcé"
+      },
+      "ambient_light": {
+        "name": "Éclairage ambiant"
       }
     },
     "number": {
@@ -339,6 +345,9 @@
       },
       "h15_volume": {
         "name": "Volume vocal (0 : silencieux, 1 : faible, 2 : élevé)"
+      },
+      "ambient_light_brightness": {
+        "name": "Luminosité de l'éclairage ambiant"
       }
     },
     "select": {
@@ -433,6 +442,14 @@
           "spanish": "Espagnol",
           "dutch": "Néerlandais",
           "portuguese": "Portugais"
+        }
+      },
+      "ambient_light_effect": {
+        "name": "Effet de l'éclairage ambiant",
+        "state": {
+          "vibrant": "Vibrant",
+          "elegant": "Élégant",
+          "tranquil": "Calme"
         }
       }
     },

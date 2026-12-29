@@ -24,6 +24,7 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     T16_SENSOR_TRANSLATION_KEYS,
     T16_SETTING_TRANSLATION_KEYS,
     T16_STEAM_SELECT_OPTIONS,
+    T16_STEAM_SWITCH_SETTINGS,
     T16_WORK_STATE_OPTIONS,
 )
 
@@ -49,8 +50,10 @@ EXPECTED: dict[str, set[str]] = {
     | set(T16_ALERT_TRANSLATION_KEYS.values()),
     "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()}
     | {"t16_self_cleaning", "t16_drying"}
+    | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SWITCH_SETTINGS if k != (1, 77)}
     | {f"t16_schedule_day_{day}" for day in H15_SCHEDULE_DAYS},
-    "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()} | {"h15_volume"},
+    "number": {m["key"] for m in KNOWN_NUMBER_PROPS.values()}
+    | {"h15_volume", "ambient_light_brightness"},
     "select": {m["key"] for m in KNOWN_SELECT_PROPS.values()}
     | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SELECT_OPTIONS},
     "button": {m["key"] for m in KNOWN_BUTTON_PROPS.values()}
