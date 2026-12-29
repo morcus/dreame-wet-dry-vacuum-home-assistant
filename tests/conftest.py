@@ -204,6 +204,19 @@ def config_flow_module(component, monkeypatch):
                 raise ValueError(f"Invalid option: {value}")
             return value
 
+    class TextConfig:
+        def __init__(self, *, type=None, **kwargs):
+            self.type = type
+
+    class Text:
+        def __init__(self, config=None):
+            self.config = config
+
+        def __call__(self, value):
+            if not isinstance(value, str):
+                raise ValueError("Value should be a string")  # noqa: TRY004 -- voluptuous reports ValueError
+            return value
+
     entries = sys.modules["homeassistant.config_entries"]
     monkeypatch.setattr(entries, "ConfigFlow", Flow, raising=False)
     monkeypatch.setattr(entries, "OptionsFlow", Flow, raising=False)
@@ -214,6 +227,11 @@ def config_flow_module(component, monkeypatch):
     selectors.SelectSelectorConfig = SelectConfig
     selectors.SelectSelectorMode = types.SimpleNamespace(
         DROPDOWN="dropdown", LIST="list"
+    )
+    selectors.TextSelector = Text
+    selectors.TextSelectorConfig = TextConfig
+    selectors.TextSelectorType = types.SimpleNamespace(
+        PASSWORD="password", TEXT="text"
     )
     monkeypatch.setitem(sys.modules, selectors.__name__, selectors)
     client = types.ModuleType("homeassistant.helpers.aiohttp_client")
