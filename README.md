@@ -42,7 +42,7 @@ These are stick vacuums, not robots, so there is **no `vacuum` entity**. The vac
 - **Consumables** — roller brush(es) and filter, with the time left.
 - **Alerts** — clean water tank empty, dirty water tank full or missing, detergent empty, self-cleaning recommended, and more.
 - **Settings** — the settings of the Dreamehome app: cleaning, self-cleaning, drying, voice and schedule.
-- **Actions** — start self-cleaning or drying.
+- **Actions** — start self-cleaning or drying and, depending on the model, stop or resume them and reset the life of a replaced part.
 
 Some raw or duplicate values are created as **diagnostic** entities, disabled by default. You can enable them from the entity list.
 
@@ -69,26 +69,15 @@ On the H14 Dual, the tank alerts have not been confirmed on a real device yet.
 
 Controls are named as in the Dreamehome app.
 
-- **Mopping:** cleaning mode, suction, water level, hot water mode, GlideWheel traction, roller brush moisture sensitivity, cleaning solution ratio (not on `w2449n`).
-- **Washing and drying:** self-cleaning and drying modes, return to automatic wash & dry, auto roller brush drying, smart drying, smart moisture protection, the wash & dry schedule (time, repeat and days).
-- **Device:** voice volume, voice language pack, firmware version (read-only update entity).
-- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning.
-- **Maintenance:** roller brush, rear brush and filter remaining, with reset buttons; dirty water tank status; warnings and errors, with an alert binary sensor for each common one.
+- **Status:** work state, battery, online, charging, self-cleaning and drying progress and duration.
+- **Mopping:** custom cleaning, cleaning mode, suction, water level, hot water mode, GlideWheel traction, roller brush moisture sensitivity, cleaning solution ratio (not on `w2449n`).
+- **Washing and drying:** self-cleaning and drying modes, return to automatic wash & dry, auto roller brush drying, timed drying after cleaning, smart drying, smart moisture protection, the wash & dry schedule (time, repeat and days).
+- **Device:** lifting arm modes (Smart, Hot Water, Suction, Custom), voice volume, voice language pack, firmware version (read-only update entity).
+- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning, clean count.
+- **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; rear brush, if the vacuum reports it (its reset button is disabled by default); dirty water tank status; warnings and errors, with an alert binary sensor for each common one.
 - **Buttons:** start, resume and stop self-cleaning; start and stop drying; move forward or backward briefly.
 
 The last known app settings are cached, so they survive Home Assistant restarts until the vacuum reports them again.
-
-</details>
-
-<details>
-<summary><strong>H15 Mix</strong></summary>
-
-- **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
-- **Consumables** show hours left for the front roller brush and filter. Work mode and the raw minutes remaining are disabled by default.
-- **Binary sensors** show online, charging and dirty water tank full.
-- **Start self-cleaning** is available when the vacuum is online, charging or fully charged on its station, and the reported tank status is clear.
-
-Before starting, fill the clean water tank and empty and refit the dirty water tank. The vacuum may only report a full tank after the cycle starts. The button waits for sustained self-cleaning activity and reports a pause or full tank. After emptying the tank, it can take a few minutes for the alert to clear. See the [H15 Mix manual](https://global.dreametech.com/pages/h15-mix-user-manual-1).
 
 </details>
 
@@ -107,15 +96,28 @@ Before starting, fill the clean water tank and empty and refit the dirty water t
 </details>
 
 <details>
+<summary><strong>H15 Mix</strong></summary>
+
+- **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
+- **Consumables** show hours left for the front roller brush and filter. Work mode and the raw minutes remaining are disabled by default.
+- **Binary sensors** show online, charging and dirty water tank full.
+- **Start self-cleaning** is available when the vacuum is online, charging or fully charged on its station, and the reported tank status is clear.
+
+Before starting, fill the clean water tank and empty and refit the dirty water tank. The vacuum may only report a full tank after the cycle starts. The button waits for sustained self-cleaning activity and reports a pause or full tank. After emptying the tank, it can take a few minutes for the alert to clear. See the [H15 Mix manual](https://global.dreametech.com/pages/h15-mix-user-manual-1).
+
+</details>
+
+<details>
 <summary><strong>T16 Pro Heat</strong></summary>
 
 Controls are named as in the Dreamehome app.
 
+- **Status:** work state, battery, online, charging, self-cleaning and drying progress, duration of the last self-cleaning and drying.
 - **Mopping & detergent:** custom cleaning enabled, cleaning mode (Eco Mode, Wood Floor Care Mode, Personalized Mode), suction (Gentle, Standard, Strong), water level (Standard, High), auto detergent mixing, cleaning solution ratio (Intelligent, High, Normal, Gentle).
 - **Washing and drying:** self-cleaning and drying switches (start/stop, including stopping a paused cycle), resume self-cleaning button, drying mode (High-Speed / Super-Speed), return to automatic wash & dry, auto roller brush drying, the wash & dry schedule (`HH:MM` time picker, repeat and weekday switches).
 - **Device:** voice volume, voice language pack, firmware version (read-only update entity).
-- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning.
-- **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; dirty water tank status; warnings and errors, with a single deduplicated alert binary sensor for each common one.
+- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning, total runtime, total clean count, history start.
+- **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; dirty water tank status; warnings and errors, with an alert binary sensor for each common one.
 
 The last known app settings are cached across Home Assistant restarts until the vacuum reports them again.
 
@@ -144,7 +146,7 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 - The integration signs in to the **Dreame cloud** with your Dreame account, like the Dreamehome app.
 - Live changes arrive through the cloud **MQTT push** feed. A web poll every 5 minutes acts as a safety net.
-- The Dreame cloud does not keep the vacuum's settings, so they are **read directly from the vacuum** at start-up and every 5 minutes. A change made in the Dreamehome app shows up in Home Assistant within 5 minutes. While the vacuum sleeps it may not answer; its settings then update once it wakes up.
+- The Dreame cloud does not keep the vacuum's settings, so they are also **read directly from the vacuum**: every 5 minutes on the H14 and T16, every 10 minutes on the H15 Pro Heat and FoamWash. Depending on the model and the setting, a change made in the Dreamehome app shows up within seconds or at the next reading. The readings are less frequent while an H15 or T16 sleeps, and a sleeping vacuum may not answer: its settings then update once it wakes up.
 
 ---
 
@@ -195,6 +197,7 @@ Installations made before version 0.5.0 were pinned to the **H14 Pro** profile, 
 - **Invalid email or password** — check that you can sign in to the Dreamehome app with the same account, and that the server (region) is right.
 - **Cannot connect to Dreame cloud** — Home Assistant cannot reach the Dreame cloud: check its internet access and the selected server.
 - **No devices found** — the vacuum is not added to this Dreame account.
+- **Home Assistant asks you to sign in again** — Dreame no longer accepts the saved password, for instance because you changed it: enter the new one.
 
 ### Diagnostics
 
@@ -223,7 +226,7 @@ logger:
 
 ## Contributing
 
-Issues and pull requests are welcome, including translation fixes from native speakers.
+Issues and pull requests are welcome, including translation fixes from native speakers. The project's conventions are in [CLAUDE.md](CLAUDE.md).
 
 To run the checks locally (Python 3.12 or newer):
 
