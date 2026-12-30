@@ -100,6 +100,110 @@ class TestHelpers:
         assert _compute_rlc("eu", "il") == _compute_rlc("eu", "IL")
 
 
+class TestErrorsHideTheReply:
+    """Errors reach the log, which users attach to public issues."""
+
+    REPLY = {  # noqa: RUF012 -- read-only test data
+        "code": 10007, "msg": "secret-msg", "uid": "secret-uid",
+        "email": "secret@example.invalid", "refresh_token": "secret-token",
+        "did": "secret-did",
+    }
+
+    def _error(self, handler, call) -> DreameAPIError:
+        api = DreameAPI("u", "p", country="DE", session=FakeSession(handler))
+        with pytest.raises(DreameAPIError) as caught:
+            run(call(api))
+        assert "secret" not in str(caught.value)
+        return caught.value
+
+    @pytest.mark.parametrize(
+        ("status", "is_auth_error"),
+        [(200, True), (400, True), (401, True), (403, True), (429, False), (500, False)],
+    )
+    def test_login(self, status, is_auth_error):
+        err = self._error(
+            lambda url, kw: FakeResponse(status, self.REPLY), lambda api: api.login()
+        )
+        assert isinstance(err, DreameAuthError) is is_auth_error
+        # The codes are kept: they are what helps to find the cause.
+        assert f"({status}, cloud code 10007)" in str(err)
+
+    def test_request(self):
+        def handler(url, kw):
+            if "oauth/token" in url:
+                return FakeResponse(200, TOKEN_OK)
+            return FakeResponse(500, self.REPLY)
+
+        err = self._error(handler, lambda api: api.get_devices())
+        assert str(err) == "Request failed (500, cloud code 10007)"
+
+    @pytest.mark.parametrize(
+        "body",
+        ["secret", ["secret"], None, {"code": "secret"}, {"code": True}, {"msg": "secret"}],
+    )
+    def test_reply_without_a_numeric_code(self, body):
+        err = self._error(
+            lambda url, kw: FakeResponse(502, body), lambda api: api.login()
+        )
+        assert str(err) == "Login temporarily failed (502)"
+
+    def test_code_sent_as_text(self):
+        err = self._error(
+            lambda url, kw: FakeResponse(500, {"code": "10007", "msg": "secret"}),
+            lambda api: api.login(),
+        )
+        assert str(err) == "Login temporarily failed (500, cloud code 10007)"
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda api: api.get_clean_statistics("secret-did", 64, 1, 0, 1, "UTC"),
+            lambda api: api.get_clean_sessions("secret-did", 0, 1),
+            lambda api: api.check_device_version("secret-did"),
+        ],
+    )
+    def test_h15_extras(self, call):
+        err = self._error(
+            lambda url, kw: FakeResponse(
+                200, TOKEN_OK if "oauth/token" in url else self.REPLY
+            ),
+            call,
+        )
+        assert "rejected (200, cloud code 10007)" in str(err)
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda api: api.set_property("secret-did", 1, 3, 1),
+            lambda api: api.set_h15_properties("secret-did", {(1, 3): 1}),
+        ],
+    )
+    def test_refused_write_keeps_the_message_without_ids(self, call, caplog):
+        def handler(url, kw):
+            if "oauth/token" in url:
+                return FakeResponse(200, {**TOKEN_OK, "uid": "secret-uid"})
+            return FakeResponse(200, {
+                "code": 50000, "data": None,
+                "msg": "secret-did of secret-uid (secret-mail) is busy",
+            })
+
+        api = DreameAPI("secret-mail", "p", country="DE", session=FakeSession(handler))
+        with caplog.at_level("DEBUG"):
+            assert run(call(api)) is False
+        assert "secret" not in caplog.text
+        assert "50000" in caplog.text and "is busy" in caplog.text
+
+    def test_reply_that_is_not_json(self):
+        class HtmlResponse(FakeResponse):
+            async def text(self):
+                return "<html>secret</html>"
+
+        err = self._error(
+            lambda url, kw: HtmlResponse(503, None), lambda api: api.login()
+        )
+        assert str(err) == "Login temporarily failed (503)"
+
+
 class TestLogin:
     def test_login_success_exposes_uid_and_token(self):
         seen = {}

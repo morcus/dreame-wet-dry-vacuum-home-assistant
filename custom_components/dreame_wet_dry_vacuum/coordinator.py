@@ -147,7 +147,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass,
             _LOGGER,
             config_entry=entry,
-            name=f"{DOMAIN}_{device_id}",
+            # Home Assistant logs this name with every failed update, so it
+            # holds the model, never the device ID.
+            name=f"{DOMAIN} {device_info.get('model') or 'unknown model'}",
             update_interval=None,
         )
         self.api = api

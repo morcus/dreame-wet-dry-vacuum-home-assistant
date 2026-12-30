@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 import string
 import time
 from typing import Any
@@ -105,6 +106,23 @@ def _compute_rlc(region: str = "eu", country: str = "DE") -> str:
 
 def _random_request_id() -> str:
     return "".join(random.choices(string.digits, k=8))
+
+
+def _describe_reply(status: int, body: Any) -> str:
+    """Describe a failed reply by its codes only.
+
+    Error messages end up in the Home Assistant log, which users attach to
+    public issues, and the reply can hold account or device identifiers.
+    """
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            body = None
+    code = _parse_prop_value(body.get("code")) if isinstance(body, dict) else None
+    if isinstance(code, int) and not isinstance(code, bool):
+        return f"{status}, cloud code {code}"
+    return str(status)
 
 
 class DreameAPIError(Exception):
@@ -287,13 +305,13 @@ class DreameAPI:
                 url, headers=headers, data=data, timeout=self._request_timeout
             ) as resp:
                 if resp.status != 200:
-                    text = await resp.text()
+                    reply = _describe_reply(resp.status, await resp.text())
                     # Only an explicit rejection means bad credentials. A cloud
                     # outage (5xx), rate limit (429) or anything else is
                     # temporary and must not trigger re-authentication.
                     if resp.status in (400, 401, 403):
-                        raise DreameAuthError(f"Login failed ({resp.status}): {text[:200]}")
-                    raise DreameAPIError(f"Login temporarily failed ({resp.status}): {text[:200]}")
+                        raise DreameAuthError(f"Login failed ({reply})")
+                    raise DreameAPIError(f"Login temporarily failed ({reply})")
                 result = await resp.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise DreameAPIError(f"Login request failed: {err}") from err
@@ -302,7 +320,7 @@ class DreameAPI:
             raise DreameAPIError(f"Unexpected login response type: {type(result).__name__}")
 
         if "access_token" not in result:
-            raise DreameAuthError(f"No access_token in response: {result}")
+            raise DreameAuthError(f"No access_token in login response ({_describe_reply(200, result)})")
 
         self._access_token = result["access_token"]
         self._uid = result.get("uid")
@@ -350,10 +368,8 @@ class DreameAPI:
                                 await self.login()
                         continue
                     if resp.status != 200:
-                        text = await resp.text()
-                        raise DreameAPIError(
-                            f"Request failed ({resp.status}): {text[:200]}"
-                        )
+                        reply = _describe_reply(resp.status, await resp.text())
+                        raise DreameAPIError(f"Request failed ({reply})")
                     body = await resp.json(content_type=None)
                     if not isinstance(body, dict):
                         raise DreameAPIError(
@@ -382,7 +398,7 @@ class DreameAPI:
              "beginDate": begin_ms, "endDate": end_ms},
         )
         if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
-            raise DreameAPIError(f"statistics request rejected: {str(result)[:200]}")
+            raise DreameAPIError(f"statistics request rejected ({_describe_reply(200, result)})")
         data = result.get("data")
         return data if isinstance(data, list) else []
 
@@ -396,7 +412,7 @@ class DreameAPI:
              "beginDate": begin_ms, "endDate": end_ms},
         )
         if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
-            raise DreameAPIError(f"session request rejected: {str(result)[:200]}")
+            raise DreameAPIError(f"session request rejected ({_describe_reply(200, result)})")
         data = result.get("data")
         return data if isinstance(data, list) else []
 
@@ -407,7 +423,7 @@ class DreameAPI:
             {"did": str(device_id)},
         )
         if not isinstance(result, dict) or _parse_prop_value(result.get("code")) != 0:
-            raise DreameAPIError(f"version check rejected: {str(result)[:200]}")
+            raise DreameAPIError(f"version check rejected ({_describe_reply(200, result)})")
         data = result.get("data")
         return data if isinstance(data, dict) else {}
 
@@ -764,6 +780,17 @@ class DreameAPI:
         ]
         return answer
 
+    def _loggable_message(self, result: dict[str, Any], device_id: str) -> str:
+        """Return the cloud's own message without the IDs it may repeat."""
+        message = str(result.get("msg") or "")
+        for identifier in (device_id, self.uid, self._username):
+            if identifier:
+                # Whole words only: a short ID must not cut other words.
+                message = re.sub(
+                    rf"(?<!\w){re.escape(str(identifier))}(?!\w)", "**REDACTED**", message
+                )
+        return message[:120]
+
     async def set_property(
         self, device_id: str, siid: int, piid: int, value: Any
     ) -> bool:
@@ -799,7 +826,7 @@ class DreameAPI:
                 return True
             _LOGGER.warning(
                 "Dreame rejected set_properties %s (cloud code %s: %s)",
-                prop, code, str(result.get("msg") or "")[:120],
+                prop, code, self._loggable_message(result, did),
             )
             return False
         # The cloud may answer an accepted command with "data": null
@@ -861,7 +888,7 @@ class DreameAPI:
             _LOGGER.warning(
                 "H15 set_properties was not acknowledged (code=%s, msg=%s)",
                 top_code,
-                str(result.get("msg") or "")[:120],
+                self._loggable_message(result, did),
             )
             return False
         if top_code is not None and top_code != 0:
