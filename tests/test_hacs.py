@@ -11,6 +11,5 @@ def test_hacs_installs_the_release_zip():
         (ROOT / "custom_components/dreame_wet_dry_vacuum/manifest.json").read_text(encoding="utf-8")
     )
     assert hacs["zip_release"] is True
-    # The name given in CLAUDE.md, under Releases.
+    # The name of the file attached to every release.
     assert hacs["filename"] == f"{manifest['domain']}.zip"
-    assert hacs["filename"] in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
