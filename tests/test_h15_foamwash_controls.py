@@ -13,6 +13,7 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     build_foamwash_command_plan,
     build_h15_command_plan,
     build_h15_write_plan,
+    foamwash_command_settled,
 )
 
 FOAM = "h15_foamwash"
@@ -94,8 +95,8 @@ def _sent(coord):
     return coord.api.set_h15_properties.await_args.args[1]
 
 
-def test_the_model_is_experimental_and_writable(foam):
-    assert foam.profile.writable and not foam.profile.tested
+def test_the_model_is_supported_and_writable(foam):
+    assert foam.profile.writable and foam.profile.tested
     assert not foam.is_pro_heat and not foam.is_t16
 
 
@@ -111,7 +112,7 @@ def test_entities_and_unique_ids(component, foam):
         ("time", "foam_h15_setting_1_76"),
         *(("button", f"foam_h15_command_{c}") for c in (
             "start_self_clean", "resume_self_clean", "stop_self_clean",
-            "start_self_dry", "stop_self_dry")),
+            "start_self_dry", "stop_self_dry", "reset_front_brush", "reset_filter")),
     }
 
 
@@ -267,7 +268,11 @@ def test_command_plans(command, props, plan):
     ("start_self_dry", _state(dry=None), "unknown"),
     ("start_self_dry", _state(dry=4), "Unknown drying mode"),
     ("start_self_clean", _state(state=None), "unknown"),
-    ("reset_filter", _state(), "Unknown device command"),
+    ("reset_back_brush", _state(), "Unknown device command"),
+    ("move_forward", _state(), "Unknown device command"),
+    # The life left was never reported.
+    ("reset_filter", _state(), "unknown"),
+    ("reset_front_brush", _state(), "unknown"),
 ])
 def test_refused_commands(command, props, reason):
     with pytest.raises(ValueError, match=reason):
@@ -291,7 +296,7 @@ def test_button_uses_the_state_the_vacuum_answers(component, foam):
 
 
 def test_button_starts_then_checks_the_state(component, foam, monkeypatch):
-    monkeypatch.setattr(component["coordinator"], "_STATE_CHECK_DELAY", 0)
+    monkeypatch.setattr(component["coordinator"], "_STATE_CHECK_DELAYS", (0,))
     buttons = {n: _entity(component, foam, "button", f"command_{n}") for n in ("start_self_clean", "stop_self_clean")}
     asyncio.run(buttons["start_self_clean"].async_press())
     assert _sent(foam) == {(1, 1): 3}
@@ -304,6 +309,129 @@ def test_button_starts_then_checks_the_state(component, foam, monkeypatch):
     assert _sent(foam) == {(1, 1): 0}
 
 
+def _instant_checks(component, monkeypatch, on_wait):
+    """Replace the waits of the state check; on_wait(n) runs during the nth one."""
+    waits = []
+
+    async def sleep(delay):
+        waits.append(delay)
+        on_wait(len(waits))
+
+    module = component["coordinator"]
+    monkeypatch.setattr(module, "asyncio", SimpleNamespace(**{**vars(asyncio), "sleep": sleep}))
+    return waits
+
+
+def _press_and_check(component, coord, command):
+    asyncio.run(_entity(component, coord, "button", f"command_{command}").async_press())
+    asyncio.run(coord.background.pop("dreame_foamwash_state_check"))
+
+
+def test_state_is_checked_until_a_late_start_shows(component, foam, monkeypatch):
+    def on_wait(n):
+        if n == 3:
+            foam.device_values[(2, 1)] = 34
+
+    waits = _instant_checks(component, monkeypatch, on_wait)
+    _press_and_check(component, foam, "start_self_dry")
+    # Seen by the third check; the fourth one has nothing left to do.
+    assert waits == [6, 10, 15, 30] and sum(waits) >= 60
+    assert foam.props[(2, 1)] == 34
+    assert _entity(component, foam, "button", "command_stop_self_dry").available
+
+
+def test_state_check_uses_the_cloud_when_the_vacuum_does_not_answer(component, foam, monkeypatch):
+    def on_wait(n):
+        foam.api.get_properties = AsyncMock(return_value=[])
+        foam.api.get_status_props = AsyncMock(return_value={"2.1": 34, "4.2": 0})
+
+    waits = _instant_checks(component, monkeypatch, on_wait)
+    _press_and_check(component, foam, "start_self_dry")
+    assert waits == [6, 10]
+    assert foam.props[(2, 1)] == 34
+
+
+def test_state_check_prefers_the_vacuum_and_a_push_to_the_cloud(component, foam, monkeypatch):
+    # The vacuum answers: the cloud, which can be late, is not asked.
+    _instant_checks(component, monkeypatch, lambda n: None)
+    foam.api.get_status_props = AsyncMock(return_value={"2.1": 34})
+    _press_and_check(component, foam, "start_self_dry")
+    foam.api.get_status_props.assert_not_awaited()
+    assert foam.props[(2, 1)] == 4
+
+    # Pushed while the cloud answers with an older state.
+    async def late_cloud(_did, _keys):
+        foam._apply_mqtt_state({(2, 1): 34})
+        return {"2.1": 4}
+
+    foam.api.get_properties = AsyncMock(return_value=[])
+    foam.api.get_status_props = AsyncMock(side_effect=late_cloud)
+    asyncio.run(foam._async_read_foamwash_state())
+    assert foam.props[(2, 1)] == 34
+
+
+def test_state_check_survives_errors_and_stops_with_the_entry(component, foam, monkeypatch):
+    error = component["button"].DreameAPIError("offline")
+
+    def on_wait(n):
+        foam.api.get_properties = AsyncMock(side_effect=error)
+        foam.api.get_status_props = AsyncMock(side_effect=error)
+        foam.stopping = n == 3
+
+    waits = _instant_checks(component, monkeypatch, on_wait)
+    _press_and_check(component, foam, "start_self_dry")
+    assert len(waits) == 3 and foam.props[(2, 1)] == 4
+
+
+def test_a_new_command_replaces_the_running_check(component, foam):
+    cancelled = []
+    start = foam._start_background
+
+    def start_task(coro, name):
+        start(coro, name)
+        return SimpleNamespace(cancel=lambda: cancelled.append(name), done=lambda: False)
+
+    foam._start_background = start_task
+    asyncio.run(foam.async_send_h15_command("start_self_clean"))
+    assert cancelled == []
+    asyncio.run(foam.async_send_h15_command("start_self_clean"))
+    assert cancelled == ["dreame_foamwash_state_check"]
+
+
+@pytest.mark.parametrize(("command", "settled", "waiting"), [
+    ("start_self_clean", (26, 27, 36), (4, 7, 34, 31, None)),
+    ("resume_self_clean", (26, 27), (30, 31, 37, 11)),
+    ("start_self_dry", (34, 35, 23), (4, 7, 27, None)),
+    ("stop_self_clean", (4, 7, 34), (26, 27, 31)),
+    ("stop_self_dry", (4, 7), (34, 35)),
+])
+def test_when_a_command_is_settled(command, settled, waiting):
+    assert all(foamwash_command_settled(command, s) for s in settled)
+    assert not any(foamwash_command_settled(command, s) for s in waiting)
+
+
+@pytest.mark.parametrize(("command", "reset", "left", "maximum"), [
+    ("reset_front_brush", (6, 1), (6, 7), (6, 6)), ("reset_filter", (19, 1), (19, 3), (19, 2)),
+])
+def test_reset_buttons(component, command, reset, left, maximum):
+    # Also while the vacuum is in use: the app has no condition.
+    coord = _coordinator(component, {**PROPS, (2, 1): 22, left: 120, maximum: 3600})
+    button = _entity(component, coord, "button", f"command_{command}")
+    assert button.available
+    coord.background.pop("dreame_foamwash_settings_read").close()
+
+    async def send(_did, plan):
+        coord.device_values[left] = 3600
+        return True
+
+    coord.api.set_h15_properties = AsyncMock(side_effect=send)
+    asyncio.run(button.async_press())
+    assert _sent(coord) == {reset: 1}
+    assert coord.props[left] == 3600
+    # Nothing to wait for, and the command itself is never kept as a value.
+    assert coord.background == {} and reset not in coord.props
+
+
 def test_rejected_command_is_reported(component, foam):
     foam.api.set_h15_properties.return_value = False
     with pytest.raises(component["button"].HomeAssistantError, match="rejected"):
@@ -311,7 +439,8 @@ def test_rejected_command_is_reported(component, foam):
 
 
 @pytest.mark.parametrize("command", sorted(set(H15_BUTTON_COMMANDS) - {
-    "start_self_clean", "resume_self_clean", "stop_self_clean", "start_self_dry", "stop_self_dry"}))
+    "start_self_clean", "resume_self_clean", "stop_self_clean", "start_self_dry", "stop_self_dry",
+    "reset_front_brush", "reset_filter"}))
 def test_other_h15_commands_are_not_sent(foam, command):
     with pytest.raises(ValueError, match="Unsupported"):
         asyncio.run(foam.async_send_h15_command(command))

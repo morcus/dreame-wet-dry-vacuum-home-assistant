@@ -1522,6 +1522,8 @@ H15_FOAMWASH_BUTTON_TRANSLATION_KEYS = {
     "stop_self_clean": "stop_self_clean",
     "start_self_dry": "start_self_dry",
     "stop_self_dry": "stop_self_dry",
+    "reset_front_brush": "t16_reset_front_brush",
+    "reset_filter": "t16_reset_filter",
 }
 H15_FOAMWASH_COMMANDS = frozenset(H15_FOAMWASH_BUTTON_TRANSLATION_KEYS)
 H15_FOAMWASH_COMMAND_KEYS = {(2, 1), (1, 8), (1, 10), (3, 1), (4, 2)}
@@ -1533,9 +1535,13 @@ H15_FOAMWASH_DRY_STATES = {6, 23, 24, 25, 34, 35}
 def build_foamwash_command_plan(
     command: str, props: dict[tuple[int, int], Any]
 ) -> dict[tuple[int, int], int]:
-    """Self-cleaning and drying commands of the H15 Pro FoamWash."""
+    """Commands of the H15 Pro FoamWash."""
     if command not in H15_FOAMWASH_COMMANDS:
         raise ValueError("Unknown device command")
+    meta = H15_BUTTON_COMMANDS[command]
+    if "reset" in meta:
+        _current(props, meta["remaining"])
+        return {meta["reset"]: 1}
     state = _current(props, (2, 1))
     if command == "stop_self_clean":
         if state not in H15_FOAMWASH_WASH_STATES | H15_FOAMWASH_WASH_PAUSED_STATES:
@@ -1569,6 +1575,17 @@ def build_foamwash_command_plan(
     if mode not in H15_SELECT_SETTINGS[(1, 8)]:
         raise ValueError("Unknown self-cleaning mode")
     return {(1, 1): mode}
+
+
+def foamwash_command_settled(command: str, state: Any) -> bool:
+    """Return whether the activity (2.1) shows the result of a command."""
+    if command == "stop_self_clean":
+        return state not in H15_FOAMWASH_WASH_STATES | H15_FOAMWASH_WASH_PAUSED_STATES
+    if command == "stop_self_dry":
+        return state not in H15_FOAMWASH_DRY_STATES
+    if command == "start_self_dry":
+        return state in H15_FOAMWASH_DRY_STATES
+    return state in H15_FOAMWASH_WASH_STATES
 
 
 def build_h15_command_plan(

@@ -49,6 +49,7 @@ from .const import (
     build_h15_command_plan,
     build_h15_write_plan,
     build_schedule_day_plan,
+    foamwash_command_settled,
 )
 from .dreame_mqtt import DreameMqttClient
 from .models import ModelProfile, get_profile
@@ -62,7 +63,8 @@ _ACTIVE_REFRESH = timedelta(minutes=1)
 _FOAMWASH_IDLE_STATUS = frozenset({None, 2, 3, 4, 7, 15})
 # Seconds left to the vacuum to apply a setting before asking for its value.
 _READ_BACK_DELAY = 4
-_STATE_CHECK_DELAY = 6
+# Seconds between the checks of the activity after a command: a minute in total.
+_STATE_CHECK_DELAYS = (6, 10, 15, 30)
 _WRITE_HISTORY_SIZE = 50
 
 _POLL_KEYS: list[str] = sorted(
@@ -207,6 +209,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h14_live_task: asyncio.Task | None = None
         self._foamwash_read_task: asyncio.Task | None = None
         self._foamwash_read_at: datetime | None = None
+        self._foamwash_check_task: asyncio.Task | None = None
         self._prop_seq = 0
         self._prop_updated_seq: dict[tuple[int, int], int] = {}
         self._mqtt_state_at: dict[tuple[int, int], datetime] = {}
@@ -502,14 +505,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             plan = build_h15_write_plan(
                 key, value, self.props, arm_bit=arm_bit, tables=self.profile.settings
             )
+            before = {pair: self.props.get(pair) for pair in plan}
+            start_seq = self._prop_seq
             ok = await self._async_send_h15_batch(plan)
             if not ok:
                 raise HomeAssistantError(
                     f"Dreame did not confirm the {self.profile.name} setting change; refresh the device and retry"
                 )
-            new_keys = self._apply_h15_values(
-                {f"{s}.{p}": v for (s, p), v in plan.items()}, authoritative=True
-            )
+            new_keys = self._apply_written_values(plan, before, start_seq)
             if self.profile.settings.read_back:
                 self._start_background(
                     self._async_read_back(
@@ -520,6 +523,28 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if new_keys and self.new_prop_callback:
                 self.new_prop_callback(new_keys)
             self.async_set_updated_data(self._build_data())
+
+    def _apply_written_values(
+        self,
+        plan: dict[tuple[int, int], int],
+        before: dict[tuple[int, int], Any],
+        start_seq: int,
+    ) -> set[tuple[int, int]]:
+        """Apply a confirmed batch, except what the vacuum changed meanwhile.
+
+        A write can take 15 seconds. The batch also repeats settings the user
+        did not change: when the vacuum pushed a new value for one of them
+        during the write, that value is the real one (issue #19).
+        """
+        return self._apply_h15_values(
+            {
+                f"{s}.{p}": value
+                for (s, p), value in plan.items()
+                if value != before[(s, p)]
+                or self._prop_updated_seq.get((s, p), 0) <= start_seq
+            },
+            authoritative=True,
+        )
 
     async def _async_read_control_properties(self, keys: set[tuple[int, int]]) -> None:
         """Read targeted state without inventing command results or counters."""
@@ -545,12 +570,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async with self._h15_write_lock:
             await self._async_read_control_properties({(1, 76), (1, 77)})
             plan = build_schedule_day_plan(day, enabled, self.props)
+            before = {pair: self.props.get(pair) for pair in plan}
+            start_seq = self._prop_seq
             if not await self._async_send_h15_batch(plan):
                 raise HomeAssistantError("Dreame did not confirm the schedule change")
-            self._apply_h15_values(
-                {f"{siid}.{piid}": value for (siid, piid), value in plan.items()},
-                authoritative=True,
-            )
+            self._apply_written_values(plan, before, start_seq)
             self.async_set_updated_data(self._build_data())
 
     async def async_send_h15_command(self, command: str) -> None:
@@ -564,7 +588,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ):
             raise ValueError("Unsupported command for this model")
         meta = H15_BUTTON_COMMANDS[command]
-        keys = (H15_FOAMWASH_COMMAND_KEYS if self.is_h15_foamwash else {(10, 1)} if "move" in meta else {meta["remaining"], meta["maximum"]} if "reset" in meta
+        keys = ({(10, 1)} if "move" in meta else {meta["remaining"], meta["maximum"]} if "reset" in meta
+                else H15_FOAMWASH_COMMAND_KEYS if self.is_h15_foamwash
                 else {(1, 28), (1, 8), (1, 10), (3, 1), (4, 1), (4, 2)})
         async with self._h15_write_lock:
             await self._async_read_control_properties(keys)
@@ -595,23 +620,39 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except DreameAPIError as err:
                 _LOGGER.debug("Command accepted, awaiting telemetry: %s", err)
             self.async_set_updated_data(self._build_data())
-        if self.is_h15_foamwash:
-            # Not every state change is pushed (issue #19): ask once more.
-            self._start_background(
-                self._async_foamwash_state_check(), "dreame_foamwash_state_check"
+        if self.is_h15_foamwash and "reset" not in meta:
+            # Not every state change is pushed (issue #19): keep asking a while.
+            if self._foamwash_check_task is not None:
+                self._foamwash_check_task.cancel()
+            self._foamwash_check_task = self._start_background(
+                self._async_foamwash_state_check(command), "dreame_foamwash_state_check"
             )
 
-    async def _async_foamwash_state_check(self) -> None:
-        """Read the activity again once the vacuum had time to start or stop."""
-        await asyncio.sleep(_STATE_CHECK_DELAY)
-        if self.stopping:
-            return
+    async def _async_foamwash_state_check(self, command: str) -> None:
+        """Read the activity until it shows the command, for about a minute."""
+        for delay in _STATE_CHECK_DELAYS:
+            await asyncio.sleep(delay)
+            if self.stopping or foamwash_command_settled(command, self.props.get((2, 1))):
+                return
+            await self._async_read_foamwash_state()
+
+    async def _async_read_foamwash_state(self) -> None:
+        """Ask the vacuum for its activity, or the cloud when it does not answer."""
+        start_seq = self._prop_seq
         try:
             await self._async_read_control_properties({(2, 1), (4, 2)})
         except Exception as err:  # noqa: BLE001 - best effort, the poll reports errors
             _LOGGER.debug("State check after a command failed (non-fatal): %s", err)
-            return
-        self.async_set_updated_data(self._build_data())
+        if self._prop_updated_seq.get((2, 1), 0) <= start_seq and not self.stopping:
+            try:
+                cached = await self.api.get_status_props(self.device_id, ["2.1", "4.2"])
+            except Exception as err:  # noqa: BLE001 - best effort, the poll reports errors
+                _LOGGER.debug("Cloud state check failed (non-fatal): %s", err)
+            else:
+                # A value pushed during this read is newer (min_seq).
+                self._apply_h15_values(cached, min_seq=start_seq, from_cache=True)
+        if not self.stopping:
+            self.async_set_updated_data(self._build_data())
 
     async def async_set_t16_task(self, task: str, enabled: bool) -> str | None:
         """Start or stop self-cleaning or drying via a single switch."""

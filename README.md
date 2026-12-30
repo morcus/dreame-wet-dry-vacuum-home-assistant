@@ -17,7 +17,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 | **H14 Dual** | `w2318b`, `w2318e` | Sensors, settings, self-cleaning, drying | ✅ Supported |
 | **H15 Pro Heat** | `w2449e`, `w2449g` | Sensors, settings, self-cleaning, drying | ✅ Supported |
 | **H15 Pro Heat** | `w2449n` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
-| **H15 Pro FoamWash** | `w2515e` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
+| **H15 Pro FoamWash** | `w2515e` | Sensors, settings, self-cleaning, drying | ✅ Supported |
 | **H15 Mix** | `w2506`, `w2506f` | Sensors, self-cleaning | ✅ Supported |
 | **T16 Pro Heat** | `w2625l` | Sensors, settings, self-cleaning, drying | ✅ Supported |
 | **T16 Pro Steam** | `w2619e` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
@@ -95,12 +95,10 @@ Before starting, fill the clean water tank and empty and refit the dirty water t
 <details>
 <summary><strong>H15 Pro FoamWash</strong></summary>
 
-Experimental: the sensors are confirmed on a real vacuum, the controls are not yet. They send the same values as the Dreamehome app.
-
 - **Cleaning:** custom mode, cleaning mode (Quiet, Personalized), suction, water level, detergent ratio, cleaning solution injection (foam).
 - **Washing and drying:** self-cleaning mode (Smart, Standard, Deep), drying mode (High-speed, Super-speed), auto rinse on return, auto drying, smart drying, smart moisture protection, roller brush moisture sensitivity, the wash & dry schedule (time, repeat and days).
 - **Device:** lifting arm modes (Smart, Turbo, Suction, Custom), voice volume, voice language.
-- **Buttons:** start, resume and stop self-cleaning; start and stop drying. Starting needs the vacuum on its dock, enough battery and no reported fault.
+- **Buttons:** start, resume and stop self-cleaning; start and stop drying. Starting needs the vacuum on its dock, enough battery and no reported fault. After replacing a part, you can also reset the roller brush or filter life (these two resets are not confirmed on a real vacuum yet).
 - **Sensors** show activity, battery, washing and drying progress, total clean count, last clean and its duration.
 - **Consumables** show hours left for the front roller brush and filter, and the detergent left (% and hours). Work mode and the raw minutes remaining are disabled by default.
 - **Binary sensors** show online, charging and whether the automatic cleaning solution injection (foam) is on.

@@ -723,4 +723,4 @@ def test_experimental_models(component) -> None:
                       "w2506", "w2506f", "w2515e", "w2625l", "w2619e")
         if (profile := models.get_profile(f"dreame.hold.{model}")).writable and not profile.tested
     }
-    assert experimental == {"w2449n", "w2515e", "w2619e"}
+    assert experimental == {"w2449n", "w2619e"}

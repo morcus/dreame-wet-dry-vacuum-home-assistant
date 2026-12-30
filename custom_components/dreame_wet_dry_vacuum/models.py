@@ -99,12 +99,13 @@ H15_MIX = ModelProfile(
     platforms=(Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON),
 )
 
-# H15 Pro FoamWash (dreame.hold.w2515e): H15 Mix telemetry. The settings were
-# compared with the app on a real device (issue #19); no command is confirmed yet.
+# H15 Pro FoamWash (dreame.hold.w2515e): H15 Mix telemetry. Settings and
+# commands confirmed on a real device (issue #19), except the reset buttons, which
+# match the app's code.
 H15_FOAMWASH = ModelProfile(
     key="h15_foamwash",
     name="H15 Pro FoamWash",
-    tested=False,
+    tested=True,
     writable=True,
     platforms=(
         Platform.SENSOR,
