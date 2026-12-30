@@ -1,28 +1,30 @@
-# H15 Pro Heat mapping — work in progress
+# H15 Pro Heat mapping
 
-Model `dreame.hold.w2449e`; app common plugin 728, resource 7, firmware snapshot 2.1.8_1047. **Sensor mapping remains incomplete.** This validation build is tracked in the draft PR while awaiting Dreame engineering feedback. Definitions and write plans live in the existing `const.py`; exporter in `api.py`; entities in the existing platforms. H14 definitions are preserved.
+Model `dreame.hold.w2449e`; app common plugin 728, resource 7, firmware snapshot 2.1.8_1047. The H15 Pro Heat is a supported model; this document records how its properties were identified, mostly in October 2026, and which ones are still unknown. The code is the reference: definitions and write plans live in `const.py`, entities in the platform files.
+
+Confirmed by a user on a real `w2449n`: starting and stopping self-cleaning, voice language and voice volume. Where a row below says "from the app", the values come from the Dreamehome app and no individual test on a real vacuum is recorded here.
 
 ## App feature coverage
 
 | Feature | Home Assistant behavior | Evidence / remaining work |
 |---|---|---|
-| Cleaning / suction / water / custom heat | Selects, app-coupled write batches | Existing enum captures plus app; physical write tests pending |
+| Cleaning / suction / water / custom heat | Selects, app-coupled write batches | Enum captures, and from the app |
 | Self-cleaning / drying preferences | Selects; synchronized manual/return/scheduled copies | App PopWashDry / washDryKeyMap |
-| Start / resume / stop self-cleaning | Commands 2/3/4 for selected wash, 1 resume, 0 stop | App isNeedCorrectOperation=true; live task test pending |
-| Start / stop drying | Setting 1 sends 1; setting 3 sends 4; stop sends 0 | App drySetValueMap; live task test pending |
-| Filter / roller life reset | Set 19.1=1 / 6.1=1, then read telemetry | App MaterialDetailPage; live reset pending |
+| Start / resume / stop self-cleaning | Commands 2/3/4 for selected wash, 1 resume, 0 stop | App isNeedCorrectOperation=true; start and stop confirmed on `w2449n`, resume from the app |
+| Start / stop drying | Setting 1 sends 1; setting 3 sends 4; stop sends 0 | From the app (drySetValueMap) |
+| Filter / roller life reset | Set 19.1=1 / 6.1=1, then read telemetry | From the app (MaterialDetailPage) |
 | Optional rear roller | Reset 7.1=1 only with nonnegative remaining life | Current 7.7=-1: unavailable |
 | Water / tank / brush / filter alerts | 28 field-specific binary alerts; raw warn/error retained | App warnVersion=2; dirty-tank-full bit 4096 now live-confirmed; clean-tank capture still needed |
-| GlideWheel / lifting arm / smart drying | Selects and switches with preserved arm bits | App definitions; live writes pending |
+| GlideWheel / lifting arm / smart drying | Selects and switches with preserved arm bits | From the app |
 | Default hot-water temperature | Select 25.1=1/2/3 | App PopHotWater |
 | Voice language | Installed languages 2/3/4/6/7/16/17; `w2449n`: 2/15/20/21 | Resource holdPluginVoiceType=4 / DATA_VOICE4; `w2449n`: 13 / DATA_VOICE13 |
 | Voice volume | Three-position slider: 0 Silent / 1 Low / 2 High → raw 0/30/60 | Actual VoiceSettingPage slider levels |
-| Wash/dry schedule | Time in minutes after midnight, presets and seven weekday switches | App decimal weekday encoding; device timezone; live writes pending |
-| Forward / backward | 0.3 s pulse, explicit stop, horizontal + online guards | isSupportControlS=true; live test pending |
+| Wash/dry schedule | Time in minutes after midnight, presets and seven weekday switches | From the app (decimal weekday encoding); device timezone |
+| Forward / backward | 0.3 s pulse, explicit stop, horizontal + online guards | From the app (isSupportControlS=true) |
 | Left/right and diagonal movement | Diagnostic only | isSupportControl=false |
 | Brush light / electrolysis / brush speed | Diagnostic only | Not exposed by w2449e app resource |
 | Cleaning history | Existing raw properties / mapped duration and progress | Complete event-history retrieval remains unimplemented |
-| Firmware / account management | Dreame app | Outside this control build |
+| Firmware / account management | Installed version shown; updates and account in the Dreame app | Not controlled by the integration |
 
 ## State and write semantics
 
@@ -131,18 +133,16 @@ Task duration fields 1.56/1.57 are seconds used by the app's remaining-time calc
 
 ## Diagnostic workflow
 
-Refresh mapping before and after a single change; the exact differences are written to the Home Assistant log. (The app-metadata export tool used to build this mapping is not shipped in the integration.) No cloud credentials are needed for unit tests; the user performs device and full Home Assistant validation before considering the implementation ready for release.
+Download the diagnostics before and after a single change, without restarting Home Assistant: the second file lists what changed. (The app-metadata export tool used to build this mapping is not shipped in the integration.) No cloud credentials are needed for unit tests.
 
 
-## Mode dropdown audit (work in progress)
+## Mode dropdown audit
 
 Daily controls expose 11 primary selects. Return/scheduled copies, the duplicated arm combination select and unobserved global hot-water property are not registered as separate primary controls. Four arm switches preserve the reserved bit. Work state (1.28) remains telemetry; it is not writable merely because its name contains "mode".
 
 Main-page wash/dry selection writes all six properties together (1.8/1.10, 1.81/1.82, 1.75/1.83), preserving the companion preference. Advanced schedule writes update only 1.75/1.83. An unknown companion is never guessed. Quiet/Turbo presets remain selectable with hot water as in TimeZonePage; manual suction is unavailable while hot water is enabled. Suction/water controls are shown only within enabled Personalized mode.
 
-Validation covers H14 table preservation and the supplied dirty-tank-full capture. Commands still require physical-device validation. This remains a draft build with incomplete sensor mapping.
-
-## Native device presentation (work in progress)
+## Native device presentation
 
 Single device, unchanged identifiers. H15 daily controls have no entity category, general telemetry remains primary sensors, maintenance counters/reset buttons and alerts use Diagnostic. No H15 entity remains in Configuration. HA owns card headings; Diagnostic cannot be renamed Maintenance by the integration. Unresolved/duplicate raw sensors are optional disabled diagnostics, with a one-time reversible registry migration. H14 categories/mappings are unchanged.
 
@@ -150,7 +150,7 @@ Voice volume remains a NumberMode.SLIDER with min=0, max=2, step=1. Levels 0/1/2
 
 ### Consumable percentage display
 
-Separate H15 remaining-percentage sensors preserve the existing duration entities and their statistics. Like the supplied Dreame plugin, the percentage is truncated: `remaining_minutes * 100 // maximum_minutes`. Maximums are read from 6.6 (front roller) and 19.2 (filter); no assumed H14/60-hour fallback is used for H15. Missing or invalid maximums remain unknown. The card prefers percentage sensors automatically, preserves explicit manual choices, and marks 0–10% as requiring maintenance. Full sensor mapping and physical device verification remain incomplete.
+Separate H15 remaining-percentage sensors preserve the existing duration entities and their statistics. Like the supplied Dreame plugin, the percentage is truncated: `remaining_minutes * 100 // maximum_minutes`. Maximums are read from 6.6 (front roller) and 19.2 (filter); no assumed H14/60-hour fallback is used for H15. Missing or invalid maximums remain unknown. The card prefers percentage sensors automatically, preserves explicit manual choices, and marks 0–10% as requiring maintenance.
 
 ## Source audit — 2026-10-08
 
@@ -206,5 +206,3 @@ The app/plugin map contains 43 named read-only states: `1 Power on`, `2 Power of
 ### Entity visibility and linked readings
 
 In the latest export, the integration creates only its curated H15 entities, not one entity per returned key. General telemetry has 7 values present in this snapshot; 1.53/1.55 are absent. Five maintenance readings are returned (`4.1`, `4.2`, `4.6`, `6.7`, `19.3`); the `7.7=-1` value is filtered as unavailable. Wear-percent entities depend on max-life readings and therefore stay Unknown. Two connection entities and 11 primary binary alerts are separate. `4.6` is now included in maintenance and the card: Normal/Full appear only for verified values; unknown raw values stay Unknown. The clean-water tank still has no verified continuous level sensor.
-
-Local validation after tank-status integration: 49 targeted Python tests and 29 JavaScript device-card tests pass. Seven config-flow tests were excluded because `voluptuous` is missing in the local pytest environment. These are mocked regressions, not a live device/full Home Assistant runtime test. No release tag or manifest version change is assigned.
