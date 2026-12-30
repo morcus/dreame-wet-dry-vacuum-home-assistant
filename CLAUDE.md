@@ -29,7 +29,7 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 - Changing the profile option or restarting Home Assistant clears these histories: the user changes the profile first, then the settings, then downloads.
 - If `mqtt_history` stays empty, the `mqtt` section (broker's answer to the subscription, messages received, structure of ignored messages) tells whether nothing arrives or the format is not understood. MQTT push is not confirmed on every model: the fallback is two downloads with one setting changed in between, then `scan` → `device` → `changed_since_last_download` in the second. In `props`, only keys in the profile's live read list are read from the device; others come from the cloud cache.
 - Controls (switches, selects, buttons) need a test on the real device before a stable release, unless they match the Dreamehome app's own code for that model and the model is marked **Experimental** in the README, in the release notes and with `tested=False` in its profile. Remove the mark once a user has confirmed the main controls; a remaining or new control that matches the app's code may then stay unconfirmed if the README and the release notes say so. Read-only sensors can come from diagnostics alone.
-- Property meanings live in `const.py`, `models.py` and the tests. `H15_MAPPING.md` is the historical record of the H15 Pro Heat: do not create one for other models.
+- Property meanings live in `const.py`, `models.py` and the tests: do not add a separate mapping document, it goes out of date.
 
 ## Commits and pull requests
 

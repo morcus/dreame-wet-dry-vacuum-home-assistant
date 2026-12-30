@@ -76,7 +76,7 @@ Controls are named as in the Dreamehome app.
 - **Maintenance:** roller brush, rear brush and filter remaining, with reset buttons; dirty water tank status; warnings and errors, with an alert binary sensor for each common one.
 - **Buttons:** start, resume and stop self-cleaning; start and stop drying; move forward or backward briefly.
 
-The last known app settings are cached, so they survive Home Assistant restarts until the vacuum reports them again. How each property was mapped is documented in [H15_MAPPING.md](H15_MAPPING.md).
+The last known app settings are cached, so they survive Home Assistant restarts until the vacuum reports them again.
 
 </details>
 
