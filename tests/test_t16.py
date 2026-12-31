@@ -221,7 +221,7 @@ def test_t16_platforms_create_full_entities(component):
     assert alert.is_on is True
     coordinator.data["4.2"] = 0
 
-    # Sensors: curated property sensors, clean-time, sessions, mapping & 4 consumables
+    # Sensors: curated property sensors, clean-time, sessions & 4 consumables
     sensors = []
     asyncio.run(component["sensor"].async_setup_entry(None, entry, sensors.extend))
     assert all("_attr_name" not in s.__dict__ and s._attr_translation_key for s in sensors)

@@ -874,6 +874,29 @@ def test_schedule_day_switch_surfaces_errors_as_ha_error(component):
         asyncio.run(day_switch.async_turn_on())
 
 
+def test_simultaneous_discoveries_scan_once(component):
+    coordinator = make_coordinator(component)
+    scans = []
+
+    async def scan():
+        scans.append(1)
+        await asyncio.sleep(0)
+        return {"3.1": 100}, {}
+
+    coordinator._read_full_h15_profile = scan
+
+    async def run_both():
+        await asyncio.gather(
+            coordinator._async_discover_h15_properties(),
+            coordinator._async_discover_h15_properties(),
+        )
+
+    asyncio.run(run_both())
+    assert scans == [1]
+    assert coordinator._h15_discovery_done is True
+    assert coordinator.props[(3, 1)] == 100
+
+
 def test_h15_buttons_do_not_include_mapping_refresh(component):
     coordinator = make_coordinator(component)
     added = []
@@ -882,29 +905,6 @@ def test_h15_buttons_do_not_include_mapping_refresh(component):
     assert added
     assert not hasattr(component["button"], "DreameH15RefreshMappingButton")
     assert all("refresh_mapping" not in entity._attr_unique_id for entity in added)
-
-
-def test_concurrent_mapping_refresh_is_rejected(component):
-    coordinator = make_coordinator(component)
-    started = asyncio.Event()
-    release = asyncio.Event()
-
-    async def slow_scan():
-        started.set()
-        await release.wait()
-        return {"3.1": 100}, {}
-
-    coordinator._read_full_h15_profile = slow_scan
-
-    async def run_two():
-        first = asyncio.create_task(coordinator.async_refresh_h15_mapping())
-        await started.wait()
-        with pytest.raises(component["error"], match="already in progress"):
-            await coordinator.async_refresh_h15_mapping()
-        release.set()
-        await first
-
-    asyncio.run(run_two())
 
 
 def test_cleaning_record_tolerates_malformed_session_payload_and_still_checks_firmware(component):
@@ -1131,30 +1131,6 @@ def test_h14_status_props_skips_none_and_malformed_keys(component):
     assert coordinator.props[(3, 1)] == 88
     assert coordinator.props[(2, 1)] == 4
     assert data["2.1"] == 4
-
-
-def test_h15_discovery_shares_mapping_lock_with_manual_refresh(component):
-    coordinator = make_coordinator(component)
-    started = asyncio.Event()
-    release = asyncio.Event()
-
-    async def slow_scan():
-        started.set()
-        await release.wait()
-        return {"3.1": 100}, {}
-
-    coordinator._read_full_h15_profile = slow_scan
-
-    async def run_race():
-        discovery = asyncio.create_task(coordinator._async_discover_h15_properties())
-        await started.wait()
-        with pytest.raises(component["error"], match="already in progress"):
-            await coordinator.async_refresh_h15_mapping()
-        release.set()
-        await discovery
-
-    asyncio.run(run_race())
-    assert coordinator._h15_discovery_done is True
 
 
 def test_long_list_sensor_state_is_truncated_to_255_with_full_raw_value(component):

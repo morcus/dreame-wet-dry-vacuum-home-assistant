@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "Sessions de nettoyage (7 jours)"
-      },
-      "t16_mapping_changes": {
-        "name": "Modifications de mappage"
       }
     },
     "binary_sensor": {

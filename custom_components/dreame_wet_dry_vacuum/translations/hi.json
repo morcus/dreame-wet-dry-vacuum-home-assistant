@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "सफ़ाई सत्र (7 दिन)"
-      },
-      "t16_mapping_changes": {
-        "name": "मैपिंग परिवर्तन"
       }
     },
     "binary_sensor": {

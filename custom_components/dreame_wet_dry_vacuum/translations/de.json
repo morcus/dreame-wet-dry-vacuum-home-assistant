@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "Reinigungsvorgänge (7 Tage)"
-      },
-      "t16_mapping_changes": {
-        "name": "Zuordnungsänderungen"
       }
     },
     "binary_sensor": {

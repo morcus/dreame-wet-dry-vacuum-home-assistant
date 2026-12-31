@@ -692,9 +692,6 @@ class TestCommands:
     def test_get_properties_null_data_returns_empty(self):
         assert run(self._api({"data": None}).get_properties("did", [{"siid": 2, "piid": 1}])) == []
 
-    def test_call_action_null_data_does_not_raise(self):
-        assert run(self._api({"data": None}).call_action("did", 4, 1)) is False
-
     def test_h15_write_rejects_top_level_error_even_when_data_is_dict(self):
         body = {"code": -1, "data": {"code": 0, "result": [{"siid": 16, "piid": 1, "code": 0}]}}
         assert run(self._api(body).set_h15_properties("did", {(16, 1): 1})) is False
@@ -948,8 +945,7 @@ def test_bind_domain_sets_command_prefix_and_routes_all_rpcs():
     assert run(api.get_properties("did", [{"siid": 1, "piid": 3}]))
     assert run(api.set_property("did", 1, 3, 1))
     assert run(api.set_h15_properties("did", {(1, 3): 1}))
-    assert run(api.call_action("did", 1, 1))
-    assert len(command_urls) == 4
+    assert len(command_urls) == 3
     assert all("/dreame-iot-com-20001/device/sendCommand" in u for u in command_urls)
 
 

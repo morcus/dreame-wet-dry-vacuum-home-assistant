@@ -50,7 +50,6 @@ EXPECTED: dict[str, set[str]] = {
         "t16_clean_time_week",
         "t16_clean_time_month",
         "t16_clean_sessions_week",
-        "t16_mapping_changes",
     },
     "binary_sensor": {"online", "charging"}
     | {m["key"] for m in KNOWN_BINARY_PROPS.values()}

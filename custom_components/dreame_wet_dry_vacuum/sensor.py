@@ -191,8 +191,7 @@ def _setup_h15_sensors(
     _add_new(set(coordinator.props))
     async_add_entities([DreameH15CleanTimeSensor(coordinator, p) for p in ("today", "week", "month")])
     async_add_entities([DreameH15CleanSessionsSensor(coordinator), DreameH15LastSessionSensor(coordinator)])
-    async_add_entities([DreameH15MappingChangesSensor(coordinator),
-                        *_consumables("front_brush", "filter")])
+    async_add_entities(_consumables("front_brush", "filter"))
 
     _LOGGER.info(
         "Created %d %s property sensors for model=%s",
@@ -319,43 +318,6 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
         return {"duration_minutes": round(last.get("seconds", 0) / 60, 1)} if last else {}
 
 
-class DreameH15MappingChangesSensor(
-    CoordinatorEntity[DreameWetDryCoordinator], SensorEntity
-):
-    """Show the result of the last explicit H15 mapping snapshot comparison."""
-
-    _attr_has_entity_name = True
-    _attr_entity_registry_enabled_default = False
-    _attr_icon = "mdi:compare"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
-        super().__init__(coordinator)
-        if coordinator.is_t16:
-            self._attr_translation_key = "t16_mapping_changes"
-        else:
-            self._attr_name = "Mapping changes"
-        self._attr_unique_id = f"{coordinator.device_id}_h15_mapping_changes"
-        self._attr_device_info = build_device_info(coordinator)
-
-    @property
-    def native_value(self) -> int:
-        return len(self.coordinator.h15_last_changes)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        changes = self.coordinator.h15_last_changes
-        attrs: dict[str, Any] = {
-            "model": self.coordinator.model,
-            "changed_properties": list(changes),
-            "changes": changes,
-        }
-        if self.coordinator.h15_last_scan is not None:
-            attrs["last_scan"] = self.coordinator.h15_last_scan.isoformat()
-        return attrs
-
-
 class DreameH15PropertySensor(
     CoordinatorEntity[DreameWetDryCoordinator], SensorEntity
 ):
@@ -398,7 +360,7 @@ class DreameH15PropertySensor(
         self._attr_entity_category = (
             None if key in H15_GENERAL_SENSOR_KEYS else EntityCategory.DIAGNOSTIC
         )
-        if h15_sensor_is_optional(key) or coordinator.props.get(key) == -1:
+        if h15_sensor_is_optional(key):
             self._attr_entity_registry_enabled_default = False
 
         device_class = self._meta.get("device_class")

@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "청소 횟수(7일)"
-      },
-      "t16_mapping_changes": {
-        "name": "매핑 변경 수"
       }
     },
     "binary_sensor": {

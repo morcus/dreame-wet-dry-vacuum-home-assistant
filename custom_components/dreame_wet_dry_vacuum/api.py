@@ -940,34 +940,6 @@ class DreameAPI:
         # Some cloud responses contain only code=0 in request order.
         return not returned or returned == set(properties)
 
-    async def call_action(
-        self, device_id: str, siid: int, aiid: int, params: list | None = None
-    ) -> bool:
-        """Call a device action."""
-        url = self._send_command_url()
-
-        did = str(device_id)
-        req_id = _random_request_id()
-        payload = {
-            "did": did,
-            "id": req_id,
-            "data": {
-                "did": did,
-                "id": req_id,
-                "method": "action",
-                "params": {
-                    "siid": siid,
-                    "aiid": aiid,
-                    "did": did,
-                    "in": params or [],
-                },
-                "from": "100000",
-            },
-        }
-
-        result = await self._authed_post(url, payload)
-        return (result.get("data") or {}).get("code", -1) == 0
-
     async def _ensure_logged_in(self) -> None:
         if self._access_token is None:
             async with self._login_lock:

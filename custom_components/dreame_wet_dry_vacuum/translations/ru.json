@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "Сеансы уборки (7 дней)"
-      },
-      "t16_mapping_changes": {
-        "name": "Изменения сопоставления"
       }
     },
     "binary_sensor": {

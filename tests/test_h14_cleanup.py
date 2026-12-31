@@ -539,10 +539,11 @@ def test_h15_mapping_button_is_removed_once(component, monkeypatch):
         module_name="h15_mapping_button",
     )
     assert asyncio.run(module.async_setup_entry(hass, entry)) is True
-    assert removed == ["button.refresh_mapping_snapshot"]
+    # The sensor that showed this button's result goes away too.
+    assert removed == ["button.refresh_mapping_snapshot", "sensor.mapping_changes"]
     assert disabled == []
     assert entry.data["_h15_mapping_button_removed"] == 1
-    assert {e.entity_id for e in entries} == {"button.self_clean", "sensor.mapping_changes"}
+    assert {e.entity_id for e in entries} == {"button.self_clean"}
 
     removed.clear()
     assert asyncio.run(module.async_setup_entry(hass, entry)) is True
@@ -618,6 +619,79 @@ def test_other_models_keep_the_detergent_ratio(component, monkeypatch, model, ex
     assert asyncio.run(module.async_setup_entry(hass, entry)) is True
     assert removed == []
     assert "_h15_detergent_ratio_removed" not in entry.data
+
+
+def _mapping_entries(disabled_by="integration"):
+    return [
+        types.SimpleNamespace(entity_id=entity_id, domain=domain, unique_id=unique_id, disabled_by=disabled_by)
+        for entity_id, domain, unique_id in (
+            ("sensor.mapping_changes", "sensor", "dev1_h15_mapping_changes"),
+            # Another sensor, domain or vacuum: never removed.
+            ("sensor.last_clean", "sensor", "dev1_h15_last_session"),
+            ("button.same_unique_id", "button", "dev1_h15_mapping_changes"),
+            ("sensor.other_vacuum", "sensor", "dev2_h15_mapping_changes"),
+        )
+    ]
+
+
+@pytest.mark.parametrize("disabled_by", ["integration", "user", None])
+@pytest.mark.parametrize(
+    ("model", "extra_data"),
+    [
+        ("dreame.hold.w2449e", _H15_FLAGS),
+        ("dreame.hold.w2449g", _H15_FLAGS),
+        ("dreame.hold.w2449n", _H15_FLAGS),
+        ("dreame.hold.w2625l", {"_t16_entity_schema": 1}),
+        ("dreame.hold.w2619e", {"_t16_entity_schema": 1}),
+    ],
+)
+def test_mapping_changes_sensor_is_removed_once(component, monkeypatch, model, extra_data, disabled_by):
+    entries = _mapping_entries(disabled_by)
+    module, hass, entry, removed, disabled = _run_h14_migration_setup(
+        component, monkeypatch, model=model, entries=entries,
+        entry_data=dict(extra_data), module_name="mapping_sensor",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == ["sensor.mapping_changes"]
+    assert disabled == []
+    assert entry.data["_mapping_sensor_removed"] == 1
+
+    entries.append(_mapping_entries()[0])
+    removed.clear()
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []
+
+
+@pytest.mark.parametrize(
+    ("model", "extra_data"),
+    [
+        ("dreame.hold.w2306e", {"_h14_layout_schema": 1}),
+        ("dreame.hold.w2318b", {}),
+        ("dreame.hold.w2506", {}),
+        ("dreame.hold.w2515e", {}),
+        ("dreame.hold.w9999x", {"_profile_schema": 1}),
+    ],
+)
+def test_other_models_skip_the_mapping_sensor_cleanup(component, monkeypatch, model, extra_data):
+    module, hass, entry, removed, _disabled = _run_h14_migration_setup(
+        component, monkeypatch, model=model, entries=_mapping_entries(),
+        entry_data=dict(extra_data), module_name="mapping_sensor_kept",
+    )
+    assert asyncio.run(module.async_setup_entry(hass, entry)) is True
+    assert removed == []
+    assert "_mapping_sensor_removed" not in entry.data
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2625l", "dreame.hold.w2619e"])
+def test_mapping_changes_sensor_is_not_created(component, model):
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), types.SimpleNamespace(), "test-device", {"model": model}
+    )
+    coordinator.data = coordinator._build_data()
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, types.SimpleNamespace(runtime_data=coordinator), sensors.extend))
+    assert sensors
+    assert not [s for s in sensors if s._attr_unique_id.endswith("mapping_changes")]
 
 
 _WATER_ALERT_ENTRIES = (

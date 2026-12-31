@@ -51,6 +51,7 @@ _T16_ENTITY_SCHEMA_KEY = "_t16_entity_schema"
 _T16_ENTITY_SCHEMA_VERSION = 1
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
 _H15_MAPPING_BUTTON_REMOVED_KEY = "_h15_mapping_button_removed"
+_MAPPING_SENSOR_REMOVED_KEY = "_mapping_sensor_removed"
 _H15_WATER_ALERT_MERGED_KEY = "_h15_water_alert_merged"
 _H15_DETERGENT_RATIO_REMOVED_KEY = "_h15_detergent_ratio_removed"
 _GENERIC_SENSORS_REMOVED_KEY = "_generic_sensors_removed"
@@ -250,7 +251,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
         registry = er.async_get(hass)
         prefix = f"{coordinator.device_id}_h15_property_"
         for sensor_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-            optional = sensor_entry.unique_id == f"{coordinator.device_id}_h15_mapping_changes"
+            optional = False
             if sensor_entry.unique_id.startswith(prefix):
                 parts = sensor_entry.unique_id[len(prefix):].split("_")
                 if len(parts) == 2 and all(part.isdigit() for part in parts):
@@ -289,6 +290,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
                 registry.async_remove(entity_entry.entity_id)
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, _H15_MAPPING_BUTTON_REMOVED_KEY: 1}
+        )
+
+    # The "Mapping changes" sensor compared two such snapshots: without the
+    # button it always showed 0. Remove it once, on the H15 Pro Heat and T16.
+    if coordinator.is_pro_heat and not entry.data.get(_MAPPING_SENSOR_REMOVED_KEY):
+        registry = er.async_get(hass)
+        mapping_unique_id = f"{coordinator.device_id}_h15_mapping_changes"
+        for entity_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
+            if entity_entry.domain == "sensor" and entity_entry.unique_id == mapping_unique_id:
+                registry.async_remove(entity_entry.entity_id)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, _MAPPING_SENSOR_REMOVED_KEY: 1}
         )
 
     # "Clean water tank empty" had two entities on the H15, one for the warning

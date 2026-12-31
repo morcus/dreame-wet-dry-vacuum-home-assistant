@@ -184,9 +184,6 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_discovery_done = False
         self._h15_poll_keys: list[str] = []
 
-        self._h15_mapping_snapshot: dict[str, Any] = {}
-        self._h15_last_changes: dict[str, dict[str, Any]] = {}
-        self._h15_last_scan: datetime | None = None
         self._h15_write_lock = asyncio.Lock()
         # Latest H15 / T16 writes and the cloud's answers, for the diagnostics.
         self.write_history: deque[dict[str, Any]] = deque(maxlen=_WRITE_HISTORY_SIZE)
@@ -195,7 +192,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Every answer the vacuum gave to these downloads: (code, value).
         self.diagnostics_answers: dict[tuple[int, int], tuple[Any, Any]] = {}
         self.diagnostics_task: asyncio.Task | None = None
-        self._h15_mapping_lock = asyncio.Lock()
+        self._h15_discovery_lock = asyncio.Lock()
         store_suffix = "t16_settings" if self._is_t16 else "h15_settings"
         self._h15_settings_store: Store = Store(
             hass, 1, f"{DOMAIN}.{device_id}.{store_suffix}"
@@ -272,16 +269,6 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_generic(self) -> bool:
         """Return whether this coordinator uses the read-only generic profile."""
         return self.profile.key == "generic"
-
-    @property
-    def h15_last_changes(self) -> dict[str, dict[str, Any]]:
-        """Return changes detected by the last manual H15 mapping scan."""
-        return self._h15_last_changes
-
-    @property
-    def h15_last_scan(self) -> datetime | None:
-        """Return timestamp of the last manual/initial H15 mapping scan."""
-        return self._h15_last_scan
 
     @callback
     def start_polling(self) -> None:
@@ -1293,18 +1280,13 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._h15_discovery_done:
             return
 
-        async with self._h15_mapping_lock:
+        async with self._h15_discovery_lock:
             if self._h15_discovery_done:
                 return
 
             start_seq = self._prop_seq
             cached, live = await self._read_full_h15_profile()
-            usable = {**cached, **live}
             new_keys = self._apply_h15_scan(cached, live, start_seq)
-
-            self._h15_mapping_snapshot = dict(usable)
-            self._h15_last_changes = {}
-            self._h15_last_scan = datetime.now(UTC)
             self._h15_discovery_done = True
 
             if new_keys and self.new_prop_callback:
@@ -1314,66 +1296,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "%s baseline discovered %d properties for model=%s "
                 "(scan SIIDs 1-40 + 100, PIIDs 1-120)",
                 self.profile.name,
-                len(self._h15_mapping_snapshot),
+                len({**cached, **live}),
                 self._model,
             )
-
-    async def async_refresh_h15_mapping(self) -> dict[str, dict[str, Any]]:
-        """Run a fresh expanded H15/T16 scan and compare with the previous snapshot.
-
-        This operation is read-only and never writes to the vacuum.
-        """
-        if not self._is_pro_heat:
-            return {}
-        if self._h15_mapping_lock.locked():
-            raise HomeAssistantError("H15 mapping scan is already in progress")
-
-        async with self._h15_mapping_lock:
-            start_seq = self._prop_seq
-            cached, live = await self._read_full_h15_profile()
-            usable = {**cached, **live}
-
-            if not self._h15_mapping_snapshot:
-                self._h15_mapping_snapshot = dict(usable)
-
-            changes: dict[str, dict[str, Any]] = {}
-            for key, new_value in usable.items():
-                if key not in self._h15_mapping_snapshot:
-                    changes[key] = {"old": "<new>", "new": new_value}
-                    continue
-
-                old_value = self._h15_mapping_snapshot[key]
-                if old_value != new_value:
-                    changes[key] = {"old": old_value, "new": new_value}
-
-            new_keys = self._apply_h15_scan(cached, live, start_seq)
-
-            self._h15_mapping_snapshot.update(usable)
-            self._h15_last_changes = changes
-            self._h15_last_scan = datetime.now(UTC)
-
-            if new_keys and self.new_prop_callback:
-                self.new_prop_callback(new_keys)
-
-            self.async_set_updated_data(self._build_data())
-
-            if changes:
-                lines = [
-                    f"{key}: {change['old']!r} -> {change['new']!r}"
-                    for key, change in sorted(
-                        changes.items(),
-                        key=lambda item: self._property_sort_key(item[0]),
-                    )
-                ]
-                _LOGGER.info(
-                    "H15 mapping scan detected %d change(s):\n%s",
-                    len(changes),
-                    "\n".join(lines),
-                )
-            else:
-                _LOGGER.info("H15 mapping scan detected no property changes")
-
-            return changes
 
     async def _async_background_h15_discovery(self) -> None:
         """Run the full H15 discovery scan without blocking setup or polls."""

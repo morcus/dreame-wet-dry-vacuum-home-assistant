@@ -237,9 +237,6 @@
       },
       "t16_clean_sessions_week": {
         "name": "சுத்தம் செய்த அமர்வுகள் (7 நாட்கள்)"
-      },
-      "t16_mapping_changes": {
-        "name": "பொருத்த மாற்றங்கள்"
       }
     },
     "binary_sensor": {
