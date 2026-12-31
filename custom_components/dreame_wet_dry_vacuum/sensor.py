@@ -181,7 +181,7 @@ def _setup_h15_sensors(
                 continue
             added.add(key)
             entities.append(DreameH15PropertySensor(coordinator, key))
-            if key == (7, 7):
+            if key == (7, 7) and _int_or(coordinator.props.get(key), -1) >= 0:
                 # Only with a rear brush, which may be reported after the setup.
                 entities.extend(_consumables("back_brush"))
         if entities:

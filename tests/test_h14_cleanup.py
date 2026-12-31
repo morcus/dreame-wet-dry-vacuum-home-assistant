@@ -301,7 +301,11 @@ def test_rear_brush_consumable_only_skipped_on_the_h14(component):
 
 
 @pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2625l"])
-def test_rear_brush_reported_after_the_setup_gets_its_sensors_once(component, model):
+@pytest.mark.parametrize(
+    ("value", "created"),
+    [(3400, True), ("3400", True), (0, True), (-1, False), ("-1", False), (-2, False), ("", False), ("x", False)],
+)
+def test_rear_brush_reported_after_the_setup_gets_its_sensors_once(component, model, value, created):
     """The first scan ends after the entities are created."""
     coordinator = component["coordinator"].DreameWetDryCoordinator(
         object(), object(), types.SimpleNamespace(), "test-device", {"model": model}
@@ -313,15 +317,12 @@ def test_rear_brush_reported_after_the_setup_gets_its_sensors_once(component, mo
     def rear_brush():
         return sorted(s._attr_unique_id for s in sensors if "back_brush" in s._attr_unique_id)
 
-    coordinator.props[(7, 7)] = -1
-    coordinator.new_prop_callback({(7, 7)})
     assert rear_brush() == []
-    coordinator.props[(7, 7)] = 3400
+    coordinator.new_prop_callback(coordinator._apply_h15_values({"7.7": value}))
     coordinator.new_prop_callback({(7, 7)})
-    coordinator.new_prop_callback({(7, 7)})
-    assert rear_brush() == [
+    assert rear_brush() == ([
         "test-device_consumable_back_brush", "test-device_consumable_back_brush_percent",
-    ]
+    ] if created else [])
 
 
 @pytest.mark.parametrize("model", ["dreame.hold.w2306e", "dreame.hold.w2506", "dreame.hold.w2449e"])
