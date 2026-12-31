@@ -550,6 +550,12 @@
     },
     "h15_mix_unconfirmed": {
       "message": "Der Sauger hat die Selbstreinigung nicht bestätigt. Prüfe seinen Status, bevor du es erneut versuchst."
+    },
+    "t16_task_starting": {
+      "message": "Der Sauger startet diesen Vorgang noch. Warte einige Sekunden und versuche es dann erneut."
+    },
+    "t16_task_stopping": {
+      "message": "Der Sauger beendet diesen Vorgang noch. Warte einige Sekunden und versuche es dann erneut."
     }
   }
 }

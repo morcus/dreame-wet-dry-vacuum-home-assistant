@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
 from .const import (
+    DOMAIN,
     H15_ARM_MODES,
     H15_DRY_STATES,
     H15_SCHEDULE_DAYS,
@@ -221,10 +222,13 @@ class DreameT16TaskSwitch(
         self._optimistic_timer = None
         if self._optimistic is not None:
             self._optimistic = None
-            if getattr(self, "hass", None) is not None and hasattr(
-                self, "async_write_ha_state"
-            ):
-                self.async_write_ha_state()
+            self._write_state()
+
+    def _write_state(self) -> None:
+        if getattr(self, "hass", None) is not None and hasattr(
+            self, "async_write_ha_state"
+        ):
+            self.async_write_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
         self._cancel_optimistic()
@@ -272,6 +276,19 @@ class DreameT16TaskSwitch(
             sent = await self.coordinator.async_set_t16_task(self._task, enabled)
         except (ValueError, DreameAPIError) as err:
             raise HomeAssistantError(str(err)) from err
+        if (
+            sent is None
+            and self._optimistic is not None
+            and self._optimistic[0] != enabled
+            and time.monotonic() < self._optimistic[1]
+        ):
+            # The vacuum has not reported the previous command yet, so nothing
+            # was sent for this one: say so rather than lose it. The optimistic
+            # state stays until the vacuum answers or its timer ends.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="t16_task_stopping" if enabled else "t16_task_starting",
+            )
         self._cancel_optimistic()
         post_state = self._work_state()
         actual = (
@@ -285,10 +302,8 @@ class DreameT16TaskSwitch(
             self._optimistic_timer = asyncio.get_running_loop().call_later(
                 self._OPTIMISTIC_WINDOW_S, self._expire_optimistic
             )
-            if getattr(self, "hass", None) is not None and hasattr(
-                self, "async_write_ha_state"
-            ):
-                self.async_write_ha_state()
+        # Also without a new optimistic state: the previous one may be shown.
+        self._write_state()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_task(True)

@@ -550,6 +550,12 @@
     },
     "h15_mix_unconfirmed": {
       "message": "L'aspirateur n'a pas confirmé l'autonettoyage. Vérifiez son état avant de réessayer."
+    },
+    "t16_task_starting": {
+      "message": "L'aspirateur est encore en train de démarrer cette tâche. Attendez quelques secondes, puis réessayez."
+    },
+    "t16_task_stopping": {
+      "message": "L'aspirateur est encore en train d'arrêter cette tâche. Attendez quelques secondes, puis réessayez."
     }
   }
 }

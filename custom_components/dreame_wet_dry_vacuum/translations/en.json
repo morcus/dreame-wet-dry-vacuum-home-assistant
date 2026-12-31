@@ -550,6 +550,12 @@
     },
     "h15_mix_unconfirmed": {
       "message": "The vacuum did not confirm self-cleaning. Check its status before trying again."
+    },
+    "t16_task_starting": {
+      "message": "The vacuum is still starting this task. Wait a few seconds, then try again."
+    },
+    "t16_task_stopping": {
+      "message": "The vacuum is still stopping this task. Wait a few seconds, then try again."
     }
   }
 }

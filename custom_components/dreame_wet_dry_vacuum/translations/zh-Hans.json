@@ -550,6 +550,12 @@
     },
     "h15_mix_unconfirmed": {
       "message": "洗地机未确认自清洁已启动。请检查设备状态后重试。"
+    },
+    "t16_task_starting": {
+      "message": "洗地机仍在启动此任务。请等待几秒后重试。"
+    },
+    "t16_task_stopping": {
+      "message": "洗地机仍在停止此任务。请等待几秒后重试。"
     }
   }
 }
