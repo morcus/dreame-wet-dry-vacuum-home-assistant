@@ -534,18 +534,25 @@ def test_a_hot_water_value_locks_nothing(component, value):
         coro.close()
 
 
-def test_schedule_day_is_read_back(component, monkeypatch, foam):
-    """A day the vacuum silently ignored does not stay shown as changed."""
-    asyncio.run(foam.async_set_h15_schedule_day(1, True))
-    assert foam.data["1.77"] == 1
-
+def test_a_late_vacuum_does_not_lose_the_first_schedule_day(component, monkeypatch, foam):
+    """The days share one value: an old one read back would be written again."""
     async def no_wait(_seconds):
         return None
 
     monkeypatch.setattr(component["coordinator"].asyncio, "sleep", no_wait)
-    asyncio.run(foam.background.pop("dreame_read_back"))
-    assert foam.write_history[-1]["read_back"] == {(1, 76): 0, (1, 77): 0}
-    assert foam.data["1.77"] == 0
+
+    async def scenario():
+        # The vacuum applies the change late: it still reports the old days.
+        await foam.async_set_h15_schedule_day(1, True)
+        if (read_back := foam.background.pop("dreame_read_back", None)) is not None:
+            await read_back
+        assert foam.data["1.77"] == 1
+        # It does not answer the read made before the second change.
+        foam.api.get_properties = AsyncMock(return_value=[])
+        await foam.async_set_h15_schedule_day(2, True)
+
+    asyncio.run(scenario())
+    assert foam.api.set_h15_properties.await_args.args[1][(1, 77)] == 11
 
 
 @pytest.mark.parametrize("during", ["snapshot", "properties"])

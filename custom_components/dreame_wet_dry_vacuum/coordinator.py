@@ -569,7 +569,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not await self._async_send_h15_batch(plan):
                 raise HomeAssistantError("Dreame did not confirm the schedule change")
             self._apply_written_values(plan, before, start_seq)
-            self._schedule_read_back(plan)
+            # Not read back: the days share one value, and an old one read too early
+            # would be written again with the next day.
             self.async_set_updated_data(self._build_data())
 
     async def async_send_h15_command(self, command: str) -> None:
