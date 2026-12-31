@@ -1310,15 +1310,18 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         self.async_set_updated_data(self._build_data())
 
-    async def _async_poll_h15_properties(self) -> None:
-        """Refresh only properties already discovered for the H15 / T16."""
+    async def _async_poll_h15_properties(self, start_seq: int) -> None:
+        """Refresh only properties already discovered for the H15 / T16.
+
+        The cache never replaces a value received since start_seq, taken before
+        the refresh asked the cloud anything.
+        """
         if not self._h15_discovery_done:
             if self._is_t16:
                 # Seed the 87 known targeted properties in one fast cloud call
                 # so initial platform setup sees cached telemetry and -1 markers
                 # immediately, and kick off the retried 8-key live read without
                 # waiting behind the ~50-call full discovery scan.
-                start_seq = self._prop_seq
                 seed = await self._get_status_props_chunked(
                     [f"{s}.{p}" for s, p in H15_TARGETED_KEYS]
                 )
@@ -1338,7 +1341,6 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self._h15_poll_keys:
             return
 
-        start_seq = self._prop_seq
         # The cache only gets a setting once someone has asked the vacuum for it,
         # often after the first scan: keep asking for all known keys. Not the arm:
         # its switches write the other bits back (see _H15_PERSIST_EXCLUDE).
@@ -1403,7 +1405,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         try:
             if self._is_pro_heat:
-                await self._async_poll_h15_properties()
+                await self._async_poll_h15_properties(start_seq)
             elif self.has_mix_layout:
                 poll_keys = (
                     _H15_FOAMWASH_POLL_KEYS if self.is_h15_foamwash else _H15_MIX_POLL_KEYS

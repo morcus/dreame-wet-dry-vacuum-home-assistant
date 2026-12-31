@@ -27,7 +27,7 @@ def _coordinator(component, model, cache=None):
 def _poll(coord, *keys):
     coord._h15_discovery_done = True
     coord._h15_poll_keys = list(keys)
-    asyncio.run(coord._async_poll_h15_properties())
+    asyncio.run(coord._async_poll_h15_properties(coord._prop_seq))
 
 
 @pytest.mark.parametrize("model", MODELS)
@@ -83,10 +83,46 @@ def test_startup_cache_does_not_replace_restored_settings(component, model):
     coord = _coordinator(component, model, {"1.67": 2, "3.1": 70})
     _restore(coord, {"1.67": 3})
     # First poll (T16: quick seed), then the full scan, with a sleeping vacuum.
-    asyncio.run(coord._async_poll_h15_properties())
+    asyncio.run(coord._async_poll_h15_properties(coord._prop_seq))
     asyncio.run(coord._async_discover_h15_properties())
     assert coord.props[DETERGENT] == 3
     assert coord.props[(3, 1)] == 70
+
+
+@pytest.mark.parametrize("during", ["snapshot", "properties"])
+@pytest.mark.parametrize(
+    ("model", "discovered"),
+    # Before the full scan, only the T16 reads the cache.
+    [*((model, True) for model in MODELS), *((model, False) for model in MODELS[1:])],
+)
+def test_poll_keeps_an_activity_pushed_meanwhile(component, model, discovered, during):
+    """The cloud still says charging (15) while the vacuum is self-cleaning."""
+    coord = _coordinator(component, model)
+    coord._h15_discovery_done = discovered
+    coord._h15_poll_keys = ["1.28", "2.1", "3.1"]
+    coord.props.update({(1, 28): 15, (2, 1): 15, (3, 1): 90})
+
+    async def snapshot(_did):
+        if during == "snapshot":
+            coord._apply_mqtt_state({(1, 28): 26, (2, 1): 26})
+        return {"online": True, "status": 15, "battery": 80}
+
+    async def cache(_did, keys, **_kwargs):
+        if during == "properties":
+            coord._apply_mqtt_state({(1, 28): 26, (2, 1): 26})
+        values = {"1.28": 15, "2.1": 15, "3.1": 80}
+        return {key: values[key] for key in keys if key in values}
+
+    coord.api.get_device_snapshot = snapshot
+    coord.api.get_status_props = cache
+    data = asyncio.run(coord._async_update_data())
+    assert (data["1.28"], data["2.1"]) == (26, 26)
+    # What the vacuum did not push is still refreshed.
+    assert data["3.1"] == 80
+    # The next poll is newer than that message.
+    during = None
+    data = asyncio.run(coord._async_update_data())
+    assert (data["1.28"], data["2.1"]) == (15, 15)
 
 
 def test_scan_prefers_the_answer_of_the_device(component):
