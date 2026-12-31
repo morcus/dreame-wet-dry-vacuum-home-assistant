@@ -199,3 +199,13 @@ def test_messages_exist_in_every_language(key):
     for path in [COMPONENT / "strings.json", *(COMPONENT / "translations").glob("*.json")]:
         messages = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
         assert messages[key]["message"].strip(), path.name
+
+
+def test_start_already_done_on_the_vacuum_is_shown(t16):
+    """Self-cleaning started with the vacuum's own button, push missed."""
+    vacuum = t16(IDLE)
+    vacuum.device["state"] = CLEANING
+    asyncio.run(vacuum.switch._set_task(True))
+    assert vacuum.sent() == []
+    assert vacuum.coord.data["1.28"] == CLEANING
+    assert vacuum.shown == {"self_clean": True, "drying": False}

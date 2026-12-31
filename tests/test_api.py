@@ -1017,3 +1017,32 @@ def test_h15_write_keeps_only_the_result_codes(body, ok, answer):
     assert run(api.set_h15_properties("secret-did", {(1, 3): 1})) is ok
     assert api.last_set_answer == answer
     assert "secret" not in str(api.last_set_answer)
+
+
+@pytest.mark.parametrize(
+    "domain",
+    ["https://eu.iot.dreame.tech/?token=secret", "https://user:secret@eu.iot.dreame.tech", "secret.example"],
+)
+def test_refused_login_domain_is_not_logged(domain, caplog):
+    api = DreameAPI("u", "p", region="auto", country="DE", session=object())
+    base_url = api._base_url
+    with caplog.at_level("DEBUG"):
+        api._set_domain(domain)
+    assert api._base_url == base_url
+    assert "Ignoring unexpected Dreame login domain" in caplog.text
+    assert "secret" not in caplog.text
+
+
+@pytest.mark.parametrize(("value", "unsupported"), [("secret", False), (-1, True), ("-1", True)])
+def test_refused_row_logs_codes_only(value, unsupported, caplog):
+    api = DreameAPI("u", "p", region="eu", country="DE", session=object())
+
+    async def reply(_url, _payload):
+        row = {"siid": 16, "piid": "secret", "code": -4004, "value": value}
+        return {"code": 0, "data": {"code": 0, "result": [row]}}
+
+    api._authed_post = reply
+    with caplog.at_level("DEBUG"):
+        assert run(api.set_h15_properties("did", {(16, 1): 1})) is False
+    assert f"siid=16, piid=invalid, code=-4004, unsupported={unsupported}" in caplog.text
+    assert "secret" not in caplog.text

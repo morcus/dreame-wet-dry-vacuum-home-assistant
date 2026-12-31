@@ -433,6 +433,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         record["answer"] = self.api.last_set_answer
         return ok
 
+    def _schedule_read_back(self, plan: dict[tuple[int, int], int]) -> None:
+        """Check the batch just written, on the models that need it."""
+        if self.profile.settings.read_back:
+            self._start_background(
+                self._async_read_back(self.write_history[-1], set(plan), self._prop_seq),
+                "dreame_read_back",
+            )
+
     async def _async_read_back(
         self, record: dict[str, Any], keys: set[tuple[int, int]], start_seq: int
     ) -> None:
@@ -487,17 +495,13 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if arm_bit is not None or key == (24, 1):
                 # Refresh the shared bitfield when live RPC is available.
                 # A sleeping device may return no value; never invent a default.
-                rows = await self.api.get_properties(
-                    self.device_id, [{"siid": 24, "piid": 1}]
-                )
-                for row in rows:
-                    if (
-                        row.get("code") == 0 and row.get("siid") == 24
-                        and row.get("piid") == 1 and row.get("value") is not None
-                    ):
-                        self.props[(24, 1)] = row["value"]
+                await self._async_read_control_properties({(24, 1)})
             if key in {(16, 1), (16, 2), (16, 7), (16, 8)}:
-                await self._async_read_control_properties({(16, 1), (16, 2), (16, 8)})
+                # Not every model has the hot water mode (16.8).
+                await self._async_read_control_properties(
+                    {(16, 1), (16, 2)}
+                    | ({(16, 8)} & self.profile.settings.select_settings.keys())
+                )
             if key in {(1, 8), (1, 10), (1, 81), (1, 82), (1, 75), (1, 83)}:
                 await self._async_read_control_properties({(1, 8), (1, 10), (1, 81), (1, 82), (1, 75), (1, 83)})
             if key in {(1, 76), (1, 77)}:
@@ -513,13 +517,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     f"Dreame did not confirm the {self.profile.name} setting change; refresh the device and retry"
                 )
             new_keys = self._apply_written_values(plan, before, start_seq)
-            if self.profile.settings.read_back:
-                self._start_background(
-                    self._async_read_back(
-                        self.write_history[-1], set(plan), self._prop_seq
-                    ),
-                    "dreame_read_back",
-                )
+            self._schedule_read_back(plan)
             if new_keys and self.new_prop_callback:
                 self.new_prop_callback(new_keys)
             self.async_set_updated_data(self._build_data())
@@ -547,7 +545,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def _async_read_control_properties(self, keys: set[tuple[int, int]]) -> None:
-        """Read targeted state without inventing command results or counters."""
+        """Read targeted state without inventing command results or counters.
+
+        What was read is shown at once: the caller may then refuse the change,
+        or have nothing to send.
+        """
         rows = await self.api.get_properties(
             self.device_id, [{"siid": siid, "piid": piid} for siid, piid in sorted(keys)]
         )
@@ -559,8 +561,13 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if key in keys and row.get("value") is not None:
                 values[f"{key[0]}.{key[1]}"] = row["value"]
         new_keys = self._apply_h15_values(values, authoritative=True)
+        if self.stopping:
+            return
         if new_keys and self.new_prop_callback:
             self.new_prop_callback(new_keys)
+        data = self._build_data()
+        if data != self.data:
+            self.async_set_updated_data(data)
 
     async def async_set_h15_schedule_day(self, day: int, enabled: bool) -> None:
         if not self.profile.writable:
@@ -575,6 +582,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not await self._async_send_h15_batch(plan):
                 raise HomeAssistantError("Dreame did not confirm the schedule change")
             self._apply_written_values(plan, before, start_seq)
+            self._schedule_read_back(plan)
             self.async_set_updated_data(self._build_data())
 
     async def async_send_h15_command(self, command: str) -> None:
@@ -914,6 +922,8 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             f"{siid}.{piid}"
             for siid in _H15_SCAN_SIIDS
             for piid in _H15_PIID_RANGE
+            # Never ask for the serial number.
+            if (siid, piid) != (1, 5)
         ]
 
     def _build_data(self) -> dict[str, Any]:
@@ -1178,7 +1188,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             continue
                 try:
                     ts = datetime.fromtimestamp(int(item.get("eventTime")) / 1000, UTC)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError, OSError):
                     continue
                 parsed.append({"time": ts.isoformat(), "seconds": seconds})
             parsed.sort(key=lambda s: s["time"], reverse=True)
@@ -1423,6 +1433,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Refresh cloud snapshot and cached properties."""
+        start_seq = self._prop_seq
         if self.has_mix_layout:
             self._mix_seen.clear()
         if self.profile.settings is not None and not self._h15_settings_restored:
@@ -1479,8 +1490,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 reported = {
                     pair: values[key]
                     for key, pair in poll_keys.items()
-                    # A value pushed during this poll is newer.
-                    if values.get(key) is not None and pair not in self._mix_seen
+                    # A value pushed, or read from the vacuum, during this poll
+                    # is newer.
+                    if values.get(key) is not None
+                    and pair not in self._mix_seen
+                    and self._prop_updated_seq.get(pair, 0) <= start_seq
                 }
                 reported = self._drop_unchanged_clean(reported)
                 for pair, value in reported.items():

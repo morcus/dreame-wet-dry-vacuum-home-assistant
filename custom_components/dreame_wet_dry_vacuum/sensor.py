@@ -165,6 +165,14 @@ def _setup_h15_sensors(
     """Expose useful H15 telemetry; keep research properties in exports."""
     added: set[tuple[int, int]] = set()
 
+    def _consumables(*names: str) -> list[SensorEntity]:
+        return [
+            DreameWetDryConsumableSensor(coordinator, meta, percentage=percentage)
+            for meta in CONSUMABLE_SENSORS
+            if meta["key"] in names
+            for percentage in (False, True)
+        ]
+
     @callback
     def _add_new(keys: set[tuple[int, int]]) -> None:
         entities: list[SensorEntity] = []
@@ -173,6 +181,9 @@ def _setup_h15_sensors(
                 continue
             added.add(key)
             entities.append(DreameH15PropertySensor(coordinator, key))
+            if key == (7, 7):
+                # Only with a rear brush, which may be reported after the setup.
+                entities.extend(_consumables("back_brush"))
         if entities:
             async_add_entities(entities)
 
@@ -181,10 +192,7 @@ def _setup_h15_sensors(
     async_add_entities([DreameH15CleanTimeSensor(coordinator, p) for p in ("today", "week", "month")])
     async_add_entities([DreameH15CleanSessionsSensor(coordinator), DreameH15LastSessionSensor(coordinator)])
     async_add_entities([DreameH15MappingChangesSensor(coordinator),
-                        *(DreameWetDryConsumableSensor(coordinator, meta, percentage=percentage)
-                          for meta in CONSUMABLE_SENSORS
-                          if meta["key"] != "back_brush" or _int_or(coordinator.props.get((7, 7)), -1) >= 0
-                          for percentage in (False, True))])
+                        *_consumables("front_brush", "filter")])
 
     _LOGGER.info(
         "Created %d %s property sensors for model=%s",
@@ -604,7 +612,7 @@ class DreameWetDrySensor(
             try:
                 # 0 means "never" (e.g. no clean yet), not 1970-01-01.
                 return datetime.fromtimestamp(int(raw), tz=UTC) if int(raw) > 0 else None
-            except (ValueError, TypeError, OSError):
+            except (ValueError, TypeError, OverflowError, OSError):
                 return None
         if self._options:
             # Unknown values would be rejected by the ENUM device class;
@@ -678,7 +686,8 @@ class DreameWetDryConsumableSensor(
     def _left_minutes(self) -> int | None:
         try:
             value = int(self.coordinator.data.get(self._left_key))
-            return None if self._app_rounding and value < 0 else value
+            # -1: not reported.
+            return None if value < 0 else value
         except (ValueError, TypeError):
             return None
 

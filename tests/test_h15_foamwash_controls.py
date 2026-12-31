@@ -511,3 +511,67 @@ def test_other_models_keep_their_controls(component, model, platforms):
     assert found == platforms
     asked = set(coord.api.get_status_props.await_args.args[1])
     assert "26.2" not in asked
+
+
+@pytest.mark.parametrize("value", [2, 9])
+def test_a_hot_water_value_locks_nothing(component, value):
+    """The model has no hot water mode, whatever it reports in 16.8."""
+    coord = _coordinator(component, {**PROPS, (16, 8): value})
+    coord.props[(16, 8)] = value
+    coord.data = coord._build_data()
+    suction = _entity(component, coord, "select", "setting_16_1")
+    assert suction.available
+    asyncio.run(suction.async_select_option("strong"))
+    assert _sent(coord) == {(16, 1): 3, (16, 2): 3, (16, 7): 4, (16, 6): 1}
+    asyncio.run(_entity(component, coord, "select", "setting_16_2").async_select_option("standard"))
+    assert _sent(coord) == {(16, 1): 2, (16, 2): 2, (16, 7): 4, (16, 6): 1}
+    asked = {
+        (row["siid"], row["piid"])
+        for call in coord.api.get_properties.await_args_list for row in call.args[1]
+    }
+    assert (16, 1) in asked and (16, 8) not in asked
+    for coro in coord.background.values():
+        coro.close()
+
+
+def test_schedule_day_is_read_back(component, monkeypatch, foam):
+    """A day the vacuum silently ignored does not stay shown as changed."""
+    asyncio.run(foam.async_set_h15_schedule_day(1, True))
+    assert foam.data["1.77"] == 1
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(component["coordinator"].asyncio, "sleep", no_wait)
+    asyncio.run(foam.background.pop("dreame_read_back"))
+    assert foam.write_history[-1]["read_back"] == {(1, 76): 0, (1, 77): 0}
+    assert foam.data["1.77"] == 0
+
+
+@pytest.mark.parametrize("during", ["snapshot", "properties"])
+def test_poll_keeps_the_activity_read_from_the_vacuum_meanwhile(foam, during):
+    """The cloud still says charging (4) while the vacuum is self-cleaning."""
+    foam.device_values[(2, 1)] = 26
+
+    async def direct_read():
+        await foam._async_read_control_properties({(2, 1), (4, 2)})
+
+    async def snapshot(_did):
+        if during == "snapshot":
+            await direct_read()
+        return {"online": True, "status": 4, "battery": 86}
+
+    async def cache(_did, _keys):
+        if during == "properties":
+            await direct_read()
+        return {"2.1": 4, "3.1": 80}
+
+    foam.api.get_device_snapshot = snapshot
+    foam.api.get_status_props = cache
+    asyncio.run(_refresh(foam))
+    assert foam.data["2.1"] == 26
+    assert foam.data["3.1"] == 80
+    # The next poll is newer than that read.
+    during = None
+    asyncio.run(_refresh(foam))
+    assert foam.data["2.1"] == 4

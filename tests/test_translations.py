@@ -203,3 +203,13 @@ def test_partial_translations_have_valid_keys_and_placeholders():
         for key, value in translated.items():
             assert isinstance(value, str) and value.strip(), f"{path.name}: empty value for {key}"
             assert _placeholders(value) == _placeholders(english[key]), f"{path.name}: placeholders mismatch for {key}"
+
+
+@pytest.mark.parametrize(
+    "path", [COMPONENT / "strings.json", *sorted((COMPONENT / "translations").glob("*.json"))],
+    ids=lambda p: p.name,
+)
+def test_profile_warning_lists_no_model(path: Path):
+    """The warning is about every profile: a list of models gets out of date."""
+    text = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]["init"]["description"]
+    assert not [name for name in ("H14", "H15", "T16") if name in text]

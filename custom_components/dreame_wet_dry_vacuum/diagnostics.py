@@ -177,7 +177,7 @@ def _write_history(coordinator: Any) -> list[dict[str, Any]]:
 
 
 # The broker shared by the accounts of a region. Any other host is not shown.
-_APP_BROKER_RE = re.compile(r"^app\.mt\.[a-z]{2,3}\.iot\.[a-z]+\.[a-z]+$")
+_APP_BROKER_RE = re.compile(r"^app\.mt\.[a-z0-9]{2,3}\.iot\.[a-z]+\.[a-z]+$")
 
 
 def _mqtt_stats(mqtt: Any, coordinator: Any) -> dict[str, Any] | None:

@@ -260,6 +260,7 @@ def test_mqtt_stats_with_an_older_client_object() -> None:
         ("app.mt.eu.iot.dreame.tech", "app.mt.eu.iot.dreame.tech"),
         ("10000.mt.eu.iot.dreame.tech", "other"),
         ("192.168.1.50", "other"),
+        ("app.mt.i2.iot.dreame.tech", "app.mt.i2.iot.dreame.tech"),
         ("app.mt.eu.iot.dreame.tech.home-of-someone.example", "other"),
     ],
 )

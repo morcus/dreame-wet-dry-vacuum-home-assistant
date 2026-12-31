@@ -1380,3 +1380,69 @@ def test_cleaning_solution_ratio_only_exists_where_the_vacuum_has_it(component, 
         with pytest.raises(ValueError):
             asyncio.run(coordinator.async_set_h15_setting((1, 67), 3))
         coordinator.api.set_h15_properties.assert_not_called()
+
+
+def _answers(values):
+    return AsyncMock(return_value=[
+        {"siid": s, "piid": p, "code": 0, "value": value} for (s, p), value in values.items()
+    ])
+
+
+def test_state_read_before_a_refused_command_is_shown(component):
+    coordinator = make_coordinator(component)
+    coordinator.props.update({(1, 28): 4, (3, 1): 90, (1, 8): 4, (4, 2): 0})
+    coordinator.data = coordinator._build_data()
+    coordinator.api.get_properties = _answers({(1, 28): 28})
+    with pytest.raises(ValueError, match="idle device"):
+        asyncio.run(coordinator.async_send_h15_command("start_self_clean"))
+    coordinator.api.set_h15_properties.assert_not_called()
+    assert coordinator.data["1.28"] == 28
+
+
+def test_lifting_arm_read_before_a_refused_change_is_shown(component):
+    coordinator = make_coordinator(component)
+    coordinator.api.get_properties = _answers({(24, 1): 40})
+    with pytest.raises(ValueError, match="lifting arm"):
+        asyncio.run(coordinator.async_set_h15_setting((24, 1), 1, arm_bit=2))
+    assert coordinator.data["24.1"] == 40
+    # The cloud cache cannot replace what the vacuum said.
+    coordinator._apply_h15_values({"24.1": 2}, from_cache=True)
+    assert coordinator.props[(24, 1)] == 40
+
+
+def test_reading_unchanged_values_or_stopping_updates_nothing(component):
+    coordinator = make_coordinator(component)
+    updates = []
+    coordinator.async_set_updated_data = updates.append
+    coordinator.api.get_properties = _answers({(16, 1): 2})
+    asyncio.run(coordinator._async_read_control_properties({(16, 1)}))
+    assert updates == []
+    coordinator.stopping = True
+    coordinator.new_prop_callback = updates.append
+    coordinator.api.get_properties = _answers({(16, 1): 3, (1, 28): 4})
+    asyncio.run(coordinator._async_read_control_properties({(16, 1), (1, 28)}))
+    assert updates == []
+
+
+def test_scan_never_asks_for_the_serial_number(component):
+    keys = component["coordinator"].DreameWetDryCoordinator._all_h15_scan_keys()
+    assert "1.5" not in keys
+    assert {"1.4", "1.6", "2.5", "100.120"} <= set(keys)
+    assert len(keys) == 41 * 120 - 1
+
+
+@pytest.mark.parametrize("event_time", [10**15, 10**18, 10**25, -(10**25)])
+def test_cleaning_record_skips_an_impossible_date(component, event_time):
+    from datetime import UTC, datetime
+
+    coordinator = make_coordinator(component)
+    coordinator.hass = types.SimpleNamespace(config=types.SimpleNamespace(time_zone="UTC"))
+    coordinator.api.get_clean_statistics = AsyncMock(return_value=[])
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    coordinator.api.get_clean_sessions = AsyncMock(return_value=[
+        {"eventTime": event_time, "valueStr": "[]"}, {"eventTime": now_ms, "valueStr": "[]"},
+    ])
+    coordinator.api.check_device_version = AsyncMock(return_value={"curVersion": "2.2.0"})
+    asyncio.run(coordinator._async_refresh_h15_extras())
+    assert len(coordinator.h15_clean_stats["sessions"]) == 1
+    assert coordinator.h15_firmware["curVersion"] == "2.2.0"

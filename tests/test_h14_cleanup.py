@@ -300,6 +300,53 @@ def test_rear_brush_consumable_only_skipped_on_the_h14(component):
     assert {"consumable_back_brush", "consumable_back_brush_percent"} <= keys
 
 
+@pytest.mark.parametrize("model", ["dreame.hold.w2449e", "dreame.hold.w2625l"])
+def test_rear_brush_reported_after_the_setup_gets_its_sensors_once(component, model):
+    """The first scan ends after the entities are created."""
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), types.SimpleNamespace(), "test-device", {"model": model}
+    )
+    coordinator.data = coordinator._build_data()
+    sensors = []
+    asyncio.run(component["sensor"].async_setup_entry(None, types.SimpleNamespace(runtime_data=coordinator), sensors.extend))
+
+    def rear_brush():
+        return sorted(s._attr_unique_id for s in sensors if "back_brush" in s._attr_unique_id)
+
+    coordinator.props[(7, 7)] = -1
+    coordinator.new_prop_callback({(7, 7)})
+    assert rear_brush() == []
+    coordinator.props[(7, 7)] = 3400
+    coordinator.new_prop_callback({(7, 7)})
+    coordinator.new_prop_callback({(7, 7)})
+    assert rear_brush() == [
+        "test-device_consumable_back_brush", "test-device_consumable_back_brush_percent",
+    ]
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w2306e", "dreame.hold.w2506", "dreame.hold.w2449e"])
+@pytest.mark.parametrize("raw", [-1, "-1"])
+def test_unreported_consumable_life_is_unknown(component, model, raw):
+    coordinator = component["coordinator"].DreameWetDryCoordinator(
+        object(), object(), types.SimpleNamespace(), "test-device", {"model": model}
+    )
+    coordinator.data = {"6.7": raw}
+    meta = next(m for m in CONSUMABLE_SENSORS if m["key"] == "front_brush")
+    sensor = component["sensor"].DreameWetDryConsumableSensor(coordinator, meta)
+    assert sensor.native_value is None
+    assert sensor.extra_state_attributes == {}
+    # Used up is a real value.
+    coordinator.data = {"6.7": 0}
+    assert sensor.native_value == 0
+
+
+@pytest.mark.parametrize("raw", [10**15, 10**25, float("inf")])
+def test_impossible_date_is_unknown(component, raw):
+    coordinator = _make_h14_coordinator(component)
+    coordinator.data = {"1.55": raw}
+    assert component["sensor"].DreameWetDrySensor(coordinator, (1, 55)).native_value is None
+
+
 # ---------------------------------------------------------------------------
 # Step 6: H14 entity registry migration
 # ---------------------------------------------------------------------------

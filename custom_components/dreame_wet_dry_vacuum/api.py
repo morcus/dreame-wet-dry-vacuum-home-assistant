@@ -219,8 +219,9 @@ class DreameAPI:
     def _set_domain(self, domain: str) -> None:
         """Use a Dreame-provided API domain when it is safe to trust."""
         raw = domain.strip()
+        # The domain itself is never logged: it comes from the login answer.
         if not raw or "?" in raw or "#" in raw:
-            _LOGGER.warning("Ignoring unexpected Dreame login domain: %s", domain)
+            _LOGGER.warning("Ignoring unexpected Dreame login domain (empty or with parameters)")
             return
         candidate = raw if "://" in raw else f"https://{raw}"
         parts = urlsplit(candidate)
@@ -236,7 +237,7 @@ class DreameAPI:
             or host.startswith(".")
             or ".." in host
         ):
-            _LOGGER.warning("Ignoring unexpected Dreame login domain: %s", domain)
+            _LOGGER.warning("Ignoring unexpected Dreame login domain (not a dreame.tech host)")
             return
         self._base_url = f"https://{host}:13267"
         prefix = host.split(".", 1)[0]
@@ -919,11 +920,11 @@ class DreameAPI:
             ):
                 if isinstance(row, dict):
                     _LOGGER.warning(
-                        "H15 set_properties rejected a row (siid=%s, piid=%s, code=%s, value=%s)",
-                        row.get("siid"),
-                        row.get("piid"),
-                        row.get("code"),
-                        row.get("value"),
+                        "H15 set_properties rejected a row (siid=%s, piid=%s, code=%s, unsupported=%s)",
+                        self._result_code(row.get("siid")),
+                        self._result_code(row.get("piid")),
+                        self._result_code(row.get("code")),
+                        _parse_prop_value(row.get("value")) == -1,
                     )
                 else:
                     _LOGGER.warning("H15 set_properties rejected a row (invalid)")

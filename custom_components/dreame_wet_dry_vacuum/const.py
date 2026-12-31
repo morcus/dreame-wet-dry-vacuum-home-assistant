@@ -1436,11 +1436,13 @@ def build_h15_write_plan(
             return {**levels, (16, 7): 4, (16, 6): 1}
         if key == (16, 8) and value == 0:
             return {key: value}
-        hot = (
-            value
-            if key == (16, 8)
-            else _current({(16, 8): h15_hot_water_or_off(props.get((16, 8)))}, (16, 8))
-        )
+        if key == (16, 8):
+            hot = value
+        elif (16, 8) in select_settings:
+            hot = _current({(16, 8): h15_hot_water_or_off(props.get((16, 8)))}, (16, 8))
+        else:
+            # A model without hot water can still report a value there.
+            hot = 0
         if hot not in H15_HOT_WATER_MAP:
             raise ValueError("Unknown H15 hot water setting")
         if key == (16, 1) and hot:

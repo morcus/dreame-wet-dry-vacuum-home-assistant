@@ -134,7 +134,10 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
                 return False
             if self._key in {(16, 1), (16, 2)} and self.coordinator.data.get("16.7") not in (4, "4"):
                 return False
-            if self._key == (16, 1):
+            if (
+                self._key == (16, 1)
+                and (16, 8) in self.coordinator.profile.settings.select_settings
+            ):
                 hot_water = h15_hot_water_or_off(self.coordinator.data.get("16.8"))
                 return hot_water in (0, "0")
         return True
