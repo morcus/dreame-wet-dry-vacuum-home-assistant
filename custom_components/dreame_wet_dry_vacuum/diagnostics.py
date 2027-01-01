@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -439,11 +440,48 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
     }
 
 
+async def _read_app_settings(coordinator: Any) -> None:
+    """Remember which settings the app shows for this model, or why it failed."""
+    try:
+        found = await coordinator.api.get_app_settings(coordinator.model)
+    except DreameAPIError as err:
+        coordinator.app_settings = {"status": str(err)}
+    except Exception as err:  # noqa: BLE001 - the file is still useful without it
+        coordinator.app_settings = {"status": type(err).__name__}
+    else:
+        coordinator.app_settings = (
+            {"status": "complete", **found}
+            if found
+            else {"status": "nothing for this model on this server"}
+        )
+
+
+def _start_app_settings(coordinator: Any) -> None:
+    """Read the app's settings of the model alongside the scan, until it works."""
+    task = coordinator.app_settings_task
+    if task is not None and not task.done():
+        return
+    if (coordinator.app_settings or {}).get("status") == "complete":
+        return
+    coordinator.app_settings = None
+    coordinator.app_settings_task = coordinator._start_background(
+        _read_app_settings(coordinator), "dreame_diagnostics_app_settings"
+    )
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DreameWetDryConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    scan = await async_scan(entry.runtime_data)
-    result = build_diagnostics(entry.runtime_data, entry.data, entry.options)
+    coordinator = entry.runtime_data
+    # Read during the scan, and never waited for longer than a full scan.
+    deadline = time.monotonic() + SCAN_CACHE_TIMEOUT + SCAN_DEVICE_WAIT
+    _start_app_settings(coordinator)
+    scan = await async_scan(coordinator)
+    if (task := coordinator.app_settings_task) is not None and not task.done():
+        await asyncio.wait({task}, timeout=max(0, deadline - time.monotonic()))
+    result = build_diagnostics(coordinator, entry.data, entry.options)
+    # Which settings the Dreamehome app shows for this model.
+    result["app"] = redact(coordinator.app_settings or {"status": "still running"})
     result["scan"] = scan
     return result

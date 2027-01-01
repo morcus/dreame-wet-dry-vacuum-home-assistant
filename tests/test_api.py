@@ -1,10 +1,13 @@
 """Tests for the cloud API client (fake aiohttp session, no network)."""
 import asyncio
+import io
 import json
+import zipfile
 from urllib.parse import urlsplit
 
 import pytest
 
+from custom_components.dreame_wet_dry_vacuum import api as api_module
 from custom_components.dreame_wet_dry_vacuum.api import (
     DreameAPI,
     DreameAPIError,
@@ -1042,3 +1045,109 @@ def test_refused_row_logs_codes_only(value, unsupported, caplog):
         assert run(api.set_h15_properties("did", {(16, 1): 1})) is False
     assert f"siid=16, piid=invalid, code=-4004, unsupported={unsupported}" in caplog.text
     assert "secret" not in caplog.text
+
+
+# --- settings the app shows for a model (diagnostics) ---
+
+APP_URL = "https://oss.iot.dreame.tech/pd/app/abc.zip"
+
+
+def _archive(files):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+class FileResponse(FakeResponse):
+    def __init__(self, status, data=b""):
+        super().__init__(status, {})
+        self.content = self
+        self._data = data
+
+    async def iter_chunked(self, size):
+        for start in range(0, len(self._data), size):
+            yield self._data[start : start + size]
+
+
+class AppSession(FakeSession):
+    """Signs in, then answers the app's record and its archive."""
+
+    def __init__(self, record, data=b"", status=200):
+        super().__init__(lambda url, kwargs: FakeResponse(200, TOKEN_OK))
+        self.gets = []
+        self._record, self._data, self._status = record, data, status
+
+    def get(self, url, **kwargs):
+        self.gets.append((url, kwargs))
+        if "appplugin" in url:
+            return FakeResponse(200, {"code": 0, "data": self._record})
+        return FileResponse(self._status, self._data)
+
+
+def _app_settings(record, data=b"", status=200):
+    session = AppSession(record, data, status)
+    api = DreameAPI("u", "p", region="cn", country="CN", session=session)
+    return session, run(api.get_app_settings("dreame.hold.w2449p"))
+
+
+RECORD = {
+    "url": "https://oss.iot.dreame.tech/x/abcdreame.vacuum.common_1240.zip",
+    "resPackageUrl": APP_URL, "resPackageVersion": 9,
+}
+
+
+def test_app_settings_come_from_the_archive_of_the_model():
+    data = _archive({"config.json": '{"mechanicalArm": true}', "other.txt": "not read"})
+    session, found = _app_settings(RECORD, data)
+    assert found == {"app_code": "1240", "version": 9, "settings": {"mechanicalArm": True}}
+    (record_url, record_call), (file_url, file_call) = session.gets
+    assert_secure_origin(record_url, "cn.iot.dreame.tech")
+    assert record_call["params"]["model"] == "dreame.hold.w2449p"
+    # The file server gets no credential, and the app's code is not downloaded.
+    assert file_url == APP_URL
+    assert "headers" not in file_call and file_call["allow_redirects"] is False
+
+
+@pytest.mark.parametrize("record", [None, {}, {"version": -1, "url": "", "resPackageUrl": ""}])
+def test_app_settings_of_a_model_unknown_to_the_server(record):
+    session, found = _app_settings(record)
+    assert found is None
+    # Asked for both app versions, and nothing downloaded.
+    assert [call["params"]["appVer"] for _, call in session.gets] == [150, 148]
+
+
+@pytest.mark.parametrize("url", [
+    "http://oss.iot.dreame.tech/a.zip",
+    "https://oss.iot.dreame.tech.example.com/a.zip",
+    "https://192.168.1.10/a.zip",
+    "https://oss.iot.dreame.tech:8443/a.zip",
+    "https://[broken/a.zip",
+    ["https://oss.iot.dreame.tech/a.zip"],
+])
+def test_app_archive_from_an_unexpected_address_is_not_downloaded(url):
+    session = AppSession({**RECORD, "resPackageUrl": url})
+    api = DreameAPI("u", "p", region="cn", country="CN", session=session)
+    with pytest.raises(DreameAPIError, match="Unexpected address"):
+        run(api.get_app_settings("dreame.hold.w2449p"))
+    assert len(session.gets) == 1
+
+
+@pytest.mark.parametrize(("data", "status"), [
+    (b"", 404),
+    (b"not a zip", 200),
+    (_archive({"other.json": "{}"}), 200),
+    (_archive({"config.json": "[1]"}), 200),
+    (_archive({"config.json": "{broken"}), 200),
+    (_archive({"config.json": " " * 70_000}), 200),
+])
+def test_unusable_app_archive_raises_an_api_error(data, status):
+    with pytest.raises(DreameAPIError):
+        _app_settings(RECORD, data, status)
+
+
+def test_app_archive_size_is_limited(monkeypatch):
+    monkeypatch.setattr(api_module, "_APP_FILE_MAX_SIZE", 10)
+    with pytest.raises(DreameAPIError, match="too large"):
+        _app_settings(RECORD, _archive({"config.json": "{}"}))

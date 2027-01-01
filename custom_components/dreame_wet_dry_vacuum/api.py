@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import json
 import logging
 import random
 import re
 import string
 import time
+import zipfile
+import zlib
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -69,6 +72,16 @@ _UNCONFIRMED_TOP_CODES = frozenset({80001})
 AUTO_REGION_ORDER = ("eu", "i2", "de", "sg", "us", "in", "tw", "kr", "ru", "cn")
 AUTO_DISCOVERY_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
+# App versions to ask the settings of a model for, newest first.
+_APP_VERSIONS = (150, 148)
+# The archive with these settings (2 to 7 MB) is only accepted from Dreame's
+# file server or the Alibaba storage behind it, and sent no credentials.
+_APP_FILE_HOSTS = (".dreame.tech", ".aliyuncs.com")
+_APP_FILE_TIMEOUT = aiohttp.ClientTimeout(total=90)
+_APP_FILE_MAX_SIZE = 30 * 1024 * 1024
+_APP_SETTINGS_MAX_SIZE = 64 * 1024
+_APP_CODE_RE = re.compile(r"_(\d{1,6})\.zip$")
+
 
 
 def _md5_password(password: str) -> str:
@@ -123,6 +136,19 @@ def _describe_reply(status: int, body: Any) -> str:
     if isinstance(code, int) and not isinstance(code, bool):
         return f"{status}, cloud code {code}"
     return str(status)
+
+
+def _read_app_settings(data: bytes) -> dict[str, Any] | None:
+    """Return the settings file of an app archive, and nothing else from it."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            info = archive.getinfo("config.json")
+            if info.file_size > _APP_SETTINGS_MAX_SIZE:
+                return None
+            settings = json.loads(archive.read(info).decode("utf-8-sig"))
+    except (KeyError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error):
+        return None
+    return settings if isinstance(settings, dict) else None
 
 
 class DreameAPIError(Exception):
@@ -347,7 +373,11 @@ class DreameAPI:
         )
 
     async def _authed_post(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """POST with bearer auth; re-login and retry exactly once on 401.
+        """POST a JSON payload, see _authed_request."""
+        return await self._authed_request("post", url, json=payload)
+
+    async def _authed_request(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
+        """Request with bearer auth; re-login and retry exactly once on 401.
 
         Raises DreameAuthError if the re-login itself is rejected (bad
         credentials), DreameAPIError for transport/protocol failures.
@@ -357,11 +387,11 @@ class DreameAPI:
         for attempt in (1, 2):
             token_used = self._access_token
             try:
-                async with session.post(
+                async with getattr(session, method)(
                     url,
                     headers=self._get_auth_headers(),
-                    json=payload,
                     timeout=self._request_timeout,
+                    **kwargs,
                 ) as resp:
                     if resp.status == 401 and attempt == 1:
                         async with self._login_lock:
@@ -387,6 +417,64 @@ class DreameAPI:
             self._base_url + "/dreame-user-iot/iotuserbind/device/info",
             {"did": str(device_id)},
         )
+
+    async def get_app_settings(self, model: str) -> dict[str, Any] | None:
+        """Return which settings the Dreamehome app shows for a model.
+
+        The app reads them from a small file kept for each model: mostly yes / no
+        values (hot water, lifting arm, light, ...). Only this file is read from
+        the archive, and the app's code is not downloaded. Returns None when the
+        server of this account has nothing for the model.
+        """
+        for app_version in _APP_VERSIONS:
+            reply = await self._authed_request(
+                "get",
+                self._base_url + "/dreame-product/upgrades/appplugin",
+                params={"model": model, "appVer": app_version, "os": 1},
+            )
+            record = reply.get("data")
+            if isinstance(record, dict) and record.get("resPackageUrl"):
+                break
+        else:
+            return None
+        settings = await asyncio.to_thread(
+            _read_app_settings, await self._download_app_file(record["resPackageUrl"])
+        )
+        if settings is None:
+            raise DreameAPIError("No settings file in the app archive")
+        code = _APP_CODE_RE.search(str(record.get("url") or ""))
+        return {
+            # Models with the same number share the same app code.
+            "app_code": code.group(1) if code else None,
+            "version": record.get("resPackageVersion"),
+            "settings": settings,
+        }
+
+    async def _download_app_file(self, url: Any) -> bytes:
+        """Download an archive of the app, without any account credential."""
+        try:
+            parts = urlsplit(url) if isinstance(url, str) else urlsplit("")
+            host = (parts.hostname or "").lower()
+            trusted = parts.scheme == "https" and parts.port in (None, 443)
+        except ValueError:
+            host, trusted = "", False
+        if not trusted or not host.endswith(_APP_FILE_HOSTS):
+            raise DreameAPIError("Unexpected address for the app archive")
+        session = await self._get_session()
+        data = bytearray()
+        try:
+            async with session.get(
+                url, timeout=_APP_FILE_TIMEOUT, allow_redirects=False
+            ) as resp:
+                if resp.status != 200:
+                    raise DreameAPIError(f"App archive not available ({resp.status})")
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    data += chunk
+                    if len(data) > _APP_FILE_MAX_SIZE:
+                        raise DreameAPIError("App archive too large")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise DreameAPIError(f"App archive not downloaded ({type(err).__name__})") from err
+        return bytes(data)
 
     async def get_clean_statistics(
         self, device_id: str, piid: int, stat_type: int, begin_ms: int, end_ms: int, time_zone: str

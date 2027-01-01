@@ -39,6 +39,9 @@ def _answer(values=None, refused=()):
     return AsyncMock(side_effect=probe)
 
 
+APP_SETTINGS = {"app_code": "1240", "version": 9, "settings": {"isSupportHotWaterMode": True}}
+
+
 def _coordinator(probe=None, cache=None, online=True):
     return types.SimpleNamespace(
         device_id="did-secret",
@@ -49,12 +52,15 @@ def _coordinator(probe=None, cache=None, online=True):
         diagnostics_scans={},
         diagnostics_answers={},
         diagnostics_task=None,
+        app_settings=None,
+        app_settings_task=None,
         _start_background=lambda coro, name: asyncio.create_task(coro),
         mqtt=None,
         api=types.SimpleNamespace(
             get_status_props=AsyncMock(return_value=cache or {}),
             probe_properties=probe or _answer(),
             set_property=AsyncMock(),
+            get_app_settings=AsyncMock(return_value=APP_SETTINGS),
         ),
     )
 
@@ -316,6 +322,67 @@ def test_downloaded_file_contains_the_scan_for_an_unknown_model():
     assert result["prop_changes"] == {}
     text = json.dumps(result)
     assert "hunter2" not in text and "did-secret" not in text
+
+
+def _download(coord, times=1):
+    """Return the files of several downloads in a row."""
+    entry = types.SimpleNamespace(runtime_data=coord, data={}, options={})
+
+    async def run():
+        return [
+            await diagnostics.async_get_config_entry_diagnostics(None, entry)
+            for _ in range(times)
+        ]
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("online", [True, False])
+def test_app_settings_are_read_once(online):
+    coord = _coordinator(online=online)
+    for result in _download(coord, times=2):
+        assert result["app"] == {"status": "complete", **APP_SETTINGS}
+    coord.api.get_app_settings.assert_awaited_once_with("dreame.hold.unknown")
+
+
+@pytest.mark.parametrize(("answer", "status"), [
+    (None, "nothing for this model on this server"),
+    (DreameAPIError("Request failed (500)"), "Request failed (500)"),
+    (RuntimeError("did-secret"), "RuntimeError"),
+])
+def test_app_settings_that_fail_do_not_spoil_the_file(answer, status):
+    coord = _coordinator()
+    coord.api.get_app_settings = AsyncMock(side_effect=[answer, APP_SETTINGS])
+    first, second = _download(coord, times=2)
+    assert first["app"] == {"status": status}
+    assert first["scan"]["device"]["status"] == "complete"
+    # Asked again by the next download.
+    assert second["app"]["status"] == "complete"
+
+
+def test_slow_app_settings_do_not_hold_the_download(monkeypatch):
+    monkeypatch.setattr(diagnostics, "SCAN_CACHE_TIMEOUT", 0.05)
+    monkeypatch.setattr(diagnostics, "SCAN_DEVICE_WAIT", 0.05)
+    coord = _coordinator()
+    ready = asyncio.Event()
+
+    async def slow(_model):
+        await ready.wait()
+        return APP_SETTINGS
+
+    coord.api.get_app_settings = AsyncMock(side_effect=slow)
+    entry = types.SimpleNamespace(runtime_data=coord, data={}, options={})
+
+    async def run():
+        first = await diagnostics.async_get_config_entry_diagnostics(None, entry)
+        ready.set()
+        second = await diagnostics.async_get_config_entry_diagnostics(None, entry)
+        return first["app"], second["app"]
+
+    first, second = asyncio.run(run())
+    assert first == {"status": "still running"}
+    assert second["status"] == "complete"
+    coord.api.get_app_settings.assert_awaited_once()
 
 
 def test_probe_keeps_refused_rows_and_drops_unrequested_ones():

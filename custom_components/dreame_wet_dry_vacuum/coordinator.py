@@ -192,6 +192,9 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Every answer the vacuum gave to these downloads: (code, value).
         self.diagnostics_answers: dict[tuple[int, int], tuple[Any, Any]] = {}
         self.diagnostics_task: asyncio.Task | None = None
+        # What the app shows for this model: read once, by the first download.
+        self.app_settings: dict[str, Any] | None = None
+        self.app_settings_task: asyncio.Task | None = None
         self._h15_discovery_lock = asyncio.Lock()
         store_suffix = "t16_settings" if self._is_t16 else "h15_settings"
         self._h15_settings_store: Store = Store(

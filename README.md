@@ -203,7 +203,7 @@ Installations made before version 0.5.0 were pinned to the **H14 Pro** profile, 
 
 For a wrong value, an unsupported model or a bug report, download the diagnostics: open **Settings → Devices & services → Dreame Wet & Dry Vacuum**, then choose **Download diagnostics** in the ⋮ menu of your vacuum. Your email, password, device ID, name and network details are removed; the model and property values are kept.
 
-The download asks the vacuum for all the values the Dreamehome app knows, so it can take about 20 seconds. Home Assistant then keeps asking in the background for up to 90 seconds. It only reads: nothing is changed on the vacuum.
+The download asks the vacuum for all the values the Dreamehome app knows, so it can take about 20 seconds. Home Assistant then keeps asking in the background for up to 90 seconds. It only reads: nothing is changed on the vacuum. It also asks Dreame which settings the Dreamehome app shows for your model (the `app` section), which helps to support it.
 
 To help support a new model:
 
