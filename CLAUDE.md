@@ -1,16 +1,19 @@
 # Project guide
 
-Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dreame_wet_dry_vacuum`), distributed through HACS. Code in `custom_components/dreame_wet_dry_vacuum/`, unit tests in `tests/` (no Home Assistant install needed).
+Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dreame_wet_dry_vacuum`), distributed through HACS. Code in `custom_components/dreame_wet_dry_vacuum/`, unit tests in `tests/` (no Home Assistant install needed), tests inside a real Home Assistant with a fake Dreame cloud in `tests_ha/`.
 
 ## Checks before pushing
 
 - `pytest`
 - `uvx ruff@0.17.6 check .`: always use the Ruff version pinned in `.github/workflows/validate.yml`. Other versions report different rules; a local Ruff of another version is not a valid check.
+- `uvx --python 3.14 --with homeassistant --with pycryptodome --with paho-mqtt --with pytest-asyncio --with pytest-timeout pytest tests_ha`: also works on Windows.
 - CI (`Validate`) runs HACS, hassfest, Ruff and pytest on Python 3.12 and 3.13. All of them must pass, with no ignored checks.
+- CI (`Home Assistant`) runs `tests_ha` every night and on each push, on the oldest version allowed in `hacs.json`, the current one and the beta. A failure on the beta only announces a change to prepare for: it does not block a release.
+- `tests_ha/published_entities.json` lists the entities of the last release. Never edit it to make a test pass: a missing entity or option breaks the users' automations. Only an intended removal, with its cleanup, is taken out of it. A new model gets a vacuum in `tests_ha/fake_cloud.py`.
 
 ## Code conventions
 
-- Model-specific behaviour goes through the profiles in `models.py` (`h14_pro`, `h14_dual`, `h15_pro_heat`, `h15_mix`, `h15_foamwash`, `t16_pro_heat`, `t16_pro_steam`, `generic`). A new model gets a profile and a row in the README's Supported models table.
+- Model-specific behaviour goes through the profiles in `models.py` (`h14_pro`, `h14_dual`, `h15_pro_heat`, `h15_pro`, `h15_mix`, `h15_foamwash`, `t16_pro_heat`, `t16_pro_steam`, `generic`). A new model gets a profile and a row in the README's Supported models table.
 - Keep existing installations stable: never change an entity's unique ID, the option values of a select or enum sensor (they are its states, used in automations) or the storage keys (`h15_settings`, `t16_settings`).
 - When an entity is removed or disabled, clean it up on existing installations once: match it by domain and unique ID in the entity registry, and record a flag in the config entry data so it runs only once (see the H14 and H15 cleanups in `__init__.py`). Never disable again an entity the user re-enabled.
 - Never write a value the vacuum did not report: leave an unknown companion setting out of the batch, or refuse the change. A guessed default overwrites the user's own setting.
@@ -39,4 +42,4 @@ Home Assistant custom integration for Dreame wet & dry stick vacuums (domain `dr
 
 ## README
 
-English, generic and user-facing: supported models first, features by category, one collapsible `<details>` section per model with its exact entities (checked against the code). The Supported models table describes features with the same words on every row, and its status is only Supported, Experimental or Read-only: no mention of who tested what. No maintainer-only content (HACS checklist, CI details, release process).
+English, generic and user-facing: supported models first, features by category, one collapsible `<details>` section per model with its exact entities (checked against the code). The Supported models table only gives the model, its ID and its status (Supported, Experimental or Read-only), sorted by range: features go in the sections per model, and there is no mention of who tested what. No maintainer-only content (HACS checklist, CI details, release process).

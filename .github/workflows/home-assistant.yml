@@ -1,0 +1,48 @@
+# The integration inside a real Home Assistant, with a fake Dreame cloud.
+# Separate from Validate: a change in Home Assistant must not block a release.
+name: Home Assistant
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-assistant-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Home Assistant ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version allowed in hacs.json.
+          - version: minimum
+            python: "3.12"
+          - version: stable
+            python: "3.14"
+          # Once a beta is out, it shows a problem before the users have it.
+          - version: beta
+            python: "3.14"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install Home Assistant
+        run: |
+          version="$(python tests_ha/ha_version.py ${{ matrix.version }})"
+          echo "Home Assistant $version" | tee -a "$GITHUB_STEP_SUMMARY"
+          pip install "homeassistant==$version" "pycryptodome>=3.19.0" "paho-mqtt>=2.0.0" \
+            pytest pytest-asyncio pytest-timeout
+      - name: Run the tests
+        run: pytest tests_ha -q
