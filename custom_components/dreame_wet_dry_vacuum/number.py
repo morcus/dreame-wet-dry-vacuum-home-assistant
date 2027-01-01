@@ -30,9 +30,10 @@ async def async_setup_entry(
         async_add_entities(
             DreameH15Number(coordinator, key)
             for key in coordinator.profile.settings.number_settings
-            if not (
-                coordinator.is_t16
-                and (key == (1, 76) or coordinator.props.get(key) in (-1, "-1"))
+            # The schedule time has its own time entity, except on the H15 Pro Heat.
+            if not (key == (1, 76) and coordinator.is_pro_heat_translated)
+            and not (
+                coordinator.is_t16 and coordinator.props.get(key) in (-1, "-1")
             )
         )
         return

@@ -95,7 +95,7 @@ class DreameH15Setting(CoordinatorEntity[DreameWetDryCoordinator]):
         tables = coordinator.profile.settings
         if arm_bit is None and key in tables.translation_keys:
             self._attr_translation_key = tables.translation_keys[key]
-        elif arm_bit is not None and coordinator.is_h15_foamwash:
+        elif arm_bit is not None and tables.translation_keys:
             self._attr_translation_key = f"lifting_arm_{tables.arm_modes[arm_bit]}"
         else:
             self._attr_name = (

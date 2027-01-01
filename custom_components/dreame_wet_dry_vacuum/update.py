@@ -33,7 +33,7 @@ class DreameH15FirmwareUpdate(CoordinatorEntity[DreameWetDryCoordinator], Update
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device_id}_h15_firmware"
-        if coordinator.is_t16:
+        if coordinator.is_pro_heat_translated:
             self._attr_translation_key = "t16_firmware"
         else:
             self._attr_name = "Firmware"

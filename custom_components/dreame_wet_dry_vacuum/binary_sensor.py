@@ -214,7 +214,7 @@ class DreameWetDryMappedAlert(CoordinatorEntity[DreameWetDryCoordinator], Binary
         self._meta = meta
         self._attr_unique_id = f"{coordinator.device_id}_{meta['key']}"
         if (
-            coordinator.is_t16
+            coordinator.is_pro_heat_translated
             and meta["key"] in T16_ALERT_TRANSLATION_KEYS
         ):
             self._attr_translation_key = T16_ALERT_TRANSLATION_KEYS[meta["key"]]

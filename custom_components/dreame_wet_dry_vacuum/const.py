@@ -451,6 +451,12 @@ H15_PRO_HEAT_MODELS = frozenset(
     {H15_PRO_HEAT_MODEL, H15_PRO_HEAT_MODEL_ALT, H15_PRO_HEAT_MODEL_N}
 )
 
+# H15 Pro: the Pro Heat telemetry, without hot water, light or smart drying.
+H15_PRO_MODELS = frozenset({"dreame.hold.w2448e"})
+# No sensor for these: a single roller brush (7.7), and a dirty water tank status
+# (4.6) that can stay on "full" after the tank was emptied. The alert uses 4.2.
+H15_PRO_SKIPPED_SENSORS = frozenset({(4, 6), (7, 7)})
+
 H15_MIX_MODELS = frozenset({"dreame.hold.w2506", "dreame.hold.w2506f"})
 # Observed on w2506. Only expose the shared properties that apply to the Mix.
 H15_MIX_SENSOR_KEYS = (
@@ -1602,6 +1608,8 @@ def build_h15_command_plan(
     if command not in H15_BUTTON_COMMANDS:
         raise ValueError("Unknown device command")
     tables = PRO_HEAT_TABLES[profile_key]
+    if tables.commands is not None and command not in tables.commands:
+        raise ValueError(f"This command is not supported on {tables.name}")
     meta = H15_BUTTON_COMMANDS[command]
     if "move" in meta:
         if tables.family == FAMILY_T16:
@@ -2105,6 +2113,8 @@ class SettingsTables:
     arm_modes: dict[int, str] = field(default_factory=lambda: H15_ARM_MODES)
     # Translation keys of the setting entities. None: English names (H15 Pro Heat).
     translation_keys: dict[tuple[int, int], str] = field(default_factory=dict)
+    # Commands of H15_BUTTON_COMMANDS the model has; None: all of them.
+    commands: frozenset[str] | None = None
 
 
 # H15 Pro FoamWash (w2515e): settings compared with the app one by one on a real
@@ -2139,6 +2149,26 @@ H15_PROPERTY_META[(1, 84)] = {
 }
 
 
+# H15 Pro (w2448e): values and write batches from the app's code for this model,
+# compared with captures of a real device for suction, water, drying, custom mode
+# and auto rinse. Left out: hot water, smart drying, detergent ratio and light,
+# which the app does not show, and traction, which the vacuum refused.
+H15_PRO_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
+    (16, 7): H15_FOAMWASH_SELECT_OPTIONS[(16, 7)],
+    (16, 1): T16_SELECT_OPTIONS[(16, 1)],
+    (16, 2): T16_SELECT_OPTIONS[(16, 2)],
+    (1, 8): H15_FOAMWASH_SELECT_OPTIONS[(1, 8)],
+    (1, 10): T16_SELECT_OPTIONS[(1, 10)],
+    (1, 77): T16_SELECT_OPTIONS[(1, 77)],
+    (1, 17): T16_SELECT_OPTIONS[(1, 17)],
+}
+H15_PRO_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
+    (16, 6): (1, 0),
+    (1, 7): (0, 1),
+    (1, 9): (0, 1),
+}
+
+
 # Keyed by profile key (see models.py).
 PRO_HEAT_TABLES: dict[str, SettingsTables] = {
     "h15_pro_heat": SettingsTables(
@@ -2149,6 +2179,27 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
         switch_settings=H15_SWITCH_SETTINGS,
         control_keys=H15_CONTROL_KEYS,
         select_options={},
+    ),
+    "h15_pro": SettingsTables(
+        family=FAMILY_H15,
+        name="H15 Pro",
+        select_settings=H15_PRO_SELECT_OPTIONS,
+        primary_select_keys=set(H15_PRO_SELECT_OPTIONS),
+        switch_settings=H15_PRO_SWITCH_SETTINGS,
+        control_keys=(
+            set(H15_PRO_SELECT_OPTIONS)
+            | set(H15_PRO_SWITCH_SETTINGS)
+            | set(H15_NUMBER_SETTINGS)
+            # Copies of the self-cleaning and drying modes, and the lifting arm.
+            | {(1, 75), (1, 81), (1, 82), (1, 83), (24, 1)}
+        ),
+        select_options=H15_PRO_SELECT_OPTIONS,
+        read_back=True,
+        # The same arm modes as the FoamWash in the app's code.
+        arm_modes=H15_FOAMWASH_ARM_MODES,
+        translation_keys=T16_SETTING_TRANSLATION_KEYS,
+        # A single roller brush, and no remote movement.
+        commands=H15_FOAMWASH_COMMANDS,
     ),
     "h15_foamwash": SettingsTables(
         family=FAMILY_H15,

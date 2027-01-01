@@ -15,7 +15,6 @@ from . import DreameWetDryConfigEntry
 from .api import DreameAPIError
 from .const import (
     DOMAIN,
-    H15_ARM_MODES,
     H15_DRY_STATES,
     H15_SCHEDULE_DAYS,
     H15_WASH_PAUSED_STATES,
@@ -72,7 +71,7 @@ async def async_setup_entry(
             ),
             *(
                 DreameH15Switch(coordinator, (24, 1), arm_bit=bit)
-                for bit in H15_ARM_MODES
+                for bit in coordinator.profile.settings.arm_modes
                 if not coordinator.is_t16
             ),
             *(
@@ -147,7 +146,7 @@ class DreameWetDryScheduleDaySwitch(DreameH15Setting, SwitchEntity):
     def __init__(self, coordinator, day: int) -> None:
         super().__init__(coordinator, (1, 77))
         self._day = day
-        if coordinator.is_t16 or coordinator.is_h15_foamwash:
+        if coordinator.is_pro_heat_translated or coordinator.is_h15_foamwash:
             self.__dict__.pop("_attr_name", None)
             self._attr_translation_key = f"t16_schedule_day_{day}"
         else:

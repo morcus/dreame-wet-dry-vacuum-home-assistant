@@ -174,7 +174,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.profile_option: str | None = None
         self._is_h15 = self.profile.key == "h15_pro_heat"
         self._is_t16 = self.profile.is_t16
-        self._is_pro_heat = self._is_h15 or self._is_t16
+        self._is_pro_heat = self._is_h15 or self._is_t16 or self.is_h15_pro
         # Mix command confirmation needs fresh status and tank readings. MQTT
         # messages received during a poll take precedence over the cloud cache.
         self._mix_seen: set[tuple[int, int]] = set()
@@ -242,6 +242,19 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_pro_heat(self) -> bool:
         """Return whether this coordinator uses the Pro Heat (H15 / T16) engine."""
         return self._is_pro_heat
+
+    @property
+    def is_h15_pro(self) -> bool:
+        """Return whether this entry uses the H15 Pro profile."""
+        return self.profile.key == "h15_pro"
+
+    @property
+    def is_pro_heat_translated(self) -> bool:
+        """Return whether a Pro Heat engine model has translated entity names.
+
+        The H15 Pro Heat keeps the English names it had first.
+        """
+        return self._is_t16 or self.is_h15_pro
 
     @property
     def is_h15_mix(self) -> bool:
@@ -584,6 +597,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.profile.settings is None
             or command not in H15_BUTTON_COMMANDS
             or (self.is_h15_foamwash and command not in H15_FOAMWASH_COMMANDS)
+            or command not in (self.profile.settings.commands or H15_BUTTON_COMMANDS)
         ):
             raise ValueError("Unsupported command for this model")
         meta = H15_BUTTON_COMMANDS[command]

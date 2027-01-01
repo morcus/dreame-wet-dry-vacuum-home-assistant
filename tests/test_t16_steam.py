@@ -345,9 +345,9 @@ def test_read_back_failure_is_not_fatal(component, monkeypatch):
     assert "secret" not in str(write)
 
 
-def test_only_the_steam_and_foamwash_models_read_back(component):
+def test_only_some_models_read_back(component):
     for key, tables in PRO_HEAT_TABLES.items():
-        assert tables.read_back is (key in {STEAM, "h15_foamwash"})
+        assert tables.read_back is (key in {STEAM, "h15_foamwash", "h15_pro"})
     heat = _make_t16_coordinator(component)
     heat._start_background = None  # Would fail if called.
     asyncio.run(heat.async_set_h15_setting((1, 7), 1))

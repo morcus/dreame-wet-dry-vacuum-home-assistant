@@ -49,6 +49,7 @@ _H15_CONTROLS_SCHEMA_KEY = "_h15_controls_schema"
 _H14_LAYOUT_SCHEMA_KEY = "_h14_layout_schema"
 _T16_ENTITY_SCHEMA_KEY = "_t16_entity_schema"
 _T16_ENTITY_SCHEMA_VERSION = 1
+_H15_PRO_ENTITY_SCHEMA_KEY = "_h15_pro_entity_schema"
 _VACUUM_ENTITY_SCHEMA_KEY = "_vacuum_entity_removed"
 _H15_MAPPING_BUTTON_REMOVED_KEY = "_h15_mapping_button_removed"
 _MAPPING_SENSOR_REMOVED_KEY = "_mapping_sensor_removed"
@@ -389,11 +390,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
             disabled_count,
         )
 
-    # One-time T16 Pro Heat cleanup when upgrading an existing entry that
+    # One-time T16 and H15 Pro cleanup when upgrading an existing entry that
     # previously ran in read-only generic (or inherited H14) mode.
+    schema_key = (
+        _T16_ENTITY_SCHEMA_KEY
+        if coordinator.is_t16
+        else _H15_PRO_ENTITY_SCHEMA_KEY
+        if coordinator.is_h15_pro
+        else None
+    )
     if (
-        coordinator.is_t16
-        and entry.data.get(_T16_ENTITY_SCHEMA_KEY, 0) < _T16_ENTITY_SCHEMA_VERSION
+        schema_key is not None
+        and entry.data.get(schema_key, 0) < _T16_ENTITY_SCHEMA_VERSION
     ):
         registry = er.async_get(hass)
         did = coordinator.device_id
@@ -424,7 +432,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
                 removed_t16 += 1
         hass.config_entries.async_update_entry(
             entry,
-            data={**entry.data, _T16_ENTITY_SCHEMA_KEY: _T16_ENTITY_SCHEMA_VERSION},
+            data={**entry.data, schema_key: _T16_ENTITY_SCHEMA_VERSION},
         )
         if removed_t16:
             _LOGGER.info(

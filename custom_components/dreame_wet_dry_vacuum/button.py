@@ -38,7 +38,7 @@ async def async_setup_entry(
         async_add_entities([DreameH15MixSelfCleanButton(coordinator)])
         return
 
-    if coordinator.is_h15_foamwash:
+    if coordinator.is_h15_foamwash or coordinator.is_h15_pro:
         async_add_entities(
             DreameWetDryCommandButton(coordinator, command, H15_BUTTON_COMMANDS[command])
             for command in H15_FOAMWASH_BUTTON_TRANSLATION_KEYS
@@ -171,7 +171,7 @@ class DreameWetDryCommandButton(CoordinatorEntity[DreameWetDryCoordinator], Butt
     def __init__(self, coordinator, command: str, meta: dict) -> None:
         super().__init__(coordinator)
         self._command = command
-        if coordinator.is_h15_foamwash:
+        if coordinator.is_h15_foamwash or coordinator.is_h15_pro:
             self._attr_translation_key = H15_FOAMWASH_BUTTON_TRANSLATION_KEYS[command]
         elif (
             coordinator.is_t16

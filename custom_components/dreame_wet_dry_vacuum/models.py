@@ -18,6 +18,7 @@ from .const import (
     H15_MIX_MODELS,
     H15_PRO_HEAT_MODEL_N,
     H15_PRO_HEAT_MODELS,
+    H15_PRO_MODELS,
     H15_VOICE_LANGUAGE_MAP_N,
     PRO_HEAT_TABLES,
     T16_PRO_HEAT_MODEL,
@@ -91,6 +92,17 @@ H15_PRO_HEAT = ModelProfile(
     settings=PRO_HEAT_TABLES["h15_pro_heat"],
 )
 
+# H15 Pro (dreame.hold.w2448e): the Pro Heat engine with the settings of the
+# app's own code for this model; no control is confirmed through Home Assistant yet.
+H15_PRO = ModelProfile(
+    key="h15_pro",
+    name="H15 Pro",
+    tested=False,
+    writable=True,
+    platforms=(*H15_PRO_HEAT.platforms, Platform.TIME),
+    settings=PRO_HEAT_TABLES["h15_pro"],
+)
+
 H15_MIX = ModelProfile(
     key="h15_mix",
     name="H15 Mix",
@@ -161,6 +173,7 @@ PROFILES_BY_KEY: dict[str, ModelProfile] = {
         H14_PRO,
         H14_DUAL,
         H15_PRO_HEAT,
+        H15_PRO,
         H15_MIX,
         H15_FOAMWASH,
         T16_PRO_HEAT,
@@ -173,6 +186,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     **{model: H14_PRO for model in H14_PRO_MODELS},
     **{model: H14_DUAL for model in H14_DUAL_MODELS},
     **{model: H15_PRO_HEAT for model in H15_PRO_HEAT_MODELS},
+    **{model: H15_PRO for model in H15_PRO_MODELS},
     **{model: H15_MIX for model in H15_MIX_MODELS},
     **{model: H15_FOAMWASH for model in H15_FOAMWASH_MODELS},
     T16_PRO_HEAT_MODEL: T16_PRO_HEAT,

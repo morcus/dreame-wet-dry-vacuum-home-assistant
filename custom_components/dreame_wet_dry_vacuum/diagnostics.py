@@ -246,7 +246,7 @@ def build_diagnostics(
         "snapshot": redact(dict(coordinator.snapshot)),
         "device": redact(dict(coordinator.device_info_raw)),
     }
-    if is_h15:
+    if is_h15 or getattr(profile, "key", None) == "h15_pro":
         result["h15"] = {
             "app_default_props": sorted(
                 f"{siid}.{piid}" for siid, piid in coordinator.h15_app_defaults

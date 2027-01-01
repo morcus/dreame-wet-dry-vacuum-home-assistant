@@ -26,6 +26,7 @@ from .const import (
     H15_FOAMWASH_DETERGENT,
     H15_GENERAL_SENSOR_KEYS,
     H15_MIX_SENSOR_KEYS,
+    H15_PRO_SKIPPED_SENSORS,
     H15_PROPERTY_META,
     H15_SCHEDULE_DAYS,
     H15_WARN_FIELDS,
@@ -179,6 +180,8 @@ def _setup_h15_sensors(
         for key in sorted(keys):
             if key in added or h15_sensor_is_optional(key) or coordinator.props.get(key) in (None, -1, "-1"):
                 continue
+            if coordinator.is_h15_pro and key in H15_PRO_SKIPPED_SENSORS:
+                continue
             added.add(key)
             entities.append(DreameH15PropertySensor(coordinator, key))
             if key == (7, 7) and _int_or(coordinator.props.get(key), -1) >= 0:
@@ -216,7 +219,7 @@ class DreameH15CleanTimeSensor(CoordinatorEntity[DreameWetDryCoordinator], Senso
     def __init__(self, coordinator: DreameWetDryCoordinator, period: str) -> None:
         super().__init__(coordinator)
         self._period = period
-        if coordinator.is_t16:
+        if coordinator.is_pro_heat_translated:
             self._attr_translation_key = f"t16_clean_time_{period}"
         else:
             self._attr_name = _CLEAN_PERIOD_NAMES[period]
@@ -256,7 +259,7 @@ class DreameH15CleanSessionsSensor(CoordinatorEntity[DreameWetDryCoordinator], S
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
-        if coordinator.is_t16:
+        if coordinator.is_pro_heat_translated:
             self._attr_translation_key = "t16_clean_sessions_week"
         else:
             self._attr_name = "Cleaning sessions (7 days)"
@@ -288,7 +291,7 @@ class DreameH15LastSessionSensor(CoordinatorEntity[DreameWetDryCoordinator], Sen
 
     def __init__(self, coordinator: DreameWetDryCoordinator) -> None:
         super().__init__(coordinator)
-        if coordinator.is_t16:
+        if coordinator.is_pro_heat_translated:
             self._attr_translation_key = "last_clean_time"
         else:
             self._attr_name = "Last cleaning"
@@ -343,8 +346,7 @@ class DreameH15PropertySensor(
         self._attr_unique_id = (
             f"{coordinator.device_id}_h15_property_{key[0]}_{key[1]}"
         )
-        is_t16 = coordinator.is_t16
-        if is_t16 and key in T16_SENSOR_TRANSLATION_KEYS:
+        if coordinator.is_pro_heat_translated and key in T16_SENSOR_TRANSLATION_KEYS:
             self._attr_translation_key = T16_SENSOR_TRANSLATION_KEYS[key]
             if key == (1, 28):
                 self._attr_device_class = SensorDeviceClass.ENUM
@@ -421,8 +423,7 @@ class DreameH15PropertySensor(
             except (ValueError, TypeError):
                 return f"Unknown ({raw})"
 
-        is_t16 = self.coordinator.is_t16
-        if is_t16 and self._key in {(1, 28), (4, 6)}:
+        if self.coordinator.is_pro_heat_translated and self._key in {(1, 28), (4, 6)}:
             try:
                 numeric = int(raw)
             except (TypeError, ValueError):
@@ -465,7 +466,9 @@ class DreameH15PropertySensor(
             fields = H15_WARN_FIELDS if self._key == (4, 1) else H15_ERROR_FIELDS
             attrs["active_alerts"] = decode_h15_alerts(raw, fields)
             attrs["mapping_source"] = (
-                "Dreamehome warnVersion=2"
+                "Dreamehome warnVersion=1"
+                if self.coordinator.is_h15_pro
+                else "Dreamehome warnVersion=2"
                 if self.coordinator.is_t16
                 else "Dreamehome warnVersion=2 (w2449e)"
             )
