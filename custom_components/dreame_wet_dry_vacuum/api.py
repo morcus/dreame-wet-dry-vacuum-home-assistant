@@ -55,6 +55,8 @@ COUNTRY_BOOTSTRAP_REGION = {
     "TW": "tw",
     "SG": "sg",
     "IN": "in",
+    # Israeli accounts use the Asia-Pacific / Middle East cloud group.
+    "IL": "sg",
     "KR": "kr",
 }
 
