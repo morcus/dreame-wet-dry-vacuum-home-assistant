@@ -6,7 +6,7 @@ handling of api.py run as they do with the real cloud.
 from __future__ import annotations
 
 from typing import Any, Self
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 USERNAME = "someone@example.invalid"
 PASSWORD = "correct-password"
@@ -81,6 +81,8 @@ class FakeCloud:
         self.password_accepted = True
         self.down = False
         self.logins = 0
+        # The last login: server, account and country.
+        self.signed_in: tuple[str, str, str] | None = None
         self.token = ""
         # Properties of each write received, in order.
         self.writes: list[dict[str, Any]] = []
@@ -98,12 +100,13 @@ class FakeCloud:
         self.token = "expired"
 
     def get(self, url: str, **kwargs: Any) -> FakeResponse:
-        return self._answer(urlsplit(url).path, kwargs)
+        return self._answer(urlsplit(url), kwargs)
 
     def post(self, url: str, **kwargs: Any) -> FakeResponse:
-        return self._answer(urlsplit(url).path, kwargs)
+        return self._answer(urlsplit(url), kwargs)
 
-    def _answer(self, path: str, request: dict[str, Any]) -> FakeResponse:
+    def _answer(self, url: SplitResult, request: dict[str, Any]) -> FakeResponse:
+        path = url.path
         if self.down:
             return FakeResponse(503, "unavailable")
         if path.endswith("/oauth/token"):
@@ -111,6 +114,8 @@ class FakeCloud:
                 return FakeResponse(401, {"error": "invalid_grant"})
             self.logins += 1
             self.token = f"secret-token-{self.logins}"
+            data = request["data"]
+            self.signed_in = (url.hostname or "", data["username"], data["country"])
             return FakeResponse(200, {"access_token": self.token, "uid": UID, "region": "eu"})
         if not any(self.token in str(value) for value in request["headers"].values()):
             return FakeResponse(401, {"code": 401})
@@ -120,7 +125,11 @@ class FakeCloud:
         if path.endswith("/iotstatus/props"):
             keys = payload["keys"].split(",")
             return self._ok(
-                [{"key": key, "value": self.props[key]} for key in keys if key in self.props]
+                [
+                    {"key": key, "value": self.props[key], "updateDate": 1782000000000}
+                    for key in keys
+                    if key in self.props
+                ]
             )
         if path.endswith("/device/sendCommand"):
             return self._command(payload["data"])

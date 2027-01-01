@@ -201,10 +201,14 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Dreame Wet & Dry Vacuum**.
 2. Enter your Dreame account **email** and **password**.
-3. Choose **Automatic** to find your Dreame server (EU, US, China, Singapore, Russia, India, Korea, Taiwan, …), or pick it yourself. Automatic mode signs in once, with the country set in Home Assistant, and your password is never sent to more than one server.
+3. Choose **Automatic** to find your Dreame server (Europe, United States, China, Singapore, South Korea or Russia), or pick it yourself. Automatic mode signs in once, with the country set in Home Assistant, and your password is never sent to more than one server.
 4. If your account has several devices, pick the vacuum to add.
 
-Devices added before automatic server discovery existed keep their region. To use automatic discovery, remove the device and add it again.
+### Changing the account or the server
+
+To use another Dreame account, password or server, open **Settings → Devices & services → Dreame Wet & Dry Vacuum**, then the **⋮** menu of your vacuum and **Reconfigure**. The vacuum keeps its entities, their history and your automations. Nothing is saved if the vacuum is not found with the new account and server.
+
+Devices added before automatic server discovery existed keep their region: choose **Automatic** there to use it.
 
 ### Options: device profile
 
@@ -216,7 +220,7 @@ Installations made before version 0.5.0 were pinned to the **H14 Pro** profile, 
 
 ## Troubleshooting
 
-- **Invalid email or password** — check that you can sign in to the Dreamehome app with the same account, and that the server (region) is right.
+- **Invalid email or password** — check that you can sign in to the Dreamehome app with the same account, and that the server and the country are right (see [Changing the account or the server](#changing-the-account-or-the-server)).
 - **Cannot connect to Dreame cloud** — Home Assistant cannot reach the Dreame cloud: check its internet access and the selected server.
 - **No devices found** — the vacuum is not added to this Dreame account.
 - **Home Assistant asks you to sign in again** — Dreame no longer accepts the saved password, for instance because you changed it: enter the new one.

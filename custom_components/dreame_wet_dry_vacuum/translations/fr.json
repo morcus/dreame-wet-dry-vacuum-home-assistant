@@ -24,16 +24,28 @@
         "data": {
           "password": "Mot de passe"
         }
+      },
+      "reconfigure": {
+        "title": "Modifier la connexion",
+        "description": "Changez le compte Dreame ou le serveur cloud de cet aspirateur. Ses entités et leur historique sont conservés. Saisissez le mot de passe même s'il n'a pas changé.",
+        "data": {
+          "username": "Adresse e-mail",
+          "password": "Mot de passe",
+          "region": "Serveur cloud",
+          "country": "Pays du compte Dreame"
+        }
       }
     },
     "error": {
       "invalid_auth": "Adresse e-mail ou mot de passe incorrect.",
       "cannot_connect": "Impossible de se connecter au cloud Dreame.",
-      "no_devices": "Aucun aspirateur laveur trouvé sur ce compte."
+      "no_devices": "Aucun aspirateur laveur trouvé sur ce compte.",
+      "device_not_found": "Cet aspirateur n'a pas été trouvé avec ce compte et ce serveur. Rien n'a été modifié."
     },
     "abort": {
       "already_configured": "Cet appareil est déjà configuré.",
-      "reauth_successful": "La ré-authentification a réussi."
+      "reauth_successful": "La ré-authentification a réussi.",
+      "reconfigure_successful": "La connexion a été modifiée."
     }
   },
   "options": {

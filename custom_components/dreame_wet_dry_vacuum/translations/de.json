@@ -24,16 +24,28 @@
         "data": {
           "password": "Passwort"
         }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Ändere das Dreame-Konto oder den Cloud-Server dieses Saugers. Seine Entitäten und ihr Verlauf bleiben erhalten. Gib das Passwort auch dann ein, wenn es sich nicht geändert hat.",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort",
+          "region": "Cloud-Server",
+          "country": "Land des Dreame-Kontos"
+        }
       }
     },
     "error": {
       "invalid_auth": "Ungültige E-Mail-Adresse oder ungültiges Passwort.",
       "cannot_connect": "Verbindung zur Dreame-Cloud nicht möglich. Prüfe deine Internetverbindung.",
-      "no_devices": "In diesem Konto wurde kein Nass- und Trockensauger gefunden."
+      "no_devices": "In diesem Konto wurde kein Nass- und Trockensauger gefunden.",
+      "device_not_found": "Dieser Sauger wurde mit diesem Konto und Server nicht gefunden. Es wurde nichts geändert."
     },
     "abort": {
       "already_configured": "Das Gerät ist bereits eingerichtet.",
-      "reauth_successful": "Die erneute Anmeldung war erfolgreich."
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich.",
+      "reconfigure_successful": "Die Verbindung wurde geändert."
     }
   },
   "options": {

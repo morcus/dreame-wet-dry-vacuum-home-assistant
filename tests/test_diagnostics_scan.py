@@ -42,7 +42,7 @@ def _answer(values=None, refused=()):
 APP_SETTINGS = {"app_code": "1240", "version": 9, "settings": {"isSupportHotWaterMode": True}}
 
 
-def _coordinator(probe=None, cache=None, online=True):
+def _coordinator(probe=None, cache=None, online=True, dates=None):
     return types.SimpleNamespace(
         device_id="did-secret",
         model="dreame.hold.unknown",
@@ -57,7 +57,11 @@ def _coordinator(probe=None, cache=None, online=True):
         _start_background=lambda coro, name: asyncio.create_task(coro),
         mqtt=None,
         api=types.SimpleNamespace(
-            get_status_props=AsyncMock(return_value=cache or {}),
+            get_status_rows=AsyncMock(
+                return_value={
+                    key: (value, (dates or {}).get(key)) for key, value in (cache or {}).items()
+                }
+            ),
             probe_properties=probe or _answer(),
             set_property=AsyncMock(),
             get_app_settings=AsyncMock(return_value=APP_SETTINGS),
@@ -88,6 +92,25 @@ def test_scan_reports_cache_and_device_side_by_side():
     assert scan["device"]["no_answer"] == []
     assert "23.1" not in scan["device"]["props"]
     json.dumps(scan)
+
+
+@pytest.mark.parametrize(
+    ("sent", "shown"),
+    [
+        (1782000000000, {"1.14": "2026-06-21T00:00:00+00:00"}),
+        ("1782000000000", {"1.14": "2026-06-21T00:00:00+00:00"}),
+        (None, {}),
+        ("", {}),
+        ("somewhere", {"1.14": "unknown format"}),
+        ({"did": "did-secret"}, {"1.14": "unknown format"}),
+        (10**30, {"1.14": "unknown format"}),
+    ],
+)
+def test_scan_shows_when_the_cloud_saved_a_value(sent, shown):
+    scan = _scan(_coordinator(cache={"1.14": 30, "9.9": 3}, dates={"1.14": sent, "9.9": 1}))
+    assert scan["cache"]["props"] == {"1.14": 30}
+    assert scan["cache"]["updated"] == shown
+    assert "did-secret" not in json.dumps(scan)
 
 
 def test_scan_only_reads_and_leaves_the_entities_alone():
@@ -240,7 +263,7 @@ def test_a_new_download_replaces_the_scan_still_running(monkeypatch):
 
 def test_failed_reads_never_prevent_the_download_or_show_their_message():
     coord = _coordinator(AsyncMock(side_effect=DreameAPIError("did-secret")))
-    coord.api.get_status_props.side_effect = DreameAPIError("did-secret")
+    coord.api.get_status_rows.side_effect = DreameAPIError("did-secret")
     scan = _scan(coord)
     assert scan["cache"]["status"] == "DreameAPIError"
     assert scan["device"]["status"] == "partial"

@@ -1,6 +1,7 @@
 """Config flow for Dreame wet & dry vacuum."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -52,6 +53,26 @@ def _user_schema(default_country: str | None) -> vol.Schema:
     if not default_country:
         fields[vol.Required(CONF_COUNTRY)] = CountrySelector()
     return vol.Schema(fields)
+
+
+def _reconfigure_schema(values: Mapping[str, Any], default_country: str) -> vol.Schema:
+    """Show the current connection; the password is never sent to the browser."""
+    region = values.get(CONF_REGION, "auto")
+    country = str(values.get(CONF_COUNTRY) or "").upper()
+    return vol.Schema(
+        {
+            vol.Required(CONF_USERNAME, default=values[CONF_USERNAME]): str,
+            vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
+            # A device may be saved with a server that no longer exists.
+            vol.Required(
+                CONF_REGION, default=region if region in REGIONS else "auto"
+            ): vol.In(REGIONS),
+            vol.Required(
+                CONF_COUNTRY, default=country if len(country) == 2 else default_country
+            ): CountrySelector(),
+        }
+    )
+
 
 STEP_REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR})
 
@@ -208,8 +229,8 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
                 updates = {CONF_PASSWORD: user_input[CONF_PASSWORD]}
                 if username != entry.data[CONF_USERNAME]:
                     updates[CONF_USERNAME] = username
-                return self.async_update_reload_and_abort(
-                    entry, data_updates=updates
+                return self._async_save_and_reload(
+                    entry, updates, "reauth_successful"
                 )
 
         return self.async_show_form(
@@ -218,6 +239,66 @@ class DreameWetDryConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"username": entry.data[CONF_USERNAME]},
             errors=errors,
         )
+
+    async def async_step_reconfigure(self, user_input=None) -> ConfigFlowResult:
+        """Change the account or the server of a vacuum, and keep its entities."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            updates = {
+                CONF_USERNAME: user_input[CONF_USERNAME].strip(),
+                CONF_PASSWORD: user_input[CONF_PASSWORD],
+                CONF_REGION: user_input[CONF_REGION],
+                CONF_COUNTRY: user_input[CONF_COUNTRY].upper(),
+            }
+            api = self._api(
+                updates[CONF_USERNAME],
+                updates[CONF_PASSWORD],
+                updates[CONF_REGION],
+                updates[CONF_COUNTRY],
+            )
+            devices = None
+            try:
+                await api.login()
+                devices = await api.get_devices()
+                # Same check as at startup: saved only if the vacuum will load.
+                await api.get_device_record(entry.data[CONF_DEVICE_ID], devices)
+            except DreameAuthError:
+                errors["base"] = "invalid_auth"
+            except DreameAPIError:
+                errors["base"] = (
+                    "cannot_connect" if devices is None else "device_not_found"
+                )
+
+            if not errors:
+                return self._async_save_and_reload(
+                    entry, updates, "reconfigure_successful"
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_reconfigure_schema(
+                user_input or entry.data,
+                (self.hass.config.country or LEGACY_COUNTRY).upper(),
+            ),
+            errors=errors,
+        )
+
+    @callback
+    def _async_save_and_reload(
+        self, entry: ConfigEntry, updates: dict[str, Any], reason: str
+    ) -> ConfigFlowResult:
+        """Save the connection, load the vacuum again and end the flow.
+
+        Not async_update_reload_and_abort: Home Assistant reports it as a mistake
+        for an integration with an update listener. Ours leaves this reload to us.
+        """
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, **updates}
+        )
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason=reason)
 
     @staticmethod
     @callback

@@ -266,19 +266,36 @@ def build_diagnostics(
     return result
 
 
-async def _scan_cache(coordinator: Any) -> tuple[str, dict[tuple[int, int], Any]]:
-    """Read the known properties from the cloud cache."""
+def _cache_date(value: Any) -> str | None:
+    """Return the date the cloud gives for a cached value, in UTC.
+
+    Other Dreame devices get it in milliseconds; anything else is only reported
+    as such.
+    """
+    if value in (None, ""):
+        return None
+    try:
+        return datetime.fromtimestamp(int(value) / 1000, UTC).isoformat(timespec="seconds")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "unknown format"
+
+
+async def _scan_cache(
+    coordinator: Any,
+) -> tuple[str, dict[tuple[int, int], Any], dict[tuple[int, int], str]]:
+    """Read the known properties from the cloud cache, and their dates."""
     keys = {f"{siid}.{piid}": (siid, piid) for siid, piid in DIAGNOSTICS_SCAN_KEYS}
     try:
         async with asyncio.timeout(SCAN_CACHE_TIMEOUT):
-            values = await coordinator.api.get_status_props(coordinator.device_id, list(keys))
+            rows = await coordinator.api.get_status_rows(coordinator.device_id, list(keys))
     except Exception as err:  # noqa: BLE001 - the file is still useful without it
-        return type(err).__name__, {}
-    return "complete", {
-        keys[key]: value
-        for key, value in values.items()
-        if key in keys and value is not None
+        return type(err).__name__, {}, {}
+    known = {
+        keys[key]: row for key, row in rows.items() if key in keys and row[0] is not None
     }
+    values = {pair: value for pair, (value, _updated) in known.items()}
+    dates = {pair: _cache_date(updated) for pair, (_value, updated) in known.items()}
+    return "complete", values, {pair: date for pair, date in dates.items() if date}
 
 
 @dataclass
@@ -395,7 +412,7 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
     `props` alone do not tell which ones it has. Never raises for a failed read.
     """
     at = datetime.now(UTC)
-    cache_status, cache = await _scan_cache(coordinator)
+    cache_status, cache, cache_dates = await _scan_cache(coordinator)
     scan = await _start_device_scan(coordinator)
     # Copied: the scan may still be adding to it.
     rows = dict(scan.rows)
@@ -415,6 +432,8 @@ async def async_scan(coordinator: Any) -> dict[str, Any]:
         "cache": {
             "status": cache_status,
             "props": _props(cache),
+            # When the cloud last saved each value: an old date, a stale value.
+            "updated": _props(cache_dates),
             "changed_since_last_download": _changes_since_last_scan(
                 coordinator, "cache", at, cache
             ),

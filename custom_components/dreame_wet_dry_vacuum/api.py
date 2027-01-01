@@ -31,6 +31,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# de, tw, in and i2 have no address (checked on 2027-01-02). They stay here only
+# so that a device added with one of them still loads and can be reconfigured.
 REGION_URLS = {
     "eu": EU_BASE_URL,
     "de": "https://de.iot.dreame.tech:13267",
@@ -55,9 +57,10 @@ COUNTRY_BOOTSTRAP_REGION = {
     "CN": "cn",
     "US": "us",
     "RU": "ru",
-    "TW": "tw",
+    # Taiwan and India have no server of their own.
+    "TW": "sg",
     "SG": "sg",
-    "IN": "in",
+    "IN": "sg",
     "KR": "kr",
 }
 
@@ -69,7 +72,9 @@ _SET_OK_ROW_CODES = (0, 1)
 # (seen on an H14 Pro while cleaning and on an H15 Pro Heat).
 _UNCONFIRMED_TOP_CODES = frozenset({80001})
 
-AUTO_REGION_ORDER = ("eu", "i2", "de", "sg", "us", "in", "tw", "kr", "ru", "cn")
+# The servers that exist.
+AUTO_REGION_ORDER = ("eu", "sg", "us", "kr", "ru", "cn")
+_MISSING_REGIONS = frozenset(REGION_URLS) - frozenset(AUTO_REGION_ORDER)
 AUTO_DISCOVERY_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
 # App versions to ask the settings of a model for, newest first.
@@ -360,9 +365,11 @@ class DreameAPI:
         # Once discovery has settled on a backend, a re-login (token expiry,
         # 401) must keep it: the hint can differ from where the device is.
         if self._requested_region == "auto" and not self._region_discovery_done:
-            if response_region in REGION_URLS:
+            # A server that does not exist would end the discovery right there.
+            domain_region = response_domain.rpartition("://")[2].split(".", 1)[0]
+            if response_region in AUTO_REGION_ORDER:
                 self._set_region(response_region)
-            elif response_domain:
+            elif response_domain and domain_region not in _MISSING_REGIONS:
                 self._set_domain(response_domain)
 
         _LOGGER.debug(
@@ -683,12 +690,19 @@ class DreameAPI:
     async def get_status_props(
         self, device_id: str, keys: list[str]
     ) -> dict[str, Any]:
+        """Read cloud-cached property values, see get_status_rows."""
+        rows = await self.get_status_rows(device_id, keys)
+        return {key: value for key, (value, _updated) in rows.items()}
+
+    async def get_status_rows(
+        self, device_id: str, keys: list[str]
+    ) -> dict[str, tuple[Any, Any]]:
         """
-        Read cloud-cached property values by key ("siid.piid").
+        Read cloud-cached properties by key ("siid.piid").
         Uses /dreame-user-iot/iotstatus/props, which works on this model (unlike
-        the realtime get_properties RPC that returns null). Returns {key: value}
-        with values parsed to native types (int / list), keys never reported are
-        simply absent.
+        the realtime get_properties RPC that returns null). Returns {key: (value,
+        date)} with values parsed to native types (int / list) and the date as the
+        cloud sent it, None without one. Keys never reported are simply absent.
         """
         # The endpoint expects keys as a single comma-separated string.
         payload = {"did": str(device_id), "keys": ",".join(keys)}
@@ -696,7 +710,7 @@ class DreameAPI:
             self._base_url + ENDPOINTS["status_props"], payload
         )
 
-        out: dict[str, Any] = {}
+        out: dict[str, tuple[Any, Any]] = {}
         items = result.get("data")
         if not isinstance(items, list):
             return out
@@ -706,7 +720,7 @@ class DreameAPI:
             key = item.get("key")
             if not isinstance(key, str) or "value" not in item:
                 continue
-            out[key] = _parse_prop_value(item["value"])
+            out[key] = (_parse_prop_value(item["value"]), item.get("updateDate"))
         return out
 
     async def get_properties(

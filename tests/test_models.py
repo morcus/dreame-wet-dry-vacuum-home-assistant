@@ -681,14 +681,38 @@ def test_options_flow_lists_all_profiles_and_saves_choice(config_flow_module):
     assert saved["data"] == {"profile": "h15_pro_heat"}
 
 
-@pytest.mark.parametrize("step", ["setup", "setup_without_country", "reauth"])
+@pytest.mark.parametrize("step", ["setup", "setup_without_country", "reauth", "reconfigure"])
 def test_config_flow_hides_the_password_while_typing(config_flow_module, step):
     schema = {
         "setup": config_flow_module._user_schema("FR"),
         "setup_without_country": config_flow_module._user_schema(None),
         "reauth": config_flow_module.STEP_REAUTH_SCHEMA,
+        "reconfigure": config_flow_module._reconfigure_schema({"username": "u"}, "FR"),
     }[step]
     assert schema.schema["password"].config.type == "password"
+
+
+@pytest.mark.parametrize(
+    ("saved", "region", "country"),
+    [
+        ({"region": "eu", "country": "DE"}, "eu", "DE"),
+        # A server that no longer exists, or a missing value, from an old version.
+        ({"region": "tw", "country": "TW"}, "auto", "TW"),
+        ({"country": ""}, "auto", "FR"),
+    ],
+)
+def test_reconfigure_form_starts_from_the_saved_connection(
+    config_flow_module, saved, region, country
+):
+    schema = config_flow_module._reconfigure_schema(
+        {"username": "u", "password": "secret", **saved}, "FR"
+    ).schema
+    fields = {str(key): key for key in schema}
+    assert fields["username"].default() == "u"
+    assert fields["region"].default() == region
+    assert fields["country"].default() == country
+    # The saved password is never shown again.
+    assert "secret" not in repr([key.default for key in schema])
 
 
 def test_w2449n_variant_only_changes_two_settings(component) -> None:

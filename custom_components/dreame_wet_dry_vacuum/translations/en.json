@@ -24,16 +24,28 @@
         "data": {
           "password": "Password"
         }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "Change the Dreame account or the cloud server of this vacuum. Its entities and their history are kept. Enter the password even if it has not changed.",
+        "data": {
+          "username": "Email",
+          "password": "Password",
+          "region": "Cloud server",
+          "country": "Country of the Dreame account"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid email or password.",
       "cannot_connect": "Cannot connect to Dreame cloud. Check your internet connection.",
-      "no_devices": "No wet & dry vacuum found on this account."
+      "no_devices": "No wet & dry vacuum found on this account.",
+      "device_not_found": "This vacuum was not found with this account and server. Nothing was changed."
     },
     "abort": {
       "already_configured": "Device is already configured.",
-      "reauth_successful": "Re-authentication was successful."
+      "reauth_successful": "Re-authentication was successful.",
+      "reconfigure_successful": "The connection was changed."
     }
   },
   "options": {

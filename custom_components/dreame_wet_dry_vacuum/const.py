@@ -411,17 +411,14 @@ CONF_DEVICE_ID = "device_id"
 CONF_PROFILE = "profile"
 PROFILE_SCHEMA_KEY = "_profile_schema"
 
+# The servers offered in the forms: only those that exist (see REGION_URLS).
 REGIONS = {
     "auto": "Automatic",
     "eu": "Europe",
-    "de": "Germany / Europe",
     "cn": "China",
     "us": "United States",
     "ru": "Russia",
-    "tw": "Taiwan",
     "sg": "Singapore / Southeast Asia / Australia",
-    "in": "India",
-    "i2": "International",
     "kr": "South Korea",
 }
 

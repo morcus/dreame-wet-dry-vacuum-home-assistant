@@ -1,4 +1,24 @@
 {
+  "config": {
+    "step": {
+      "reconfigure": {
+        "title": "שינוי החיבור",
+        "description": "שינוי חשבון Dreame או שרת הענן של שואב זה. הישויות שלו וההיסטוריה שלהן נשמרות. יש להזין את הסיסמה גם אם לא השתנתה.",
+        "data": {
+          "username": "דוא\"ל",
+          "password": "סיסמה",
+          "region": "שרת ענן",
+          "country": "המדינה של חשבון Dreame"
+        }
+      }
+    },
+    "error": {
+      "device_not_found": "השואב הזה לא נמצא בחשבון ובשרת האלה. דבר לא שונה."
+    },
+    "abort": {
+      "reconfigure_successful": "החיבור שונה."
+    }
+  },
   "options": {
     "step": {
       "init": {

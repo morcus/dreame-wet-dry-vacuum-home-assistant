@@ -9,6 +9,7 @@ import pytest
 
 from custom_components.dreame_wet_dry_vacuum import api as api_module
 from custom_components.dreame_wet_dry_vacuum.api import (
+    AUTO_REGION_ORDER,
     DreameAPI,
     DreameAPIError,
     DreameAuthError,
@@ -16,6 +17,7 @@ from custom_components.dreame_wet_dry_vacuum.api import (
     _md5_password,
     _parse_prop_value,
 )
+from custom_components.dreame_wet_dry_vacuum.const import REGIONS
 
 TOKEN_OK = {"access_token": "token-1", "uid": "UID1", "expires_in": 7200}
 
@@ -236,12 +238,12 @@ class TestLogin:
         assert_secure_origin(seen["url"], "us.iot.dreame.tech")
 
     def test_login_response_region_switches_auto_backend(self):
-        token = {**TOKEN_OK, "region": "i2"}
+        token = {**TOKEN_OK, "region": "sg"}
         session = FakeSession(lambda url, kw: FakeResponse(200, token))
         api = DreameAPI("user", "pw", region="auto", country="IL", session=session)
         run(api.login())
-        assert api._region == "i2"
-        assert api._base_url == "https://i2.iot.dreame.tech:13267"
+        assert api._region == "sg"
+        assert api._base_url == "https://sg.iot.dreame.tech:13267"
 
     def test_region_selects_matching_cloud_host(self):
         seen = {}
@@ -300,14 +302,14 @@ class TestAuthedRequests:
 
         def handler(url, kwargs):
             if "oauth/token" in url:
-                return FakeResponse(200, {**TOKEN_OK, "region": "i2"})
+                return FakeResponse(200, {**TOKEN_OK, "region": "sg"})
             lists.append(url)
             return FakeResponse(200, {"data": {"page": {"records": [{"did": "saved"}]}}})
 
         api = DreameAPI("user", "pw", region="auto", country="IL", session=FakeSession(handler))
         assert run(api.get_devices()) == [{"did": "saved"}]
         assert len(lists) == 1
-        assert lists[0].startswith("https://i2.iot.dreame.tech:")
+        assert lists[0].startswith("https://sg.iot.dreame.tech:")
 
     def test_found_region_is_reused_after_device_list_becomes_empty(self):
         found = False
@@ -513,7 +515,7 @@ class TestAuthedRequests:
                 200,
                 {
                     "data": [
-                        {"key": "2.1", "value": "7"},
+                        {"key": "2.1", "value": "7", "updateDate": 1782000000000},
                         {"key": "4.5", "value": "[81]"},
                         {"key": "1.53", "value": None},
                         {"key": None, "value": "ignored"},
@@ -525,6 +527,8 @@ class TestAuthedRequests:
         api = DreameAPI("u", "p", country="IL", session=FakeSession(handler))
         props = run(api.get_status_props("did", ["2.1", "4.5", "1.53", "9.9"]))
         assert props == {"2.1": 7, "4.5": [81], "1.53": None}
+        rows = run(api.get_status_rows("did", ["2.1", "4.5", "1.53", "9.9"]))
+        assert rows == {"2.1": (7, 1782000000000), "4.5": ([81], None), "1.53": (None, None)}
 
     def test_get_device_snapshot_matches_did_as_string(self):
         record = {
@@ -588,12 +592,12 @@ def test_empty_login_region_does_not_suppress_auto_discovery(hint):
         if "oauth/token" in url:
             return FakeResponse(200, {**TOKEN_OK, **hint})
         lists.append(url)
-        rows = [{"did": "saved", "model": "dreame.hold.w2449e"}] if url.startswith("https://i2.") else []
+        rows = [{"did": "saved", "model": "dreame.hold.w2449e"}] if url.startswith("https://sg.") else []
         return FakeResponse(200, {"data": {"page": {"records": rows}}})
     session = FakeSession(handler)
     api = DreameAPI("u", "p", region="auto", country="IL", session=session)
     assert run(api.get_devices())[0]["did"] == "saved"
-    assert api._region == "i2"
+    assert api._region == "sg"
     assert len(lists) == 2
     assert len([url for url in session.calls if "oauth/token" in url]) == 1
     assert api._country == "IL"
@@ -614,16 +618,16 @@ def test_relogin_after_token_expiry_keeps_the_discovered_backend(hint):
         if state["expired"]:
             state["expired"] = False
             return FakeResponse(401, {})
-        rows = [{"did": "saved", "model": "dreame.hold.w2306e"}] if url.startswith("https://i2.") else []
+        rows = [{"did": "saved", "model": "dreame.hold.w2306e"}] if url.startswith("https://sg.") else []
         return FakeResponse(200, {"data": {"page": {"records": rows}}})
 
     session = FakeSession(handler)
     api = DreameAPI("u", "p", region="auto", country="IL", session=session)
     assert run(api.get_devices())[0]["did"] == "saved"
-    assert api.region == "i2"
+    assert api.region == "sg"
     state["expired"] = True
     assert run(api.get_devices())[0]["did"] == "saved"
-    assert api.region == "i2"
+    assert api.region == "sg"
     assert sum("oauth/token" in url for url in session.calls) == 2
 
 
@@ -754,13 +758,51 @@ def test_auto_discovery_sends_matching_rlc_for_probed_region():
         host = urlsplit(url).hostname
         region = host.split(".", 1)[0]
         seen_rlc[region] = kwargs["headers"]["dreame-rlc"]
-        rows = [{"did": "d1"}] if region == "sg" else []
+        rows = [{"did": "d1"}] if region == "us" else []
         return FakeResponse(200, {"data": {"page": {"records": rows}}})
 
     api = DreameAPI("u", "p", region="auto", country="IL", session=FakeSession(handler))
     assert run(api.get_devices()) == [{"did": "d1"}]
-    assert seen_rlc["i2"] == _compute_rlc("i2", "IL")
     assert seen_rlc["sg"] == _compute_rlc("sg", "IL")
+    assert seen_rlc["us"] == _compute_rlc("us", "IL")
+
+
+# Servers without an address on 2027-01-02: every request to them fails.
+MISSING_SERVERS = ("de", "tw", "in", "i2")
+
+
+@pytest.mark.parametrize("country", ["TW", "IN"])
+@pytest.mark.parametrize(
+    "hint",
+    [{}]
+    + [{"region": region} for region in MISSING_SERVERS]
+    + [{"domain": f"https://{region}.iot.dreame.tech"} for region in MISSING_SERVERS],
+)
+def test_automatic_server_never_uses_one_that_does_not_exist(country, hint):
+    """A Taiwanese or Indian account could not be added: no server to sign in to."""
+    hosts = []
+
+    def handler(url, kwargs):
+        hosts.append(urlsplit(url).hostname)
+        if "oauth/token" in url:
+            return FakeResponse(200, {**TOKEN_OK, **hint})
+        return FakeResponse(200, {"data": {"page": {"records": []}}})
+
+    api = DreameAPI("u", "p", region="auto", country=country, session=FakeSession(handler))
+    assert run(api.get_devices()) == []
+    assert hosts[:2] == ["sg.iot.dreame.tech"] * 2
+    assert set(hosts) == {f"{name}.iot.dreame.tech" for name in ("eu", "sg", "us", "kr", "ru", "cn")}
+
+
+@pytest.mark.parametrize("region", MISSING_SERVERS)
+def test_device_saved_with_a_missing_server_still_loads(region):
+    """It can then be changed in Home Assistant; a new device cannot choose it."""
+    assert DreameAPI("u", "p", region=region, country="TW").region == region
+    assert region not in REGIONS
+
+
+def test_every_server_offered_is_known():
+    assert set(REGIONS) == {"auto", *AUTO_REGION_ORDER}
 
 
 @pytest.mark.parametrize(

@@ -492,7 +492,7 @@ def test_reauth_preserves_existing_account_country_and_manual_server(config_flow
     flow._get_reauth_entry = lambda: entry
     seen = []
     flow._api = lambda username, password, region, country: seen.append((region, country)) or types.SimpleNamespace(login=AsyncMock())
-    flow.async_update_reload_and_abort = lambda entry, data_updates: data_updates
+    flow._async_save_and_reload = lambda entry, updates, reason: updates
     assert asyncio.run(flow.async_step_reauth_confirm({"password": "new-password"})) == {"password": "new-password"}
     assert seen == [("eu", "DE")]
 
@@ -1170,7 +1170,7 @@ def test_config_flow_strips_username_whitespace_on_setup_and_reauth(config_flow_
 
     entry = types.SimpleNamespace(data={"username": "  user@example.com  ", "country": "FR", "region": "eu"})
     flow._get_reauth_entry = lambda: entry
-    flow.async_update_reload_and_abort = lambda entry, data_updates: data_updates
+    flow._async_save_and_reload = lambda entry, updates, reason: updates
     updates = asyncio.run(flow.async_step_reauth_confirm({"password": "new-pw"}))
     assert seen_usernames == ["user@example.com", "user@example.com"]
     assert updates == {"username": "user@example.com", "password": "new-pw"}

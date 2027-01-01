@@ -104,7 +104,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DreameWetDryConfigEntry)
     country = str(entry.data.get(CONF_COUNTRY) or "").upper()
     if len(country) != 2:
         raise ConfigEntryNotReady(
-            "Dreame account country is invalid; remove and re-add the integration"
+            "Dreame account country is invalid; reconfigure the integration"
         )
 
     api = DreameAPI(

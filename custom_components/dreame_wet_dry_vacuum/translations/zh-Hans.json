@@ -24,16 +24,28 @@
         "data": {
           "password": "密码"
         }
+      },
+      "reconfigure": {
+        "title": "更改连接",
+        "description": "更改此洗地机的追觅账号或云服务器。其实体和历史记录会保留。即使密码没有变化，也请输入密码。",
+        "data": {
+          "username": "电子邮箱",
+          "password": "密码",
+          "region": "云服务器",
+          "country": "追觅账号的国家/地区"
+        }
       }
     },
     "error": {
       "invalid_auth": "电子邮箱或密码无效。",
       "cannot_connect": "无法连接到追觅云端。",
-      "no_devices": "此账号下未找到洗地机。"
+      "no_devices": "此账号下未找到洗地机。",
+      "device_not_found": "在此账号和服务器中未找到这台洗地机。未做任何更改。"
     },
     "abort": {
       "already_configured": "设备已配置。",
-      "reauth_successful": "重新验证身份成功。"
+      "reauth_successful": "重新验证身份成功。",
+      "reconfigure_successful": "连接已更改。"
     }
   },
   "options": {

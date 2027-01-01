@@ -43,6 +43,8 @@ async def test_model_loads_and_unloads(hass, connect, problems, model):
     )
     for secret in (USERNAME, PASSWORD, UID, DID.strip("-"), SERIAL, "secret-token"):
         assert secret not in diagnostics
+    # The cloud's date of each cached value is there, in a readable form.
+    assert '"2.1": "2026-06-21T00:00:00+00:00"' in diagnostics
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await settle(hass)
