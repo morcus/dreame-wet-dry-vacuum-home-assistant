@@ -1,3 +1,5 @@
+![Dreame Wet & Dry Vacuum, custom integration for Home Assistant](https://raw.githubusercontent.com/morcus/dreame-wet-dry-vacuum-home-assistant/main/images/banner.png)
+
 # Dreame Wet & Dry Vacuum for Home Assistant
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
@@ -11,23 +13,26 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **Drea
 
 ## Supported models
 
-| Model | Dreame model ID | Features | Status |
-|---|---|---|---|
-| **H14 Pro** | `w2306e`, `w2306f` | Sensors, settings, self-cleaning, drying | ✅ Supported |
-| **H14 Dual** | `w2318b`, `w2318e` | Sensors, settings, self-cleaning, drying | ✅ Supported |
-| **H15 Pro Heat** | `w2449e`, `w2449g` | Sensors, settings, self-cleaning, drying | ✅ Supported |
-| **H15 Pro Heat** | `w2449n` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
-| **H15 Pro FoamWash** | `w2515e` | Sensors, settings, self-cleaning, drying | ✅ Supported |
-| **H15 Mix** | `w2506`, `w2506f` | Sensors, self-cleaning | ✅ Supported |
-| **T16 Pro Heat** | `w2625l` | Sensors, settings, self-cleaning, drying | ✅ Supported |
-| **T16 Pro Steam** | `w2619e` | Sensors, settings, self-cleaning, drying | 🧪 Experimental |
-| **Other models** | Any other ID | State, battery, online, charging | 👁️ Read-only |
+| Model | Model ID | Status |
+|---|---|---|
+| **H14 Pro** | `w2306e`, `w2306f` | ✅ Supported |
+| **H14 Dual** | `w2318b`, `w2318e` | ✅ Supported |
+| **H15 Mix** | `w2506`, `w2506f` | ✅ Supported |
+| **H15 Pro** | `w2448e` | 🧪 Experimental |
+| **H15 Pro FoamWash** | `w2515e` | ✅ Supported |
+| **H15 Pro Heat** | `w2449e`, `w2449g` | ✅ Supported |
+| **H15 Pro Heat** | `w2449n` | 🧪 Experimental |
+| **T16 Pro Heat** | `w2625l` | ✅ Supported |
+| **T16 Pro Steam** | `w2619e` | 🧪 Experimental |
+| **Any other model** | – | 👁️ Read-only |
+
+The model is detected automatically. What you can see and control depends on it: see [Features](#features).
 
 The full model ID starts with `dreame.hold.`, for example `dreame.hold.w2306e`.
 
 **Experimental** means that the model is supported, but some controls are not confirmed on a real vacuum yet. Stay next to the vacuum when you start a cycle from Home Assistant for the first time, and open an issue if a control does not work.
 
-The model is detected automatically. Other models start in **read-only** mode, so the integration never sends untested commands to a vacuum it does not know.
+**Read-only** means that only the state, battery, online and charging are shown: the integration never sends untested commands to a vacuum it does not know.
 
 **Your model is not listed?** Open a [New model support](https://github.com/morcus/dreame-wet-dry-vacuum-home-assistant/issues/new/choose) issue with a diagnostics export (see [Troubleshooting](#troubleshooting)). Read-only sensors can usually be added from the diagnostics alone; controls also need a quick test on a real device.
 
@@ -78,6 +83,23 @@ Controls are named as in the Dreamehome app.
 - **Buttons:** start, resume and stop self-cleaning; start and stop drying; move forward or backward briefly.
 
 The last known app settings are cached, so they survive Home Assistant restarts until the vacuum reports them again.
+
+</details>
+
+<details>
+<summary><strong>H15 Pro</strong></summary>
+
+Experimental. The settings are those of the Dreamehome app for this model, but the controls are not confirmed on a real vacuum through Home Assistant yet.
+
+- **Status:** work state, battery, online, charging, self-cleaning and drying progress, duration of the last self-cleaning and drying.
+- **Cleaning:** custom mode, cleaning mode (Quiet, Personalized), suction (Gentle, Standard, Strong), water level (Standard, High).
+- **Washing and drying:** self-cleaning mode (Smart, Standard, Deep), drying mode (High-speed, Super-speed), auto rinse on return, auto drying, the wash & dry schedule (time, repeat and days).
+- **Device:** lifting arm modes (Smart, Turbo, Suction, Custom), voice volume, voice language, firmware version (read-only update entity).
+- **Buttons:** start, resume and stop self-cleaning; start and stop drying. Starting needs the vacuum on its dock and no reported fault; self-cleaning also needs 20% battery.
+- **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning, total runtime, total clean count, history start.
+- **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; warnings and errors, with an alert binary sensor for each common one.
+
+The app also shows a traction setting, left out here because a vacuum of this model refused it.
 
 </details>
 
@@ -146,7 +168,7 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 - The integration signs in to the **Dreame cloud** with your Dreame account, like the Dreamehome app.
 - Live changes arrive through the cloud **MQTT push** feed. A web poll every 5 minutes acts as a safety net.
-- The Dreame cloud does not keep the vacuum's settings, so they are also **read directly from the vacuum**: every 5 minutes on the H14 and T16, every 10 minutes on the H15 Pro Heat and FoamWash. Depending on the model and the setting, a change made in the Dreamehome app shows up within seconds or at the next reading. The readings are less frequent while an H15 or T16 sleeps, and a sleeping vacuum may not answer: its settings then update once it wakes up.
+- The Dreame cloud does not keep the vacuum's settings, so they are also **read directly from the vacuum**: every 5 minutes on the H14 and T16, every 10 minutes on the H15 Pro Heat, H15 Pro and FoamWash. Depending on the model and the setting, a change made in the Dreamehome app shows up within seconds or at the next reading. The readings are less frequent while an H15 or T16 sleeps, and a sleeping vacuum may not answer: its settings then update once it wakes up.
 
 ---
 
