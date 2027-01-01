@@ -282,69 +282,108 @@ class DreameAPI:
             await self._session.close()
 
     async def login(self) -> None:
-        """Authenticate and store access token."""
+        """Authenticate, failing over between known regions in automatic mode.
+
+        A credential rejection is final and is never retried on other regions.
+        Transport failures and cloud 5xx responses may be regional outages, so
+        automatic mode tries the other known Dreame endpoints with the account
+        country unchanged. Explicitly selected regions are tried only once.
+        """
         session = await self._get_session()
-        url = self._base_url + ENDPOINTS["token"]
-
-        headers = self._get_base_headers()
-        headers["authorization"] = DREAME_BASIC_AUTH
-        headers["content-type"] = "application/x-www-form-urlencoded"
-
-        data = {
-            "grant_type": "password",
-            "scope": "all",
-            "platform": "IOS",
-            "type": "account",
-            "username": self._username,
-            "password": _md5_password(self._password),
-            "country": self._country,
-            "lang": "en",
-        }
-
-        try:
-            async with session.post(
-                url, headers=headers, data=data, timeout=self._request_timeout
-            ) as resp:
-                if resp.status != 200:
-                    reply = _describe_reply(resp.status, await resp.text())
-                    # Only an explicit rejection means bad credentials. A cloud
-                    # outage (5xx), rate limit (429) or anything else is
-                    # temporary and must not trigger re-authentication.
-                    if resp.status in (400, 401, 403):
-                        raise DreameAuthError(f"Login failed ({reply})")
-                    raise DreameAPIError(f"Login temporarily failed ({reply})")
-                result = await resp.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise DreameAPIError(f"Login request failed: {err}") from err
-
-        if not isinstance(result, dict):
-            raise DreameAPIError(f"Unexpected login response type: {type(result).__name__}")
-
-        if "access_token" not in result:
-            raise DreameAuthError(f"No access_token in login response ({_describe_reply(200, result)})")
-
-        self._access_token = result["access_token"]
-        self._uid = result.get("uid")
-
-        # Dreame may tell us the account's actual backend in the login response.
-        # Try that metadata before the other discovery candidates. A login
-        # hint alone does not prove that device discovery has succeeded.
-        response_region = str(result.get("region") or "").lower()
-        response_domain = str(result.get("domain") or "").strip().lower()
-        # Once discovery has settled on a backend, a re-login (token expiry,
-        # 401) must keep it: the hint can differ from where the device is.
+        regions = [self._region]
         if self._requested_region == "auto" and not self._region_discovery_done:
-            if response_region in REGION_URLS:
-                self._set_region(response_region)
-            elif response_domain:
-                self._set_domain(response_domain)
+            regions.extend(region for region in AUTO_REGION_ORDER if region != self._region)
 
-        _LOGGER.debug(
-            "Dreame login successful, requested_region=%s active_region=%s country=%s",
-            self._requested_region,
-            self._region,
-            self._country,
-        )
+        last_error: DreameAPIError | None = None
+        for index, region in enumerate(regions):
+            if region != self._region:
+                self._set_region(region)
+
+            url = self._base_url + ENDPOINTS["token"]
+            headers = self._get_base_headers()
+            headers["authorization"] = DREAME_BASIC_AUTH
+            headers["content-type"] = "application/x-www-form-urlencoded"
+
+            data = {
+                "grant_type": "password",
+                "scope": "all",
+                "platform": "IOS",
+                "type": "account",
+                "username": self._username,
+                "password": _md5_password(self._password),
+                "country": self._country,
+                "lang": "en",
+            }
+
+            try:
+                async with session.post(
+                    url, headers=headers, data=data, timeout=self._request_timeout
+                ) as resp:
+                    if resp.status != 200:
+                        reply = _describe_reply(resp.status, await resp.text())
+                        # Do not retry explicit credential rejection or rate
+                        # limiting. Only server failures are eligible for
+                        # failover; an incorrect password must not hit every
+                        # Dreame region.
+                        if resp.status in (400, 401, 403):
+                            raise DreameAuthError(f"Login failed ({reply})")
+                        if resp.status == 429:
+                            raise DreameAPIError(f"Login temporarily failed ({reply})")
+                        if resp.status < 500 or index == len(regions) - 1:
+                            raise DreameAPIError(f"Login temporarily failed ({reply})")
+                        last_error = DreameAPIError(f"Login temporarily failed ({reply})")
+                        _LOGGER.debug(
+                            "Dreame login server unavailable in region=%s; trying next automatic region",
+                            region,
+                        )
+                        continue
+                    result = await resp.json(content_type=None)
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                last_error = DreameAPIError(f"Login request failed: {err}")
+                if index == len(regions) - 1:
+                    raise last_error from err
+                _LOGGER.debug(
+                    "Dreame login connection failed in region=%s; trying next automatic region",
+                    region,
+                )
+                continue
+
+            if not isinstance(result, dict):
+                raise DreameAPIError(
+                    f"Unexpected login response type: {type(result).__name__}"
+                )
+
+            if "access_token" not in result:
+                raise DreameAuthError(
+                    f"No access_token in login response ({_describe_reply(200, result)})"
+                )
+
+            self._access_token = result["access_token"]
+            self._uid = result.get("uid")
+
+            # Dreame may tell us the account's actual backend in the login
+            # response. Try that metadata before device discovery.
+            response_region = str(result.get("region") or "").lower()
+            response_domain = str(result.get("domain") or "").strip().lower()
+            # Once discovery has settled on a backend, a re-login (token expiry,
+            # 401) must keep it: the hint can differ from where the device is.
+            if self._requested_region == "auto" and not self._region_discovery_done:
+                if response_region in REGION_URLS:
+                    self._set_region(response_region)
+                elif response_domain:
+                    self._set_domain(response_domain)
+
+            _LOGGER.debug(
+                "Dreame login successful, requested_region=%s active_region=%s country=%s",
+                self._requested_region,
+                self._region,
+                self._country,
+            )
+            return
+
+        if last_error is not None:
+            raise last_error
+        raise DreameAPIError("Dreame login failed without a response")
 
     async def _authed_post(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
         """POST with bearer auth; re-login and retry exactly once on 401.
