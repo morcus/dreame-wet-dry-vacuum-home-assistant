@@ -179,7 +179,7 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Dreame Wet & Dry Vacuum**.
 2. Enter your Dreame account **email** and **password**.
-3. Choose **Automatic** to find your Dreame server (EU, US, China, Singapore, Russia, India, Korea, Taiwan, …), or pick it yourself. Automatic mode signs in once, with the country set in Home Assistant, and your password is never sent to more than one server.
+3. Choose **Automatic** to find your Dreame server (EU, US, China, Singapore, Russia, India, Korea, Taiwan, …), or pick it yourself. Automatic mode uses the country set in Home Assistant and tries the known Dreame servers if a server cannot be reached or returns a server error. It stops on an explicit login rejection or rate limit, so a wrong password is not retried across regions.
 4. If your account has several devices, pick the vacuum to add.
 
 Devices added before automatic server discovery existed keep their region. To use automatic discovery, remove the device and add it again.
