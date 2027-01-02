@@ -168,7 +168,7 @@ Entity names are translated into English, French, German, Russian, Korean, Simpl
 
 - The integration signs in to the **Dreame cloud** with your Dreame account, like the Dreamehome app.
 - Live changes arrive through the cloud **MQTT push** feed. A web poll every 5 minutes acts as a safety net.
-- The Dreame cloud does not keep the vacuum's settings, so they are also **read directly from the vacuum**: every 5 minutes on the H14 and T16, every 10 minutes on the H15 Pro Heat, H15 Pro and FoamWash. Depending on the model and the setting, a change made in the Dreamehome app shows up within seconds or at the next reading. The readings are less frequent while an H15 or T16 sleeps, and a sleeping vacuum may not answer: its settings then update once it wakes up.
+- The Dreame cloud does not keep the vacuum's settings, so they are also **read directly from the vacuum**: every 5 minutes on the H14 and T16, every 10 minutes on the H15 Pro Heat, H15 Pro and FoamWash. Depending on the model and the setting, a change made in the Dreamehome app shows up within seconds or at the next reading. The readings are less frequent while an H15 or T16 sleeps, and a sleeping vacuum may not answer: its settings then update once it wakes up. On the H14, the warnings and faults are read the same way, because the vacuum does not always announce that an alert is over.
 
 ---
 

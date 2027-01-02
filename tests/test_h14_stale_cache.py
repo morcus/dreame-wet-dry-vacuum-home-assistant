@@ -9,8 +9,10 @@ import asyncio
 import types
 from unittest.mock import AsyncMock
 
+import pytest
 
-def _h14(component, cache, live=None):
+
+def _h14(component, cache, live=None, model="dreame.hold.w2306e"):
     api = types.SimpleNamespace(
         get_device_snapshot=AsyncMock(return_value={"online": True, "battery": 80}),
         get_status_props=AsyncMock(return_value=dict(cache)),
@@ -19,7 +21,7 @@ def _h14(component, cache, live=None):
         access_token="tok",
     )
     coordinator = component["coordinator"].DreameWetDryCoordinator(
-        object(), object(), api, "test-device", {"model": "dreame.hold.w2306e", "did": "test-device"}
+        object(), object(), api, "test-device", {"model": model, "did": "test-device"}
     )
     coordinator._initial_record_used = True
     # Collect background tasks instead of scheduling them on a real loop.
@@ -128,3 +130,68 @@ def test_non_setting_values_still_follow_the_cache(component):
     _poll(coordinator)
     assert coordinator.props[(3, 1)] == 75
     assert coordinator.props[(1, 54)] == 19
+
+
+def _alert(component, coordinator, key):
+    from custom_components.dreame_wet_dry_vacuum.const import ALERT_BINARY_SENSORS
+
+    meta = next(meta for meta in ALERT_BINARY_SENSORS if meta["key"] == key)
+    return component["binary_sensor"].DreameWetDryAlertBinary(coordinator, meta)
+
+
+@pytest.mark.parametrize(
+    ("key", "pair", "raw"),
+    [("dirty_tank_not_clean", (4, 1), 256), ("dirty_tank_full", (4, 2), 4096)],
+)
+def test_alert_whose_end_was_not_pushed_is_cleared_by_the_direct_read(component, key, pair, raw):
+    """The 2027-01-02 case: the cache kept "dirty tank needs cleaning" for days."""
+    name = f"{pair[0]}.{pair[1]}"
+    coordinator, api = _h14(component, cache={name: raw}, live={})
+    _poll(coordinator)
+    coordinator.data = coordinator._build_data()
+    alert = _alert(component, coordinator, key)
+    # The vacuum does not answer: the last known value stays.
+    assert alert.is_on is True
+
+    async def read(_device_id, keys):
+        # Like the vacuum, answer only what was asked.
+        return {asked: 0 for asked in keys if asked == pair}
+
+    api.read_properties.side_effect = read
+    _poll(coordinator)
+    assert alert.is_on is False
+
+
+def test_new_alert_in_the_cache_is_shown_after_a_direct_read(component):
+    """Unlike the settings, an alert read once still follows the cache."""
+    coordinator, api = _h14(component, cache={"4.1": 0}, live={(4, 1): 0})
+    _poll(coordinator)
+    assert coordinator.props[(4, 1)] == 0
+
+    api.get_status_props.return_value = {"4.1": 256}
+    api.read_properties.return_value = {}
+    _poll(coordinator)
+    assert coordinator.props[(4, 1)] == 256
+
+
+def test_alert_pushed_during_a_direct_read_is_kept(component):
+    coordinator, api = _h14(component, cache={"4.2": 0})
+
+    async def read(_device_id, _keys):
+        coordinator._apply_mqtt_state({(4, 2): 4096})
+        return {(4, 1): 0, (4, 2): 0}  # 4.2 answered before the tank was full
+
+    api.read_properties.side_effect = read
+    _poll(coordinator)
+    assert coordinator.props[(4, 2)] == 4096
+    assert coordinator.props[(4, 1)] == 0
+
+
+@pytest.mark.parametrize("model", ["dreame.hold.w9999x", "dreame.hold.w2449e"])
+def test_other_models_do_not_use_the_h14_alert_read(component, model):
+    coordinator, _api = _h14(component, cache={"4.1": 256}, model=model)
+    coordinator._schedule_h14_live_read = lambda: pytest.fail("H14 read on another model")
+    coordinator._async_poll_h15_properties = AsyncMock()
+    coordinator._schedule_h15_extras = lambda: None
+    coordinator._h15_settings_restored = True
+    _poll(coordinator, run_live_read=False)

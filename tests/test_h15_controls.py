@@ -1196,7 +1196,10 @@ def _h14_coordinator_with_live(component, live, online=True):
 
 def test_h14_poll_reads_settings_directly_from_the_device(component):
     """Light, detergent, volume, traction... are not in the cloud cache: read them live."""
-    from custom_components.dreame_wet_dry_vacuum.const import H14_LIVE_KEYS
+    from custom_components.dreame_wet_dry_vacuum.const import (
+        H14_ALERT_KEYS,
+        H14_LIVE_KEYS,
+    )
 
     coordinator, api = _h14_coordinator_with_live(component, {(1, 3): 1, (1, 4): 1, (23, 1): 0, (1, 14): 30})
     data = asyncio.run(coordinator._async_update_data())
@@ -1209,7 +1212,7 @@ def test_h14_poll_reads_settings_directly_from_the_device(component):
     asyncio.run(coordinator.background.pop())
     data = coordinator.data
     api.read_properties.assert_awaited_once()
-    assert set(api.read_properties.await_args.args[1]) == set(H14_LIVE_KEYS)
+    assert api.read_properties.await_args.args[1] == [*H14_ALERT_KEYS, *H14_LIVE_KEYS]
     assert {(1, 3), (1, 4), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (16, 3), (23, 1)} <= set(H14_LIVE_KEYS)
     assert data["1.3"] == 1 and data["23.1"] == 0 and data["1.14"] == 30
     assert data["1.4"] == 1  # the device's own answer wins over a stale cache value

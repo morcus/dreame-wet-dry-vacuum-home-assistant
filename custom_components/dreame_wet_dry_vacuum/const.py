@@ -374,6 +374,12 @@ H14_LIVE_KEYS: tuple[tuple[int, int], ...] = tuple(sorted(
     | {(1, 13), (16, 3), (1, 53), (1, 55)}
 ))
 
+# H14 warnings and faults, read with the settings. The vacuum does not always
+# push the end of an alert, and the cloud cache then keeps it for days (seen on
+# an H14 Pro). Not in H14_LIVE_KEYS: the cache may still update them, since the
+# vacuum does not answer every read.
+H14_ALERT_KEYS: tuple[tuple[int, int], ...] = ((4, 1), (4, 2))
+
 # Properties driven only by real-time MQTT push. Slow cloud polling must not
 # overwrite these rapidly changing values.
 MQTT_ONLY_KEYS: set[tuple[int, int]] = {(1, 29), (1, 30)}

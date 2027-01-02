@@ -23,6 +23,7 @@ from .const import (
     CONSUMABLE_MAX_KEYS,
     CONSUMABLE_SENSORS,
     DOMAIN,
+    H14_ALERT_KEYS,
     H14_LIVE_KEYS,
     H15_BUTTON_COMMANDS,
     H15_DRY_STATES,
@@ -327,7 +328,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _schedule_h14_live_read(self) -> None:
-        """Read the H14 settings from the device without holding up a refresh.
+        """Read the H14 settings and alerts without holding up a refresh.
 
         A device that answers slowly (cloud code 80001, retried per batch) can
         make a full read last minutes. Run inline, that kept the entry stuck
@@ -343,19 +344,24 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_h14_live_read(self, started_seq: int) -> None:
         """Merge a direct read scheduled when the write counter was started_seq."""
+        start_seq = self._prop_seq
         try:
-            live = await self.api.read_properties(self.device_id, list(H14_LIVE_KEYS))
+            live = await self.api.read_properties(
+                self.device_id, [*H14_ALERT_KEYS, *H14_LIVE_KEYS]
+            )
         except Exception as err:  # noqa: BLE001 - best effort; the poll reports auth errors
             _LOGGER.debug("H14 direct settings read failed (non-fatal): %s", err)
             return
         if not live or self.stopping:
             return
         # A key written through HA after this read was scheduled may have
-        # been answered with its old value: keep the written one.
+        # been answered with its old value: keep the written one. Same for a
+        # value the vacuum pushed during the read.
         live = {
             key: value
             for key, value in live.items()
             if self._written_seq.get(key, 0) <= started_seq
+            and self._prop_updated_seq.get(key, 0) <= start_seq
         }
         if not live:
             return
