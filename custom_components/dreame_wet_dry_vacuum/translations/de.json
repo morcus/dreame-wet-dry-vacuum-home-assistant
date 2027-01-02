@@ -297,6 +297,12 @@
       }
     },
     "switch": {
+      "t16_auto_self_clean": {
+        "name": "Automatische Selbstreinigung beim Andocken"
+      },
+      "t16_auto_brush_drying": {
+        "name": "Automatische Walzenbürstentrocknung"
+      },
       "auto_backwash": {
         "name": "Automatisches Spülen"
       },

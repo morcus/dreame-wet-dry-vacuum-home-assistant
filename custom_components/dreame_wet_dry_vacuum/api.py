@@ -12,6 +12,7 @@ import string
 import time
 import zipfile
 import zlib
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -91,6 +92,14 @@ _APP_CODE_RE = re.compile(r"_(\d{1,6})\.zip$")
 
 def _md5_password(password: str) -> str:
     return hashlib.md5((password + DREAME_PASSWORD_SALT).encode()).hexdigest()
+
+
+def parse_cache_date(value: Any) -> datetime | None:
+    """Return the date the cloud saved a value, sent in milliseconds."""
+    try:
+        return datetime.fromtimestamp(int(value) / 1000, UTC)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def _parse_prop_value(value: Any) -> Any:

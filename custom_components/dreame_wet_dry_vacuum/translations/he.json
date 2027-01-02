@@ -97,6 +97,12 @@
       }
     },
     "switch": {
+      "t16_auto_self_clean": {
+        "name": "ניקוי עצמי אוטומטי בעגינה"
+      },
+      "t16_auto_brush_drying": {
+        "name": "ייבוש אוטומטי של מברשת הגליל"
+      },
       "balance_boost": {
         "name": "שיפור איזון"
       },

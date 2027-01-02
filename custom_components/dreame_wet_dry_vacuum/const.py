@@ -1864,6 +1864,13 @@ T16_SETTING_TRANSLATION_KEYS: dict[tuple[int, int], str] = {
     (1, 76): "t16_schedule_time",
     (1, 14): "h15_volume",
 }
+# The T16 names of these two, as in the app: when the vacuum is put back on its
+# dock, and after each self-cleaning.
+T16_FAMILY_TRANSLATION_KEYS: dict[tuple[int, int], str] = {
+    **T16_SETTING_TRANSLATION_KEYS,
+    (1, 7): "t16_auto_self_clean",
+    (1, 9): "t16_auto_brush_drying",
+}
 T16_SELECT_OPTIONS: dict[tuple[int, int], dict[int, str]] = {
     (16, 7): {1: "eco", 8: "wood_floor", 4: "personalized"},
     (16, 1): {1: "gentle", 2: "standard", 3: "strong"},
@@ -1919,6 +1926,11 @@ T16_STEAM_SWITCH_SETTINGS: dict[tuple[int, int], tuple[int, int]] = {
     # Inverted: 0 = on.
     (27, 1): (0, 1),
 }
+# Settings this vacuum never pushes through MQTT (issue #17): asked first, in one
+# request.
+T16_STEAM_UNPUSHED_KEYS: tuple[tuple[int, int], ...] = (
+    (1, 3), (1, 8), (1, 9), (1, 87), (23, 1), (27, 1), (27, 2), (27, 3),
+)
 T16_STEAM_NUMBER_SETTINGS: dict[tuple[int, int], tuple[int, int, int]] = {
     **H15_NUMBER_SETTINGS,
     (27, 3): (0, 100, 1),
@@ -2231,7 +2243,7 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
     "t16_pro_heat": SettingsTables(
         family=FAMILY_T16,
         name="T16 Pro Heat",
-        translation_keys=T16_SETTING_TRANSLATION_KEYS,
+        translation_keys=T16_FAMILY_TRANSLATION_KEYS,
         select_settings=T16_SELECT_SETTINGS,
         primary_select_keys=T16_PRIMARY_SELECT_KEYS,
         switch_settings=T16_SWITCH_SETTINGS,
@@ -2244,7 +2256,7 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
     "t16_pro_steam": SettingsTables(
         family=FAMILY_T16,
         name="T16 Pro Steam",
-        translation_keys=T16_SETTING_TRANSLATION_KEYS,
+        translation_keys=T16_FAMILY_TRANSLATION_KEYS,
         select_settings=T16_STEAM_SELECT_SETTINGS,
         primary_select_keys=T16_PRIMARY_SELECT_KEYS | {(1, 8), (23, 1), (27, 2)},
         switch_settings=T16_STEAM_SWITCH_SETTINGS,
@@ -2255,8 +2267,8 @@ PRO_HEAT_TABLES: dict[str, SettingsTables] = {
         ),
         select_options=T16_STEAM_SELECT_OPTIONS,
         live_control_keys=(
-            *T16_LIVE_CONTROL_KEYS,
-            (1, 3), (1, 87), (23, 1), (27, 1), (27, 2), (27, 3),
+            *T16_STEAM_UNPUSHED_KEYS,
+            *(key for key in T16_LIVE_CONTROL_KEYS if key not in T16_STEAM_UNPUSHED_KEYS),
         ),
         extra_wash_modes=frozenset({4, 6}),
         # The app left suction and water unchanged when switching modes.

@@ -297,6 +297,12 @@
       }
     },
     "switch": {
+      "t16_auto_self_clean": {
+        "name": "放回底座后自动自清洁"
+      },
+      "t16_auto_brush_drying": {
+        "name": "滚刷自动烘干"
+      },
       "auto_backwash": {
         "name": "自动冲洗"
       },

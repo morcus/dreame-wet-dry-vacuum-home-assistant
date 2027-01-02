@@ -78,6 +78,10 @@ class FakeCloud:
     def __init__(self, model: str) -> None:
         self.devices = [self.device(DID, model)]
         self.props = dict(VACUUMS.get(model, {}))
+        # Dates the cloud saved the values, in milliseconds (June 2026 if absent).
+        self.dates: dict[str, int] = {}
+        # False: the vacuum does not answer the cloud.
+        self.vacuum_answers = True
         self.password_accepted = True
         self.down = False
         self.logins = 0
@@ -126,7 +130,11 @@ class FakeCloud:
             keys = payload["keys"].split(",")
             return self._ok(
                 [
-                    {"key": key, "value": self.props[key], "updateDate": 1782000000000}
+                    {
+                        "key": key,
+                        "value": self.props[key],
+                        "updateDate": self.dates.get(key, 1782000000000),
+                    }
                     for key in keys
                     if key in self.props
                 ]
@@ -141,6 +149,8 @@ class FakeCloud:
         if command["method"] == "set_properties":
             self.writes.append({name: row["value"] for name, row in names.items()})
             self.props.update(self.writes[-1])
+        if not self.vacuum_answers:
+            return FakeResponse(200, {"code": 80001, "success": False, "data": None})
         return self._ok(
             {
                 "code": 0,

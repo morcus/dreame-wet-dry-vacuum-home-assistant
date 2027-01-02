@@ -1,6 +1,8 @@
 """What happens once the vacuum is added: cloud errors, live changes, controls."""
 from __future__ import annotations
 
+import time
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
@@ -104,3 +106,22 @@ async def test_control_while_the_cloud_is_down(hass, connect):
         )
     assert cloud.writes == []
     assert state(hass, "number", "volume") == before
+
+
+async def test_change_made_in_the_app_arrives_from_the_cloud(hass, connect, problems):
+    """T16 Pro Steam: neither pushed nor read from a silent vacuum (issue #17)."""
+    cloud = connect(T16_STEAM)
+    entry = await add_vacuum(hass)
+    await entry.runtime_data.async_refresh()
+    switch = {"entity_id": entity_id(hass, "switch", "h15_setting_1_9")}
+    await hass.services.async_call("switch", "turn_on", switch, blocking=True)
+    cloud.vacuum_answers = False
+    # An old cached value does not replace what Home Assistant knows.
+    cloud.props["1.9"] = 1
+    await entry.runtime_data.async_refresh()
+    assert state(hass, "switch", "h15_setting_1_9") == "on"
+    # The app changes it a minute later.
+    cloud.dates["1.9"] = int((time.time() + 60) * 1000)
+    await entry.runtime_data.async_refresh()
+    assert state(hass, "switch", "h15_setting_1_9") == "off"
+    assert problems() == []

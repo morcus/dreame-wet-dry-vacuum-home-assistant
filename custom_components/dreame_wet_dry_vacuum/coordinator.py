@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import DreameAPI, DreameAPIError, DreameAuthError
+from .api import DreameAPI, DreameAPIError, DreameAuthError, parse_cache_date
 from .const import (
     CLEAN_COUNT_KEY,
     CONSUMABLE_MAX_KEYS,
@@ -63,7 +63,13 @@ HTTP_REFRESH = timedelta(minutes=5)
 _ACTIVE_REFRESH = timedelta(minutes=1)
 _FOAMWASH_IDLE_STATUS = frozenset({None, 2, 3, 4, 7, 15})
 # Seconds left to the vacuum to apply a setting before asking for its value.
-_READ_BACK_DELAY = 4
+# A vacuum that does not answer is asked again, a little later each time.
+_READ_BACK_DELAYS = (4, 6, 10)
+# T16: a cached setting replaces a known one only when it is newer by more than
+# this, as the clocks of the cloud and of Home Assistant can differ a little.
+_CACHE_DATE_MARGIN = timedelta(seconds=10)
+# T16: settings asked in one direct read. Each answer is shown at once.
+_T16_LIVE_CHUNK = 8
 # Seconds between the checks of the activity after a command: a minute in total.
 _STATE_CHECK_DELAYS = (6, 10, 15, 30)
 _WRITE_HISTORY_SIZE = 50
@@ -219,6 +225,10 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # for these (often the last command sent), so it only fills settings
         # the device has not reported yet.
         self._trusted_keys: set[tuple[int, int]] = set()
+        # When each of these values was received, and the last date seen in the
+        # cache for each setting: tells a newer cached value (see _newer_in_cache).
+        self._known_at: dict[tuple[int, int], datetime] = {}
+        self._cache_dates: dict[tuple[int, int], datetime] = {}
         # Write counter, and the counter value of each key's last write: a
         # direct read started before a write must not restore the old value.
         self._write_seq = 0
@@ -455,42 +465,56 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Ask the device for the settings just written, once it applied them.
 
-        A value changed again since the write (start_seq) is never replaced.
+        A value changed again since the write (start_seq) is never replaced, nor
+        asked for: the answer would be about the newer change.
         """
-        await asyncio.sleep(_READ_BACK_DELAY)
-        if self.stopping:
-            return
-        try:
-            async with self._h15_write_lock:
-                rows = await self.api.get_properties(
-                    self.device_id, [{"siid": s, "piid": p} for s, p in sorted(keys)]
-                )
-        except Exception as err:  # noqa: BLE001 - best effort, the poll reports errors
-            _LOGGER.debug("Read-back after a write failed (non-fatal): %s", err)
-            record["read_back_error"] = type(err).__name__
-            return
         values: dict[tuple[int, int], Any] = {}
         codes: dict[tuple[int, int], Any] = {}
-        for row in rows or []:
-            if not isinstance(row, dict):
-                continue
-            key = (row.get("siid"), row.get("piid"))
-            if key not in keys:
-                continue
-            if row.get("code") == 0 and row.get("value") is not None:
-                values[key] = row["value"]
-            else:
-                codes[key] = row.get("code")
+        for delay in _READ_BACK_DELAYS:
+            await asyncio.sleep(delay)
+            async with self._h15_write_lock:
+                # Checked under the lock: another write may have just ended.
+                missing = {
+                    key
+                    for key in keys - values.keys() - codes.keys()
+                    if self._prop_updated_seq.get(key, 0) <= start_seq
+                }
+                if self.stopping or not missing:
+                    break
+                try:
+                    rows = await self.api.get_properties(
+                        self.device_id,
+                        [{"siid": s, "piid": p} for s, p in sorted(missing)],
+                    )
+                except Exception as err:  # noqa: BLE001 - best effort, the poll reports errors
+                    _LOGGER.debug("Read-back after a write failed (non-fatal): %s", err)
+                    record["read_back_error"] = type(err).__name__
+                    return
+            answered: dict[tuple[int, int], Any] = {}
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    continue
+                key = (row.get("siid"), row.get("piid"))
+                if key not in missing:
+                    continue
+                if row.get("code") == 0 and row.get("value") is not None:
+                    answered[key] = row["value"]
+                else:
+                    codes[key] = row.get("code")
+            values.update(answered)
+            if self.stopping:
+                break
+            if answered:
+                new_keys = self._apply_h15_values(
+                    {f"{s}.{p}": v for (s, p), v in answered.items()}, min_seq=start_seq
+                )
+                if new_keys and self.new_prop_callback:
+                    self.new_prop_callback(new_keys)
+                self.async_set_updated_data(self._build_data())
+            if not keys - values.keys() - codes.keys():
+                break
         record["read_back"] = values
         record["read_back_codes"] = codes
-        if self.stopping or not values:
-            return
-        new_keys = self._apply_h15_values(
-            {f"{s}.{p}": v for (s, p), v in values.items()}, min_seq=start_seq
-        )
-        if new_keys and self.new_prop_callback:
-            self.new_prop_callback(new_keys)
-        self.async_set_updated_data(self._build_data())
 
     async def async_set_h15_setting(
         self, key: tuple[int, int], value: int, *, arm_bit: int | None = None
@@ -777,6 +801,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for pair in state:
             self._prop_updated_seq[pair] = self._prop_seq
             self._mqtt_state_at[pair] = now
+            self._known_at[pair] = now
         new_keys = set(state) - set(self.props)
         self.props.update(state)
         if self.has_mix_layout:
@@ -900,8 +925,42 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         self._h15_awake_at = now
         self._h15_awake_task = self._start_background(
-            self._async_h15_awake_refresh(), "dreame_h15_awake_refresh"
+            self._async_t16_awake_refresh()
+            if self._is_t16
+            else self._async_h15_awake_refresh(),
+            "dreame_h15_awake_refresh",
         )
+
+    async def _async_t16_awake_refresh(self) -> None:
+        """Read the T16 settings in small groups, showing each answer at once.
+
+        A group can take 30 seconds when the vacuum answers irregularly
+        (issue #17), so the settings it never pushes come first in the list.
+        """
+        await asyncio.sleep(2)
+        keys = self.profile.settings.live_control_keys
+        for start in range(0, len(keys), _T16_LIVE_CHUNK):
+            if self.stopping:
+                return
+            start_seq = self._prop_seq
+            try:
+                live = await self.api.read_properties(
+                    self.device_id,
+                    list(keys[start : start + _T16_LIVE_CHUNK]),
+                    chunk_size=_T16_LIVE_CHUNK,
+                    attempts=3,
+                )
+            except Exception as err:  # noqa: BLE001 - best effort, never fatal
+                _LOGGER.debug("T16 awake refresh failed (non-fatal): %s", err)
+                return
+            if not live or self.stopping:
+                continue
+            new_keys = self._apply_h15_values(
+                {f"{s}.{p}": value for (s, p), value in live.items()}, min_seq=start_seq
+            )
+            if new_keys and self.new_prop_callback:
+                self.new_prop_callback(new_keys)
+            self.async_set_updated_data(self._build_data())
 
     async def _async_h15_awake_refresh(self) -> None:
         start_seq = self._prop_seq
@@ -966,13 +1025,22 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         keys: list[str],
         *,
         chunk_size: int = _H15_DISCOVERY_CHUNK,
+        dates: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Read cloud-cached status properties in bounded chunks."""
+        """Read cloud-cached status properties in bounded chunks.
+
+        The date the cloud saved each value is added to dates, when given.
+        """
         result: dict[str, Any] = {}
         for start in range(0, len(keys), chunk_size):
             chunk = keys[start : start + chunk_size]
             try:
-                values = await self.api.get_status_props(self.device_id, chunk)
+                if dates is None:
+                    values = await self.api.get_status_props(self.device_id, chunk)
+                else:
+                    rows = await self.api.get_status_rows(self.device_id, chunk)
+                    values = {key: value for key, (value, _date) in rows.items()}
+                    dates.update({key: date for key, (_value, date) in rows.items()})
             except DreameAuthError:
                 raise
             except (DreameAPIError, ValueError) as err:
@@ -1118,6 +1186,7 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             self.props[pair] = value
             self._trusted_keys.add(pair)
+            self._known_at[pair] = datetime.now(UTC)
             restored += 1
         if restored:
             _LOGGER.debug("Restored %s cached H15 setting value(s)", restored)
@@ -1247,8 +1316,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         min_seq: int | None = None,
         from_cache: bool = False,
         authoritative: bool = False,
+        newer: dict[tuple[int, int], datetime] | None = None,
     ) -> set[tuple[int, int]]:
-        """Apply returned H15 values and return newly discovered property keys."""
+        """Apply returned H15 values and return newly discovered property keys.
+
+        newer: the cached settings more recent than the known value, with their
+        date (see _newer_in_cache).
+        """
+        newer = newer or {}
         new_keys: set[tuple[int, int]] = set()
         now = datetime.now(UTC)
         if authoritative and values:
@@ -1278,9 +1353,14 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 # The iotstatus HTTP cache lags behind real-time MQTT transitions.
                 continue
-            if from_cache and pair in self._trusted_keys and self._h15_is_setting(pair):
+            if (
+                from_cache
+                and pair in self._trusted_keys
+                and self._h15_is_setting(pair)
+                and (pair not in newer or value in (-1, "-1"))
+            ):
                 # The cache can hold an older setting. Changes made in the app
-                # arrive through MQTT and the direct reads.
+                # arrive through MQTT, the direct reads, or a newer cached value.
                 continue
 
             if pair not in self.props:
@@ -1288,8 +1368,11 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.props[pair] = value
             if authoritative:
                 self._prop_updated_seq[pair] = self._prop_seq
-            if not from_cache and value not in (-1, "-1"):
+            if pair in newer:
+                self._known_at[pair] = newer[pair]
+            elif not from_cache and value not in (-1, "-1"):
                 self._trusted_keys.add(pair)
+                self._known_at[pair] = now
             self.h15_app_defaults.discard(pair)
 
             if key not in self._h15_poll_keys:
@@ -1298,6 +1381,33 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._h15_poll_keys.sort(key=self._property_sort_key)
         self._schedule_h15_settings_save()
         return new_keys
+
+    def _newer_in_cache(self, dates: dict[str, Any]) -> dict[tuple[int, int], datetime]:
+        """Return the settings the cloud updated after their value was received.
+
+        The app and every direct read refresh the cache, so this catches a change
+        made in the app that the vacuum did not push (issue #17). The date must
+        also have moved since the previous poll: a clock that is off then cannot
+        bring back an old value again and again.
+        """
+        newer: dict[tuple[int, int], datetime] = {}
+        for key, raw in dates.items():
+            date = parse_cache_date(raw)
+            siid, _, piid = key.partition(".")
+            if date is None or not (siid.isdecimal() and piid.isdecimal()):
+                continue
+            pair = (int(siid), int(piid))
+            previous = self._cache_dates.get(pair)
+            self._cache_dates[pair] = date
+            known_at = self._known_at.get(pair)
+            if (
+                previous is not None
+                and known_at is not None
+                and date > previous
+                and date > known_at + _CACHE_DATE_MARGIN
+            ):
+                newer[pair] = date
+        return newer
 
     async def _async_discover_h15_properties(self) -> None:
         """Discover all readable properties in the expanded H15 profile."""
@@ -1373,11 +1483,17 @@ class DreameWetDryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else _H15_CACHE_KEYS
         )
         keys = list(dict.fromkeys((*self._h15_poll_keys, *known)))
-        values = await self._get_status_props_chunked(keys)
-        new_keys = self._apply_h15_values(values, min_seq=start_seq, from_cache=True)
+        dates: dict[str, Any] | None = {} if self._is_t16 else None
+        values = await self._get_status_props_chunked(keys, dates=dates)
+        new_keys = self._apply_h15_values(
+            values,
+            min_seq=start_seq,
+            from_cache=True,
+            newer=self._newer_in_cache(dates or {}),
+        )
         if new_keys and self.new_prop_callback:
             self.new_prop_callback(new_keys)
-        # The cache no longer updates settings, so ask the device itself, even
+        # The cache rarely updates settings, so ask the device itself, even
         # when no MQTT push arrives (throttled in _schedule_h15_awake_refresh).
         if self.snapshot.get("online") is not False:
             self._schedule_h15_awake_refresh()

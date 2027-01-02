@@ -1,5 +1,6 @@
-"""H15 / T16: the cloud cache never replaces a setting the device reported."""
+"""H15 / T16: an old cloud cache never replaces a setting the device reported."""
 import asyncio
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,7 +17,14 @@ def _coordinator(component, model, cache=None):
         set_h15_properties=AsyncMock(return_value=True),
         get_device_snapshot=AsyncMock(return_value={"online": True}),
         access_token="tok",
+        dates={},
     )
+
+    async def rows(did, keys):
+        values = await api.get_status_props(did, keys)
+        return {key: (value, api.dates.get(key)) for key, value in values.items()}
+
+    api.get_status_rows = rows
     coord = component["coordinator"].DreameWetDryCoordinator(
         object(), object(), api, "dev", {"model": model}
     )
@@ -233,3 +241,96 @@ def test_h15_settings_are_read_first_with_retries_while_awake(component, discove
         for c in coord.api.get_properties.await_args_list for row in c.args[1]
     ]
     assert sorted([*settings, *others]) == sorted(set(H15_TARGETED_KEYS) - LAST_CLEAN_KEYS)
+
+
+T16 = MODELS[1:]
+
+
+def _ms(seconds_from_now):
+    """Return a date as the cloud sends it."""
+    return int((datetime.now(UTC) + timedelta(seconds=seconds_from_now)).timestamp() * 1000)
+
+
+def _poll_twice(coord, key, old, new):
+    """Poll with (value, date) old, then new, in the cache."""
+    for value, date in (old, new):
+        coord.api.get_status_props.return_value = {key: value}
+        coord.api.dates = {key: date}
+        _poll(coord, key)
+
+
+@pytest.mark.parametrize("model", T16)
+@pytest.mark.parametrize("known", ["write", "mqtt", "read", "restored"])
+def test_t16_takes_a_newer_setting_from_the_cache(component, model, known):
+    """Changed in the app, which the vacuum does not always push (issue #17)."""
+    coord = _coordinator(component, model)
+    saved = {}
+    if known == "write":
+        asyncio.run(coord.async_set_h15_setting(DETERGENT, 5))
+    elif known == "mqtt":
+        coord._apply_mqtt_state({DETERGENT: 5})
+    elif known == "read":
+        coord._apply_h15_values({"1.67": 5})
+    else:
+        _restore(coord, {"1.67": 5})
+    coord._h15_settings_store = SimpleNamespace(
+        async_delay_save=lambda data, delay: saved.update(data=data)
+    )
+    _poll_twice(coord, "1.67", (2, _ms(-600)), (6, _ms(60)))
+    assert coord.props[DETERGENT] == 6
+    # Kept over a restart like any value the vacuum gave.
+    assert saved["data"]()["values"]["1.67"] == 6
+    # The same date again is not newer than what the vacuum says since.
+    coord._apply_h15_values({"1.67": 4})
+    _poll(coord, "1.67")
+    assert coord.props[DETERGENT] == 4
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # Saved before Home Assistant got its value, or too close to tell.
+        ((2, -600), (6, -300)),
+        ((2, -600), (6, 5)),
+        # The date did not move since the previous poll.
+        ((6, 60), (6, 60)),
+        # No such setting on this model.
+        ((2, -600), (-1, 60)),
+        # No date, or one that cannot be read.
+        ((2, None), (6, None)),
+        ((2, "x"), (6, "x")),
+    ],
+)
+def test_t16_keeps_its_value_over_a_doubtful_cache(component, old, new):
+    coord = _coordinator(component, T16[1])
+    coord._apply_mqtt_state({DETERGENT: 5})
+    dates = {
+        offset: _ms(offset) if isinstance(offset, int) else offset
+        for offset in (old[1], new[1])
+    }
+    _poll_twice(coord, "1.67", (old[0], dates[old[1]]), (new[0], dates[new[1]]))
+    assert coord.props[DETERGENT] == 5
+
+
+def test_t16_newer_cache_never_replaces_a_value_pushed_during_the_poll(component):
+    coord = _coordinator(component, T16[1], {"1.67": 2})
+    coord.api.dates = {"1.67": _ms(-600)}
+    coord._apply_mqtt_state({DETERGENT: 5})
+    _poll(coord, "1.67")
+
+    async def pushed_meanwhile(_did, _keys):
+        coord._apply_mqtt_state({DETERGENT: 4})
+        return {"1.67": 6}
+
+    coord.api.get_status_props = pushed_meanwhile
+    coord.api.dates = {"1.67": _ms(60)}
+    _poll(coord, "1.67")
+    assert coord.props[DETERGENT] == 4
+
+
+def test_h15_does_not_use_the_dates_of_the_cache(component):
+    coord = _coordinator(component, H15)
+    coord.api.get_status_rows = None  # Would fail if called.
+    asyncio.run(coord.async_set_h15_setting(DETERGENT, 3))
+    _poll_twice(coord, "1.67", (2, _ms(-600)), (4, _ms(60)))
+    assert coord.props[DETERGENT] == 3

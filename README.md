@@ -136,7 +136,7 @@ Controls are named as in the Dreamehome app.
 
 - **Status:** work state, battery, online, charging, self-cleaning and drying progress, duration of the last self-cleaning and drying.
 - **Mopping & detergent:** custom cleaning enabled, cleaning mode (Eco Mode, Wood Floor Care Mode, Personalized Mode), suction (Gentle, Standard, Strong), water level (Standard, High), auto detergent mixing, cleaning solution ratio (Intelligent, High, Normal, Gentle).
-- **Washing and drying:** self-cleaning and drying switches (start/stop, including stopping a paused cycle), resume self-cleaning button, drying mode (High-Speed / Super-Speed), return to automatic wash & dry, auto roller brush drying, the wash & dry schedule (`HH:MM` time picker, repeat and weekday switches).
+- **Washing and drying:** self-cleaning and drying switches (start/stop, including stopping a paused cycle), resume self-cleaning button, drying mode (High-Speed / Super-Speed), auto self-clean on docking, auto roller brush drying, the wash & dry schedule (`HH:MM` time picker, repeat and weekday switches).
 - **Device:** voice volume, voice language pack, firmware version (read-only update entity).
 - **Cleaning record:** cleaning time today, over 7 days and over 30 days, cleaning sessions over 7 days, last cleaning, total runtime, total clean count, history start.
 - **Maintenance:** roller brush and filter remaining (% and hours), with reset buttons; dirty water tank status; warnings and errors, with an alert binary sensor for each common one.
@@ -156,7 +156,7 @@ Experimental. The same entities as the T16 Pro Heat, with these differences:
 - **Balance boost:** the vacuum reverses a short distance when it powers off.
 - **Ambient light:** on/off, effect (Vibrant, Elegant, Tranquil) and brightness. As in the app, the effect and brightness can only be changed while the light is on.
 
-Self-cleaning mode, traction force, light, balance boost and ambient light are not confirmed on this model yet and may not work. A change of these in the app can take about 5 minutes to appear, or longer while the vacuum sleeps; most other changes appear within seconds.
+Self-cleaning mode, traction force, light, balance boost and ambient light are not fully confirmed on this model yet and may not work. The vacuum does not announce a change of these, or of auto roller brush drying, made in the app: it can take about 5 minutes to appear, or longer while the vacuum sleeps. Most other changes appear within seconds.
 
 </details>
 

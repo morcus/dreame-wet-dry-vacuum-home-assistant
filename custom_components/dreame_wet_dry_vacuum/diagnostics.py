@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from .api import DreameAPIError, DreameAuthError
+from .api import DreameAPIError, DreameAuthError, parse_cache_date
 from .const import CONF_PROFILE, DIAGNOSTICS_SCAN_KEYS, LAST_CLEAN_KEYS
 
 if TYPE_CHECKING:
@@ -269,15 +269,12 @@ def build_diagnostics(
 def _cache_date(value: Any) -> str | None:
     """Return the date the cloud gives for a cached value, in UTC.
 
-    Other Dreame devices get it in milliseconds; anything else is only reported
-    as such.
+    Anything but milliseconds is only reported as such.
     """
     if value in (None, ""):
         return None
-    try:
-        return datetime.fromtimestamp(int(value) / 1000, UTC).isoformat(timespec="seconds")
-    except (TypeError, ValueError, OverflowError, OSError):
-        return "unknown format"
+    date = parse_cache_date(value)
+    return date.isoformat(timespec="seconds") if date else "unknown format"
 
 
 async def _scan_cache(

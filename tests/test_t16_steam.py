@@ -490,3 +490,124 @@ def test_steam_self_cleaning_needs_more_battery(mode, battery, allowed):
 def test_smart_rewash_can_be_stopped_like_in_the_app(profile):
     props = {(1, 28): 36, (3, 1): 50}
     assert build_h15_command_plan("stop_self_clean", props, profile_key=profile) == {(1, 1): 0}
+
+
+def _no_sleep(component, monkeypatch):
+    waited = []
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    monkeypatch.setattr(component["coordinator"].asyncio, "sleep", sleep)
+    return waited
+
+
+def test_read_back_asks_again_until_the_vacuum_answers(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    waited = _no_sleep(component, monkeypatch)
+    answer = [{"siid": 1, "piid": 3, "code": 0, "value": 1}]
+    coord.api.get_properties = AsyncMock(side_effect=[[], answer])
+    asyncio.run(coord.background.pop())
+    assert coord.props[LIGHT] == 1
+    assert waited == [4, 6]
+    assert build_diagnostics(coord, {})["write_history"][0]["read_back"] == {"1.3": 1}
+
+
+def test_read_back_gives_up_after_three_tries(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting(LIGHT, 0))
+    waited = _no_sleep(component, monkeypatch)
+    coord.api.get_properties = AsyncMock(return_value=[])
+    asyncio.run(coord.background.pop())
+    assert coord.api.get_properties.await_count == len(waited) == 3
+    assert coord.props[LIGHT] == 0
+
+
+def test_read_back_asks_again_only_for_what_is_missing(component, monkeypatch):
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting((1, 10), 3))
+    _no_sleep(component, monkeypatch)
+    first = [
+        {"siid": 1, "piid": 10, "code": 0, "value": 3},
+        {"siid": 1, "piid": 82, "code": -1},
+    ]
+    coord.api.get_properties = AsyncMock(side_effect=[first, [], []])
+    asyncio.run(coord.background.pop())
+    again = {(row["siid"], row["piid"]) for row in coord.api.get_properties.await_args.args[1]}
+    assert again == {(1, 8), (1, 75), (1, 81), (1, 83)}
+
+
+def test_read_back_does_not_ask_for_a_setting_written_again(component, monkeypatch):
+    """Else the answer about the second write is noted as the first one's."""
+    coord = _collecting_steam_coordinator(component)
+    asyncio.run(coord.async_set_h15_setting((23, 1), 2))
+    asyncio.run(coord.async_set_h15_setting((23, 1), 1))
+    _no_sleep(component, monkeypatch)
+    coord.api.get_properties = AsyncMock(return_value=[])
+    asyncio.run(coord.background.pop(0))
+    coord.api.get_properties.assert_not_awaited()
+    assert build_diagnostics(coord, {})["write_history"][0]["read_back"] == {}
+    _close(coord)
+
+
+def test_unpushed_settings_are_read_first_and_shown_at_once(component, monkeypatch):
+    coord = _make_steam_coordinator(component)
+    _no_sleep(component, monkeypatch)
+    asked, shown = [], []
+
+    async def read_properties(_did, keys, *, chunk_size, attempts):
+        shown.append(coord.data["23.1"])
+        asked.append(keys)
+        assert (len(keys) <= chunk_size, attempts) == (True, 3)
+        return {(23, 1): 2} if (23, 1) in keys else {}
+
+    coord.api.read_properties = read_properties
+    asyncio.run(coord._async_t16_awake_refresh())
+    assert set(asked[0]) == {
+        (1, 3), (1, 8), (1, 9), (1, 87), (23, 1), (27, 1), (27, 2), (27, 3),
+    }
+    assert [key for keys in asked for key in keys] == list(
+        coord.profile.settings.live_control_keys
+    )
+    # Already there when the second group is asked.
+    assert shown[:2] == [0, 2]
+
+
+def test_live_read_keeps_a_value_pushed_meanwhile(component, monkeypatch):
+    coord = _make_steam_coordinator(component)
+    coord._schedule_h15_awake_refresh = lambda: None
+    _no_sleep(component, monkeypatch)
+
+    async def read_properties(_did, keys, **_kwargs):
+        if (23, 1) not in keys:
+            return {}
+        coord._apply_mqtt_state({(23, 1): 1})
+        return {(23, 1): 2}
+
+    coord.api.read_properties = read_properties
+    asyncio.run(coord._async_t16_awake_refresh())
+    assert coord.props[(23, 1)] == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError, OSError])
+def test_live_read_failure_is_not_fatal(component, monkeypatch, error):
+    coord = _make_steam_coordinator(component)
+    _no_sleep(component, monkeypatch)
+    coord.api.read_properties = AsyncMock(side_effect=error("x"))
+    asyncio.run(coord._async_t16_awake_refresh())
+    coord.api.read_properties.assert_awaited_once()
+
+
+def test_dock_and_drying_switches_are_named_as_in_the_app(component):
+    for coord in (_make_steam_coordinator(component), _make_t16_coordinator(component)):
+        names = {
+            s._key: s._attr_translation_key
+            for s in _setup(component, "switch", coord)
+            if getattr(s, "_key", None) in {(1, 7), (1, 9)}
+        }
+        assert names == {(1, 7): "t16_auto_self_clean", (1, 9): "t16_auto_brush_drying"}
+    # Same names as before on the other models.
+    for key in ("h15_pro", "h15_foamwash"):
+        names = PRO_HEAT_TABLES[key].translation_keys
+        assert names[(1, 7)] == "auto_backwash"

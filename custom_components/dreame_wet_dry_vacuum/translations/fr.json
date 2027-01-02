@@ -297,6 +297,12 @@
       }
     },
     "switch": {
+      "t16_auto_self_clean": {
+        "name": "Autonettoyage au retour sur la base"
+      },
+      "t16_auto_brush_drying": {
+        "name": "Séchage automatique du rouleau"
+      },
       "auto_backwash": {
         "name": "Rinçage automatique"
       },

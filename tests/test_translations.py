@@ -27,6 +27,7 @@ from custom_components.dreame_wet_dry_vacuum.const import (
     T16_ALERT_TRANSLATION_KEYS,
     T16_BUTTON_TRANSLATION_KEYS,
     T16_DIRTY_TANK_STATUS_OPTIONS,
+    T16_FAMILY_TRANSLATION_KEYS,
     T16_SENSOR_TRANSLATION_KEYS,
     T16_SETTING_TRANSLATION_KEYS,
     T16_STEAM_SELECT_OPTIONS,
@@ -59,6 +60,7 @@ EXPECTED: dict[str, set[str]] = {
     "switch": {m["key"] for m in KNOWN_SWITCH_PROPS.values()}
     | {"t16_self_cleaning", "t16_drying"}
     | {T16_SETTING_TRANSLATION_KEYS[k] for k in T16_STEAM_SWITCH_SETTINGS if k != (1, 77)}
+    | {T16_FAMILY_TRANSLATION_KEYS[k] for k in T16_STEAM_SWITCH_SETTINGS if k != (1, 77)}
     | {FOAMWASH_NAMES[k] for k in H15_FOAMWASH_SWITCH_SETTINGS}
     | {f"lifting_arm_{mode}" for mode in H15_FOAMWASH_ARM_MODES.values()}
     | {f"t16_schedule_day_{day}" for day in H15_SCHEDULE_DAYS},

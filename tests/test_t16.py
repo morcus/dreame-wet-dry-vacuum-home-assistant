@@ -39,6 +39,7 @@ def _make_t16_coordinator(
         set_h15_properties=AsyncMock(return_value=True),
         get_device_snapshot=AsyncMock(return_value={"online": True, "battery": 85}),
         get_status_props=AsyncMock(return_value={}),
+        get_status_rows=AsyncMock(return_value={}),
         access_token="tok",
         region="eu",
     )
